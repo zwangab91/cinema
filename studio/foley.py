@@ -1,7 +1,8 @@
-"""Procedural ambience and spot effects (numpy only, no samples).
+"""Ambience and spot effects.
 
-Every sound is synthesised from noise, sines and simple physical models so
-the whole track is licence-clean and reproducible from a seed.
+Where studio.samples has a CC0 field recording on disk it is used; everything
+else (and everything, when nothing has been downloaded) is synthesised here
+from noise, sines and simple physical models, reproducibly from a seed.
 
     amb(name, seconds, seed)  -> stereo float32 bed
     sfx(name, seed)           -> (stereo float32 one-shot, anchor_seconds)
@@ -14,6 +15,8 @@ import zlib
 import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.signal import fftconvolve
+
+from . import samples
 
 SR = 48000
 
@@ -226,8 +229,13 @@ def _drops(n, rng, rate):
 
 
 def amb(name, seconds, seed=0):
-    """Return a stereo ambience bed of the given length, RMS-normalised."""
+    """Return a stereo ambience bed of the given length, RMS-normalised.
+
+    A field recording is used when studio.samples has one on disk; otherwise the bed is synthesised.
+    """
     n = int(seconds * SR)
+    if samples.has_amb(name):
+        return fade(samples.amb(name, seconds, seed), 0.02, 0.02)
     rng = _rng(zlib.crc32(name.encode()) % 100000 + seed * 7919)
     N = shaped_noise
     if name == "wind_soft":
@@ -349,6 +357,10 @@ def _voice(f0, n, rng, formants, rough=0.0, breath=0.05):
 
 
 def sfx(name, seed=0):
+    """(stereo one-shot peaking at 0.8, anchor seconds); a real recording when studio.samples has one."""
+    if samples.has_sfx(name):
+        x, anchor = samples.sfx(name, seed)
+        return fade(norm(x, 0.8), 0.002, 0.05), anchor
     rng = _rng(zlib.crc32(name.encode()) % 100000 + seed * 104729)
     N = shaped_noise
     anchor = 0.0
@@ -418,16 +430,22 @@ def sfx(name, seed=0):
         x = (N(n, rng, 20, 110, -1.5) + 0.5 * _tone(33 + 4 * np.sin(np.arange(n) / SR * 3), n)) * np.sin(np.pi * t) ** 1.5
         x = stereo(x)
     elif name == "gibbon":
+        # a gibbon's song heard across a gorge: rising whoops, each a little higher and shorter than the last
         parts = []
-        k = rng.integers(6, 9)
-        for i in range(k):
-            d = int((0.55 - 0.04 * i) * SR)
-            f = np.linspace(480 + 25 * i, 1050 + 70 * i, d) * (1 + 0.012 * np.sin(np.arange(d) / SR * 2 * np.pi * 7))
-            note = (_tone(f, d) + 0.25 * _tone(2 * f, d) + 0.08 * _tone(3 * f, d)) * np.hanning(d) ** 0.7
-            parts += [note, np.zeros(int((0.16 - 0.012 * i) * SR), np.float32)]
-        d = int(0.9 * SR)
-        trill = _tone(1250 + 180 * np.sin(np.arange(d) / SR * 2 * np.pi * 11), d) * np.hanning(d)
-        x = reverb(np.concatenate(parts + [trill]), "valley", 0.55)
+        for i in range(int(rng.integers(5, 8))):
+            d = int(rng.uniform(0.5, 0.85) * (1 - 0.05 * i) * SR)
+            t = np.linspace(0, 1, d)
+            f0 = rng.uniform(430, 520) + 22 * i
+            f = f0 * (1 + rng.uniform(0.9, 1.4) * t ** rng.uniform(1.3, 2.2))
+            f = f * (1 + 0.006 * np.sin(2 * np.pi * rng.uniform(5, 8) * t * d / SR) + 0.004 * N(d, rng, 3, 25, 0))
+            tone = _tone(f, d) + 0.18 * _tone(2 * f, d) + 0.05 * _tone(3 * f, d)
+            e = np.minimum(t / 0.12, 1) ** 1.5 * np.minimum((1 - t) / 0.2, 1) ** 0.8 * (0.85 + 0.15 * N(d, rng, 4, 20, 0))
+            parts += [(tone + 0.06 * N(d, rng, 500, 2500, -0.5)) * e * rng.uniform(0.7, 1.0),
+                      np.zeros(int(rng.uniform(0.12, 0.3) * SR), np.float32)]
+        x = np.concatenate(parts).astype(np.float32)
+        spec = np.fft.rfft(x)
+        x = np.fft.irfft(spec / (1 + (np.fft.rfftfreq(len(x), 1 / SR) / 2600) ** 4), len(x)).astype(np.float32)
+        x = reverb(x, "valley", 0.8)
     elif name == "wood_knock":
         x = _modal([720, 1160, 1890], [0.09, 0.06, 0.04], [1, 0.6, 0.3], 0.3) + N(int(0.3 * SR), rng, 800, 6000, 0) * env_ad(int(0.3 * SR), 0.0003, 0.006, 6) * 0.6
         x = reverb(x, "valley", 0.25)

@@ -20,7 +20,7 @@ CREDIT_ROWS = [
     ("画面", "Picture", "FLUX.2 klein · Depth Anything V2"),
     ("朗诵", "Recitation", "Qwen3-TTS"),
     ("配乐", "Score", "ACE-Step 1.5"),
-    ("音效", "Sound", "程序合成  Procedural synthesis"),
+    ("音效", "Sound", "Freesound 采录 (CC0, FSD50K) · 程序合成"),
     ("英译 · 剪辑", "Translation & edit", "Claude Code"),
 ]
 

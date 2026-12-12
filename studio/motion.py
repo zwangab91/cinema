@@ -283,6 +283,16 @@ class Shot:
             self.p["spray"] = Particles(self.seed + 10, 260, "dot")
         if "wind_streaks" in F:
             self.p["streaks"] = Particles(self.seed + 11, 70, "dot")
+        if F & {"birds", "cranes"}:
+            big = "cranes" in F
+            n = int(rng.integers(3, 6) if big else rng.integers(5, 10))
+            d = rng.choice([-1.0, 1.0])
+            self.flock = dict(
+                big=big, n=n, d=d, x0=rng.uniform(0.25, 0.6) if d > 0 else rng.uniform(0.4, 0.75), y0=rng.uniform(0.14, 0.34),
+                vx=d * rng.uniform(0.012, 0.02) * (0.7 if big else 1.0), vy=rng.uniform(-0.004, 0.002),
+                ox=np.cumsum(rng.uniform(0.012, 0.03, n)) * -d, oy=rng.normal(0, 0.016, n).cumsum() * 0.6,
+                ph=rng.uniform(0, 6.28, n), rate=rng.uniform(2.0, 2.6, n) if big else rng.uniform(3.2, 4.6, n),
+                size=rng.uniform(4.2, 6.0, n) if big else rng.uniform(2.2, 3.6, n))
         if "lightning" in F:
             dur = spec["dur"]
             self.flashes = sorted(rng.uniform(0.2, dur - 0.5, max(2, int(dur / 2.6))).tolist() + [0.25])
@@ -308,6 +318,7 @@ class Shot:
             self.crack_d = np.hypot(xx - p0[0], yy - p0[1]) / np.hypot(W, H) * 2
             self.grid = (xx, yy)
         self.light = None
+        self.gx, self.gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
 
     # -- helpers --------------------------------------------------------
     def _light_pos(self, small):
@@ -377,8 +388,17 @@ class Shot:
         if flow is not None:
             dx = cv2.resize(flow[0] * 2, (W, H), interpolation=cv2.INTER_LINEAR)
             dy = cv2.resize(np.broadcast_to(flow[1] * 2, (HH, HW)).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
-            gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
-            frame8 = cv2.remap(frame8, gx + dx, gy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+            frame8 = cv2.remap(frame8, self.gx + dx, self.gy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+
+        # falling water: the texture inside the waterfall mask streams downward (two phases of a flow map, cross-faded)
+        if "falls" in F and "falls" in masks and float(masks["falls"].max()) > 0.2:
+            fm = cv2.resize(np.clip(masks["falls"], 0, 1), (W, H), interpolation=cv2.INTER_LINEAR)
+            travel, acc = 54.0, np.zeros(frame8.shape, np.float32)
+            for k in (0.0, 0.5):
+                ph = (t * 0.6 + k) % 1.0
+                moved = cv2.remap(frame8, self.gx, self.gy - (ph - 0.5) * travel * fm, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+                acc += moved.astype(np.float32) * (1 - abs(2 * ph - 1))
+            frame8 = np.clip(acc, 0, 255).astype(np.uint8)
 
         if "fracture" in F:
             # each shard starts to slide a little after the crack reaches it, then drops away
@@ -467,6 +487,26 @@ class Shot:
             tint = small.reshape(-1, 3)[lum.reshape(-1) > np.percentile(lum, 97)].mean(0) if lum.max() > 0.3 else np.ones(3, np.float32)
             add += rays[..., None] * (tint / (tint.max() + 1e-6))
 
+        # ---- a few distant birds crossing the sky
+        if F & {"birds", "cranes"}:
+            fk = self.flock
+            bl = np.zeros((HH, HW), np.float32)
+            for i in range(fk["n"]):
+                bx = (fk["x0"] + fk["vx"] * t + fk["ox"][i] + 0.004 * math.sin(t * 0.7 + fk["ph"][i])) * HW
+                by = (fk["y0"] + fk["vy"] * t + fk["oy"][i] + 0.006 * math.sin(t * 0.9 + fk["ph"][i] * 1.7)) * HH
+                sz = fk["size"][i]
+                beat = math.sin(t * fk["rate"][i] * 2 * math.pi + fk["ph"][i])
+                lift = sz * (0.15 + 0.6 * beat)                       # wing tips rise and fall
+                pts = np.asarray([[bx - sz, by - lift], [bx - sz * 0.45, by - lift * 0.35], [bx, by],
+                                  [bx + sz * 0.45, by - lift * 0.35], [bx + sz, by - lift]], np.float32)
+                cv2.polylines(bl, [np.round(pts * 16).astype(np.int32)], False, 1.0, 1, cv2.LINE_AA, shift=4)
+                if fk["big"]:                                         # long neck and trailing legs of a crane
+                    cv2.line(bl, (int(round((bx + fk["d"] * sz * 0.55) * 16)), int(round(by * 16))),
+                             (int(round((bx - fk["d"] * sz * 0.6) * 16)), int(round((by + 0.4) * 16))), 1.0, 1, cv2.LINE_AA, shift=4)
+            bl *= sstep(0.5, 0.3, depth)                              # hidden behind anything near
+            col = np.asarray((0.93, 0.93, 0.92) if fk["big"] else (0.10, 0.09, 0.09), np.float32)
+            lay(bl * (0.9 if fk["big"] else 0.8), col)
+
         # ---- weather and particles
         pl = np.zeros((HH, HW, 3), np.float32)
         P = self.p
@@ -542,7 +582,7 @@ class Shot:
                 frame = 1 - (1 - np.clip(frame, 0, 1)) * (1 - self.extra * a * self.extra_mask)
         if self.extra is not None and "ripple_memory" in F:
             a = 0.5 * float(sstep(0.04, 0.3, u) * sstep(0.95, 0.5, u))
-            gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+            gx, gy = self.gx, self.gy
             amp = 3 + 16 * u
             ex = cv2.remap(self.extra, gx + np.sin(gy / 9 + t * 2.6) * amp + np.sin(gy / 31 - t * 1.1) * amp * 0.6 + u * 120,
                            gy + np.sin(gx / 70 + t * 1.3) * 3, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
@@ -589,7 +629,7 @@ def load_assets(wd, spec):
     depth = aux["depth"].astype(np.float32)
     if depth.shape[:2] != img.shape[:2]:
         depth = cv2.resize(depth, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_CUBIC)
-    masks = {k: cv2.resize(aux[k].astype(np.float32), (img.shape[1], img.shape[0])) for k in ("sky", "water") if k in aux}
+    masks = {k: cv2.resize(aux[k].astype(np.float32), (img.shape[1], img.shape[0])) for k in ("sky", "water", "falls") if k in aux}
     img2 = None
     if spec.get("still2") or spec.get("pose2"):
         img2 = cv2.imread(str(wd / "stills" / f"{sid}b.png"))  # None when the second frame was not made

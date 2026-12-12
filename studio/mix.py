@@ -142,7 +142,7 @@ def render(film, target=-16.0):
     tmp = out / "premaster.wav"
     sf.write(tmp, limiter(total, -1.0), SR, subtype="FLOAT")
     i, lra, pk = lufs(tmp)
-    total = limiter(total * db(target - i), -1.5)
+    total = limiter(total * db(target - i), -2.5)     # sample peak; leaves about 1 dB for inter-sample peaks
     sf.write(out / "mix.wav", total, SR, subtype="PCM_24")
     tmp.unlink()
     i2, lra2, pk2 = lufs(out / "mix.wav")

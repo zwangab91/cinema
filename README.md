@@ -30,7 +30,7 @@ film.py ──► stills      photoreal key frames              FLUX.2 klein 4B
         ├─► voicecheck  hear each take, keep the best     Whisper + pinyin comparison
         ├─► timeline    shot lengths follow the voice
         ├─► score       ten cues, lengths from timeline   ACE-Step 1.5
-        ├─► foley       ambience and spot effects         synthesised, no samples
+        ├─► foley       ambience and spot effects         CC0 field recordings + synthesis
         ├─► mix         voice, score, ambience, effects   -16 LUFS
         └─► edit        dissolves, grain, titles, export  ffmpeg / x264
 ```
@@ -50,7 +50,7 @@ pip install torch torchaudio diffusers transformers accelerate safetensors sound
 python -m venv --system-site-packages venv_tts && venv_tts/bin/pip install qwen-tts   # pins an older transformers
 
 export CINEMA_MODELS=/path/to/models CINEMA_WORK=/path/to/work
-python -m studio.fetch                              # models and fonts, about 45 GB
+python -m studio.fetch                              # models, fonts and field recordings, about 45 GB
 
 python -m studio.stills encode films/tianmu         # prompts -> embeddings
 python -m studio.stills render films/tianmu         # 62 key frames, ~3 min each on 4 cores
@@ -81,3 +81,49 @@ Each step skips what already exists; `--only <ids>` and `--force` redo single sh
 | Type | Noto Serif SC, Ma Shan Zheng, EB Garamond, Cormorant Garamond | SIL OFL 1.1 |
 
 The poem is in the public domain. The English translation in `film.py` was written for this film.
+
+## Sound sources
+
+Wind, water, rain, thunder, birdsong, crickets, the gong, bells, drum and animal calls are real recordings,
+all released by their authors under CC0 1.0 on Freesound and redistributed with per-clip licence metadata in the
+[FSD50K](https://zenodo.org/record/4060432) dataset; `studio/samples.py` says where each one is cut and how it is used.
+Room tones, the celestial pad, the stone doors and a few other effects are synthesised in `studio/foley.py`,
+which also stands in for any recording that has not been downloaded.
+
+| Sound | Recording | Uploader | Source | Licence |
+|---|---|---|---|---|
+| `wind_breeze` | Wind_Arctic_Storm_Breeze-001.wav | erothebest | https://freesound.org/s/407013/ | CC0 1.0 |
+| `wind_howl` | Wind_Arctic_Storm_Breeze-004.wav | erothebest | https://freesound.org/s/407010/ | CC0 1.0 |
+| `wind_low` | Wind_Heulen_Wind howling_2.mp3 | Jeffreys2 | https://freesound.org/s/327771/ | CC0 1.0 |
+| `leaves` | Rustling leaves | Kinoton | https://freesound.org/s/347557/ | CC0 1.0 |
+| `sea` | Ocean Crete .wav | johnderekbishop | https://freesound.org/s/404684/ | CC0 1.0 |
+| `sea_night` | The Black Sea - waves' rustle | tomattka | https://freesound.org/s/400660/ | CC0 1.0 |
+| `lake` | Gentle Waves - Quiet Beach 2 | amholma | https://freesound.org/s/376796/ | CC0 1.0 |
+| `creek` | Water_creek_fast_SilverFalls_May2016.aiff | marcuspun | https://freesound.org/s/361309/ | CC0 1.0 |
+| `river` | River_02.wav | MarcMatthewsMusic | https://freesound.org/s/420557/ | CC0 1.0 |
+| `rapids` | Water Flowing Through Distant Rapids 1 | Yoyodaman234 | https://freesound.org/s/349071/ | CC0 1.0 |
+| `waterfall` | Huge Waterfall | deleted_user_7146007 | https://freesound.org/s/383732/ | CC0 1.0 |
+| `rain_trees` | Rain in Discovery Park Seattle WA USA Nov 2015.ogg | davenatale | https://freesound.org/s/328995/ | CC0 1.0 |
+| `rain` | rain01.wav | BlindRainGames | https://freesound.org/s/395937/ | CC0 1.0 |
+| `crickets` | Crickets.wav | michaeljblake | https://freesound.org/s/220281/ | CC0 1.0 |
+| `cricket_solo` | Cricket 2.wav | nigelcoop | https://freesound.org/s/317445/ | CC0 1.0 |
+| `birds` | birds 01.wav | Anthousai | https://freesound.org/s/398736/ | CC0 1.0 |
+| `chorus` | Evening Chorus.m4a | zoefitzgerald | https://freesound.org/s/431895/ | CC0 1.0 |
+| `birds_far` | Birds_Outside_2_SR.wav | Cribbler | https://freesound.org/s/427435/ | CC0 1.0 |
+| `rooster` | 161229-Four-Rooster-Calls-Bali.mp3 | Oxlaey | https://freesound.org/s/371881/ | CC0 1.0 |
+| `gong_wuhan` | Chinese Gong, finish Session 2014-06-10-29,143 | the_very_Real_Horst | https://freesound.org/s/240382/ | CC0 1.0 |
+| `gong_small` | Gong.wav | airtaxi | https://freesound.org/s/76886/ | CC0 1.0 |
+| `bell_bowl` | tibetan  ball.wav | Daphne_in_Wonderland | https://freesound.org/s/127167/ | CC0 1.0 |
+| `chime` | Single chime | LloydEvans09 | https://freesound.org/s/185822/ | CC0 1.0 |
+| `saucers` | Two Saucers 170504_1507.wav | megashroom | https://freesound.org/s/391496/ | CC0 1.0 |
+| `steps_stone` | Walking down the mountain river (steps stones) | DallasBass | https://freesound.org/s/258004/ | CC0 1.0 |
+| `lion` | lion_growls.wav | stratcat322 | https://freesound.org/s/270383/ | CC0 1.0 |
+| `dragon` | dragonroar.wav | juryduty | https://freesound.org/s/185069/ | CC0 1.0 |
+| `timpani` | timp64_D#_p5.flac | spt3125 | https://freesound.org/s/24825/ | CC0 1.0 |
+| `thunder_hit` | Lightning_direct_hit-Rowy101.wav | Rowy101 | https://freesound.org/s/186907/ | CC0 1.0 |
+| `thunder_peal` | peal of thunder close | bastipictures | https://freesound.org/s/243778/ | CC0 1.0 |
+| `thunder_clap` | Thunder clap # 3.wav | the_yura | https://freesound.org/s/240228/ | CC0 1.0 |
+| `thunder_far` | 2 distant thunder claps.wav | mattoad | https://freesound.org/s/434352/ | CC0 1.0 |
+| `cranes` | Cranes 2.wav | straget | https://freesound.org/s/424137/ | CC0 1.0 |
+| `glass` | Glass_Smash.wav | Brokenphono | https://freesound.org/s/343756/ | CC0 1.0 |
+| `collapse` | Tectonic Plates Collide | benjaminharveydesign | https://freesound.org/s/366090/ | CC0 1.0 |

@@ -248,7 +248,8 @@ SHOTS = {
           sound="Hushed hall ambience, the rustle of hundreds of silk robes, a stone chime struck once."),
         S("P03", 9,
           "medium close-up of " + LIBAI + ", standing straight among bowing officials in a dim palace hall, proud weary gaze, "
-          "soft cold side light from lattice windows, crimson-robed officials blurred around him bent low, shallow depth of field",
+          "soft cold side light from lattice windows, crimson-robed court officials in black gauze hats blurred around him bent low from the waist "
+          "with empty hands clasped in their sleeves, shallow depth of field",
           "Medium close-up of Li Bai standing straight while crimson-robed officials around him are bent low and out of focus. "
           "His gaze toward the throne is proud and weary; cold window light falls across one side of his face.",
           cam="push_slow", fx=["haze"], grade="cold_gold", amb=["room_hall"], libai=True,
@@ -286,9 +287,9 @@ SHOTS = {
           motion="Lantern reflections tremble on the water; leaves fall; mist slides over the lake.",
           sound="Crickets, water lapping against the pavilion posts, faint laughter and the clink of cups."),
         S("P07", 11,
-          "inside a lantern-lit lakeside pavilion at night, a farewell banquet of Tang dynasty scholars in silk robes seated on mats around low tables "
-          "with wine vessels and dishes, raising their cups toward a poet in an off-white robe seated at the centre, warm amber lantern light, "
-          "deep blue night and moonlit lake behind them",
+          "inside a lantern-lit lakeside pavilion at night, a farewell banquet of Tang dynasty scholars in silk robes seated on mats around low lacquer tables "
+          "set with a bronze wine ewer, small round celadon ceramic wine bowls and dishes of food, each man lifting a small celadon ceramic bowl in both hands "
+          "toward a poet in an off-white robe seated at the centre, warm amber lantern light, deep blue night and moonlit lake behind them",
           "Inside the lantern-lit pavilion, scholars in silk robes sit on mats around low tables of wine and food. "
           "They raise their cups toward Li Bai, seated at the centre; one friend leans forward to speak to him.",
           cam="truck_r", fx=["haze_warm"], grade="amber_night", amb=["night_insects", "room_warm"],
@@ -297,7 +298,7 @@ SHOTS = {
           motion="Cups are raised; lantern light flickers on faces; sleeves move as the friend gestures toward the south.",
           sound="Crickets outside, low warm murmur of the company, cups set down on wood."),
         S("P08", 9,
-          "close-up of " + LIBAI + ", smiling, holding a small celadon wine cup, the full moon reflected in the wine, "
+          "close-up of " + LIBAI + ", smiling, cradling a small round shallow celadon ceramic wine bowl in the fingertips of one hand, the full moon reflected in the wine, "
           "warm lantern light on his face, deep blue night behind him, shallow depth of field",
           "Close-up of Li Bai smiling, a small celadon cup in his hand with the full moon reflected in the wine. "
           "Warm lantern light on his face, deep blue night behind.",
@@ -318,12 +319,12 @@ SHOTS = {
     ],
     "act1": [
         S("A01", 10,
-          "night at a Tang dynasty harbour, weathered sailors and sea merchants sitting on the deck of a moored wooden junk around a lantern, "
+          "night at a Tang dynasty harbour, weathered sailors and sea merchants sitting on the deck of a moored wooden junk around a glowing round paper lantern on a bamboo frame, "
           "an old sailor with a white beard pointing out toward the dark misty sea as he tells a tale, coiled ropes and nets, "
-          "lantern glow on their faces, fog over black water, moonlight",
+          "warm paper-lantern glow on their faces, fog over black water, moonlight",
           "Night on the deck of a moored wooden junk: weathered sailors and sea merchants sit around a lantern while an old white-bearded "
           "sailor points out toward the dark, misty sea, telling a tale.",
-          cam="truck_l", fx=["fog", "haze_warm"], grade="sea_night", amb=["sea_calm", "wood_creak"], vo="1a", vo_at=2.5,
+          cam="truck_l", fx=["fog", "haze_warm"], grade="sea_night", amb=["sea_calm"], vo="1a", vo_at=2.5,
           gloss="yingzhou", trans="dissolve",
           motion="The lantern sways; the old sailor's hand sweeps toward the horizon; fog rolls over the water.",
           sound="Water slapping the hull, creaking timber and rope, low voices."),
@@ -337,7 +338,7 @@ SHOTS = {
           sound="Deep ocean swell, wind, a distant gull."),
         S("A03", 10,
           "terraced tea hills of Yue in southern China at golden hour, an old woodcutter carrying firewood and a fisherman in a straw hat "
-          "talking on an arched stone bridge over a river, one of them pointing toward distant blue mountains in rosy haze, "
+          "standing and talking on an arched stone bridge over a river, the woodcutter with a bundle of sticks tied on his back, the fisherman pointing toward distant blue mountains in rosy haze, "
           "bamboo groves, a whitewashed village, warm light",
           "Golden hour in the land of Yue: on an arched stone bridge among tea terraces and bamboo, an old woodcutter and a fisherman "
           "in a straw hat talk, one pointing toward distant blue mountains in rosy haze.",
@@ -364,8 +365,8 @@ SHOTS = {
           motion="The camera rises along the cliffs as clouds pour over the ridge line; birds wheel far below.",
           sound="Wind across a great height, the far roar of waterfalls."),
         S("A06", 11,
-          "aerial view above the clouds, one gigantic mountain towering over five smaller sacred peaks, beside it a long cliff of red sandstone "
-          "like a crimson city wall lying in its shadow, sunbeams through cloud, vast scale",
+          "aerial view above the clouds, one gigantic mountain towering over five smaller sacred peaks, beside it a long natural escarpment of bare red sandstone rock, "
+          "sheer crimson cliffs glowing in its shadow, wild and untouched, sunbeams through cloud, vast scale",
           "From above the clouds: one gigantic mountain towers over five lesser sacred peaks; a long red sandstone cliff, "
           "like a crimson city wall, lies in its shadow.",
           cam="arc_r", fx=["clouds_drift", "godrays"], grade="epic_gold", amb=["wind_high"], vo="3b", vo_at=2.5, gloss="wuyue",
@@ -392,7 +393,8 @@ SHOTS = {
     "act2": [
         S("B01", 10,
           "late night in a lantern-lit pavilion, " + LIBAI + ", leaning on a low table with his cheek on his hand, eyes half closed "
-          "in a drunken reverie, an empty wine cup and a guttering candle before him, friends asleep in soft focus behind, "
+          "in a drunken reverie, an overturned small celadon ceramic wine bowl and a guttering candle in a bronze holder before him, "
+          "two robed scholars slumped asleep against the pavilion posts in soft focus behind, "
           "warm candlelight and blue moonlight from the lake",
           "Late night in the pavilion. Li Bai leans on the low table, cheek on his hand, eyes closing in a drunken reverie; "
           "an empty cup and a guttering candle before him, friends asleep in soft focus behind.",
@@ -436,9 +438,9 @@ SHOTS = {
           sound="A stream running over stones, night insects, soft wind."),
         S("B06", 11,
           "an ancient abandoned wooden lodge with a mossy tiled roof among bamboo and old pines beside a clear stream, moss-covered stone steps, "
-          "a weathered wooden plaque over the door, pre-dawn blue light and mist, a poet in a white robe standing before the gate seen from behind",
+          "plain bare weathered timber over the open doorway, pre-dawn blue light and mist, a poet in a white robe standing before the door seen from behind",
           "Pre-dawn blue light. An ancient wooden lodge with a mossy tiled roof stands among bamboo and old pines beside a clear stream. "
-          "Li Bai, seen from behind, alights before its gate and looks up at the weathered plaque.",
+          "Li Bai, seen from behind, alights before its open door and looks up at the mossy eaves.",
           cam="push_slow", fx=["mist", "haze"], grade="dawn_jade", amb=["stream", "birds_dawn"], vo="7a", vo_at=2.5, gloss="xiegong",
           trans="dissolve",
           motion="He touches down softly on the steps; mist threads through the bamboo; a drop falls from the eaves.",
@@ -448,7 +450,7 @@ SHOTS = {
           "sitting in the trees calling, soft mist, emerald tones",
           "Crystal clear green water ripples over pebbles. Across the stream, long-armed gibbons sit in the misty trees and call.",
           cam="truck_l", fx=["water_shimmer", "mist"], grade="dawn_jade", amb=["stream", "birds_dawn"], vo="7b", vo_at=2.5,
-          sfx=[("gibbon", 0.8, -9), ("gibbon", 6.5, -12)],
+          sfx=[("gibbon", 0.8, -13), ("gibbon", 6.5, -16)],
           motion="Light ripples over the stream bed; a gibbon swings from one branch to another and calls.",
           sound="Running water and the long rising calls of gibbons echoing in the valley."),
         S("B08", 9,

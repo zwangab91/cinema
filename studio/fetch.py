@@ -1,7 +1,7 @@
 """Download the models and fonts the studio uses into ``CINEMA_MODELS``.
 
     python -m studio.fetch            # everything (about 45 GB)
-    python -m studio.fetch fonts depth-small clipseg
+    python -m studio.fetch fonts samples depth-small clipseg
 
 All of it is openly licensed; see the table in the README.
 """
@@ -59,10 +59,13 @@ def models(names):
 
 
 def main(argv=None):
-    want = (argv if argv is not None else sys.argv[1:]) or ["fonts", *MODELS]
+    want = (argv if argv is not None else sys.argv[1:]) or ["fonts", "samples", *MODELS]
     if "fonts" in want:
         fonts()
-    models([w for w in want if w != "fonts"])
+    if "samples" in want:
+        from . import samples
+        samples.fetch()
+    models([w for w in want if w not in ("fonts", "samples")])
 
 
 if __name__ == "__main__":

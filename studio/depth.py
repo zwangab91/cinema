@@ -1,8 +1,8 @@
 """Depth maps and soft region masks for the key frames.
 
 Depth-Anything-V2 gives the parallax geometry; CLIPSeg gives soft "sky",
-"water" and "person" masks so that cloud drift, water shimmer and so on stay
-on the right part of the picture.
+"water", "person" and "falls" (waterfall) masks so that cloud drift, water
+shimmer, falling water and so on stay on the right part of the picture.
 
     python -m studio.depth films/tianmu [--only A05 ...] [--force]
 """
@@ -17,6 +17,7 @@ MASKS = {
     "sky": "sky and clouds",
     "water": "water surface",
     "person": "a person",
+    "falls": "a waterfall",
 }
 
 
