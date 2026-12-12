@@ -279,7 +279,7 @@ class Recede:
     it stands where the second still has it.  If the second still shows the place without the figure (`gone`),
     the figure is not handed over at the end: it walks on for as long as the shot lasts."""
 
-    def __init__(self, a, b, x0, y0, x1, y1, scale, wash=0.4, reach=0.02, gone=False):
+    def __init__(self, a, b, x0, y0, x1, y1, scale, wash=0.4, reach=0.02, gone=False, hand=0.86):
         hs, ws = a.shape[:2]
         p0, p1 = np.array([x0 * ws, y0 * hs]), np.array([x1 * ws, y1 * hs])
         diff = np.abs(cv2.GaussianBlur(a, (0, 0), 1.5).astype(np.float32) - cv2.GaussianBlur(b, (0, 0), 1.5).astype(np.float32)).max(axis=2)
@@ -305,20 +305,28 @@ class Recede:
         self.tall = float(rows[-1] - rows[0] + 1) if len(rows) else 0.0
         self.a, self.b = a, b
         self.alpha = cv2.GaussianBlur(cv2.erode(near, np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), 1.6)
+        # a shadow or reflection that runs out of the frame would end in a straight line once it is shrunk: let it fade out
+        self.alpha *= sstep(0.0, 0.1 * hs, hs - 1 - np.arange(hs, dtype=np.float32))[:, None]
         # until the figure arrives, the place where the second still has it is empty: the first still's pixels
         self.plate = b
         if far.any():
             e = cv2.GaussianBlur(cv2.dilate(far, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3)[..., None]
             self.plate = (b * (1 - e) + a * e).astype(np.uint8)
         self.haze = cv2.GaussianBlur(self.plate, (0, 0), 40).astype(np.float32)
-        self.scale, self.wash, self.gone = scale, wash, gone
+        self.scale, self.wash, self.gone, self.hand = scale, wash, gone, hand
+        # for the renderer: where the figure is in the frame just made, and the ground point it stands on
+        self.p0, self.feet = p0, (float(p0[0]), float(p0[1]))
+        self.none = np.zeros((hs, ws), np.float32)
+        self.al = self.none
         self.v = (p1 - scale * p0) / (1 - scale)
         self.gx, self.gy = np.meshgrid(np.arange(ws, dtype=np.float32), np.arange(hs, dtype=np.float32))
 
     def frame(self, p, t):
         if p >= 1 and not self.gone:
+            self.al = self.none
             return self.b
         d = 1 + (1 / self.scale - 1) * p        # the distance grows evenly: a steady walk
+        self.feet = (float(self.v[0] + (self.p0[0] - self.v[0]) / d), float(self.v[1] + (self.p0[1] - self.v[1]) / d))
         sg = 0.5 * math.sqrt(max(d * d - 1, 0.0))
         a, al = (cv2.GaussianBlur(self.a, (0, 0), sg), cv2.GaussianBlur(self.alpha, (0, 0), sg)) if sg > 0.3 else (self.a, self.alpha)
         step = math.pi * 1.8 * t
@@ -329,7 +337,8 @@ class Recede:
         al = cv2.remap(al, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         h = self.wash * p ** 1.5
         fig = fig * (1 - h) + self.haze * h
-        al = (al if self.gone else al * (1 - float(sstep(0.86, 1.0, p))))[..., None]
+        self.al = al if self.gone else al * (1 - float(sstep(self.hand, 1.0, p)))
+        al = self.al[..., None]
         return (self.plate * (1 - al) + fig * al).astype(np.uint8)
 
 
@@ -367,7 +376,7 @@ class Sunrise:
 
 
 class Shot:
-    def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0, pflow=None):
+    def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0, pflow=None, plate=None):
         self.s = spec
         self.fx = set(f.split(":")[0] for f in spec["fx"])
         self.warp = Warper(img, depth, masks)
@@ -447,7 +456,13 @@ class Shot:
         if spec.get("pre2") and "godrays" in F:
             self._light_pos(cv2.resize(img, (HW, HH), interpolation=cv2.INTER_AREA).astype(np.float32) / 255)  # rays come from where the light will be
         if img2 is not None and spec.get("recede"):
-            self.rec = Recede(img, img2, *spec["recede"])
+            r = list(spec["recede"])
+            self.rec = Recede(img, img2, *r[:5], **(r[5] if len(r) > 5 else {}))
+            # depth and masks of the place without the near figure: the first still's would leave its outline in the air
+            self.plate = None
+            if plate is not None:
+                w = Warper(img2, plate[0], plate[1])
+                self.plate = (w.depth, w.masks)
         elif img2 is not None and (spec.get("pose2") or spec.get("pre2")):
             self.pflow = pflow if pflow is not None else pose_flow(img, img2)
             hs, ws = img.shape[:2]
@@ -497,6 +512,13 @@ class Shot:
                     # a figure walking away: not a morph, the figure itself recedes at an even pace
                     p = max(0.0, (t - (p2[1] + head - half)) / (2 * half))
                     src = self.rec.frame(p if self.rec.gone else min(1.0, p), t)
+                    if self.plate is not None:
+                        # the figure is as far away as the ground under its feet
+                        pd, pm = self.plate
+                        al, (fx, fy) = self.rec.al, self.rec.feet
+                        dz = float(pd[min(pd.shape[0] - 1, max(0, int(fy))), min(pd.shape[1] - 1, max(0, int(fx)))])
+                        self.warp.depth = pd * (1 - al) + dz * al
+                        self.warp.masks = {k: (np.maximum(v * (1 - al), al) if k == "person" else v * (1 - al)) for k, v in pm.items()}
                     mix = 0.0
                 elif s.get("pre2"):
                     mix = 1 - mix           # the shot starts on the re-made frame and becomes the picture
@@ -858,6 +880,18 @@ def load_assets(wd, spec):
     return img, depth, masks, img2
 
 
+def load_plate(wd, spec, shape):
+    """For a shot whose figure walks away: depth and masks of its second still, or None if they were not made."""
+    p = wd / "depth" / f"{spec.get('reuse') or spec['id']}b.npz"
+    if not spec.get("recede") or not p.exists():
+        return None
+    aux = np.load(p)
+    depth = aux["depth"].astype(np.float32)
+    if depth.shape[:2] != tuple(shape[:2]):
+        depth = cv2.resize(depth, (shape[1], shape[0]), interpolation=cv2.INTER_CUBIC)
+    return depth, {k: cv2.resize(aux[k].astype(np.float32), (shape[1], shape[0])) for k in ("sky", "water", "falls", "person") if k in aux}
+
+
 def load_flow(wd, spec, shape):
     """The motion between a shot's two key frames from studio.flow, or None if it is missing or older than they are."""
     sid = spec["id"]
@@ -880,7 +914,8 @@ def render_shot(film_dir, sid, dur=None, fps=24, preview=False, out=None, head=0
     if spec.get("reuse") and next(s for s in film.all_shots() if s["id"] == spec["reuse"]).get("pose2"):
         spec = dict(spec, reuse_last=True)
     img, depth, masks, img2 = load_assets(wd, spec)
-    shot = Shot(dict(spec, dur=dur, head=head), img, depth, masks, img2, pflow=load_flow(wd, spec, img.shape))
+    shot = Shot(dict(spec, dur=dur, head=head), img, depth, masks, img2, pflow=load_flow(wd, spec, img.shape),
+                plate=load_plate(wd, spec, img.shape))
     for f in spec["fx"]:
         if ":" in f:
             other = cv2.imread(str(wd / "stills" / f"{f.split(':')[1]}.png"))

@@ -239,9 +239,10 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
               morphed but walks there: it is cut out of the picture and shrunk, at an even pace, from where
               its feet are (x0, y0, fractions of the frame) to where they are in the second picture (x1, y1),
               ending at `scale` times its size.  pose2's time and span say when it sets out and how long it takes.
-              Three more values may follow: how far it pales into the haze (0.4), how far from (x0, y0) parts of the
-              figure may lie (0.02 of the width; more for a man and an animal side by side), and True if the second
-              picture shows the place empty — then the figure simply walks on, for as long as the shot lasts
+              A dict of options may follow: wash – how far it pales into the haze (0.4); reach – how far from
+              (x0, y0) parts of the figure may lie (0.02 of the width; more for a man and an animal side by side);
+              hand – the part of the way after which it is handed over to the far figure of the second picture
+              (0.86); gone=True – the second picture shows the place empty, and the figure simply walks on
     sun     – (x, y, radius, horizon), fractions of the frame (radius and horizon of its height): with a pre2
               that shows the sky before sunrise, the disc is lifted off the picture and rises from behind the
               horizon while the dark sky turns into the picture
@@ -825,7 +826,8 @@ SHOTS = {
           "and walks down the centre toward the bright open doors.",
           cam="pull", fx=["haze", "godrays"], grade="cold_gold", amb=["room_hall"], vo="22a", vo_at=1.5, trans="dissolve",
           pose2=("the man in the pale robe has walked on down the centre and is now a much smaller figure far away, standing in the bright "
-                 "open doorway, seen from behind; the bowing officials, the hall and the light are unchanged", 5.0, 10.6),
+                 "open doorway, seen from behind; the bowing officials, the hall and the light are unchanged", 5.4, 11.4),
+          recede=(0.505, 0.836, 0.4944, 0.7295, 0.576, dict(wash=0.1, hand=0.93)),
           motion="He walks steadily away from the throne; no one else lifts his head.",
           sound="Echoing footsteps in a silent hall."),
         S("F05", 12,
@@ -856,6 +858,7 @@ SHOTS = {
           cam="push_slow", fx=["bloom", "godrays", "mist"], grade="clear_gold", amb=["wind_high"],
           pose2=("the man and the white stag are gone: the ridge path is empty, with no people, no animals and no shadows of them on it; "
                  "the path, the grass, the sea of clouds, the sky and the low sun are unchanged", 6.2, 12.0),
+          recede=(0.48, 0.87, 0.4875, 0.66, 0.25, dict(reach=0.12, gone=True)),
           motion="Man and deer grow smaller along the ridge until the light takes them.",
           sound="Wind, fading."),
     ],

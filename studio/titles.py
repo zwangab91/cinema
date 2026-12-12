@@ -218,12 +218,13 @@ def credit_page(rows, note=None):
     lw = max(l.width for l, _ in lines_)
     rw = max(r.width for _, r in lines_)
     gap, rowh = 46, 62
-    img = Image.new("RGBA", (lw + gap + rw, rowh * len(lines_) + (120 if note else 0)), (0, 0, 0, 0))
+    n = stack([line(note[0], "zh", 27, PAPER, tracking=4), line(note[1], "en_i", 26, PAPER, tracking=0.6)], gap=6) if note else None
+    img = Image.new("RGBA", (max(lw + gap + rw, n.width if n else 0), rowh * len(lines_) + (44 + n.height if n else 0)), (0, 0, 0, 0))
+    x0 = (img.width - (lw + gap + rw)) // 2
     for i, (l, r) in enumerate(lines_):
-        img.alpha_composite(l, (lw - l.width, i * rowh + 4))
-        img.alpha_composite(r, (lw + gap, i * rowh))
-    if note:
-        n = stack([line(note[0], "zh", 27, PAPER, tracking=4), line(note[1], "en_i", 26, PAPER, tracking=0.6)], gap=6)
+        img.alpha_composite(l, (x0 + lw - l.width, i * rowh + 4))
+        img.alpha_composite(r, (x0 + lw + gap, i * rowh))
+    if n:
         img.alpha_composite(n, ((img.width - n.width) // 2, rowh * len(lines_) + 44))
     return layer(img, (W - img.width) // 2, (H - img.height) // 2)
 

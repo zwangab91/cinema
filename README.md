@@ -51,8 +51,8 @@ lifts its head, the stone doors part and the daylight drains into dusk (`pose2` 
 A move too large to morph — the tiger's paw over the zither strings — is made quickly and repeated on each note;
 laughter rocks back and forth between two poses. The sun rises as a disc lifted off its frame and raised from
 behind the horizon while the pre-dawn sky turns into the lit one (`sun`). A figure that walks away — out through the palace gate,
-up the stairway, off along the ridge — is cut out of its frame and shrunk toward the vanishing point at a walking
-pace, over a second frame that has it far off (`recede`). The storm frames are re-made without their lightning,
+up the stairway, down the throne hall, off along the ridge — is cut out of its frame and shrunk toward the
+vanishing point at a walking pace, over a second frame that has it far off or shows the place empty (`recede`). The storm frames are re-made without their lightning,
 and the picture with the bolt is shown only for the instant of each strike, a moment before its thunder
 (`strike`). Frames that were right except for one anachronism are corrected the same way (`RETOUCH`).
 
@@ -72,7 +72,7 @@ python -m studio.fetch                              # models, fonts and field re
 python -m studio.stills encode films/tianmu         # prompts -> embeddings
 python -m studio.stills render films/tianmu         # 80-odd key frames, 2.5-4.5 min each on 4 cores
 python -m studio.stills accept films/tianmu --only P04 A01 A03   # take over the corrected frames
-python -m studio.depth films/tianmu
+python -m studio.depth films/tianmu                  # also for the second frames (run it again after `stills render`)
 python -m studio.flow films/tianmu                  # motion between the two key frames of a shot
 venv_tts/bin/python -m studio.voice films/tianmu --takes 2
 python -m studio.voicecheck films/tianmu

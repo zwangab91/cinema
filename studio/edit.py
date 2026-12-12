@@ -38,7 +38,7 @@ class Clip:
     def __init__(self, path):
         self.path = path
         self.p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vf", f"scale={W}:{H}", "-f", "rawvideo",
-                                   "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+                                   "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.last = np.zeros((H, W, 3), np.uint8)
         self.short = 0
 
