@@ -26,6 +26,7 @@ Picture, recitation and score are AI-generated; the end credits say so.
 film.py ──► stills      photoreal key frames, and edits   FLUX.2 klein 4B
         │               of them (pose, light, a door)
         ├─► depth       depth + sky/water/falls masks     Depth Anything V2, CLIPSeg
+        ├─► flow        motion between two key frames     RAFT
         ├─► motion      camera moves, parallax, weather,  numpy / OpenCV (2.5D)
         │               morphs between two key frames
         ├─► voice       recitation, several takes         Qwen3-TTS
@@ -44,11 +45,12 @@ moving camera, with fog, rain, snow, light rays, water shimmer, flowing waterfal
 
 Where something has to happen in a shot, the frame is made a second time as an *edit* of the first —
 the same picture with one thing changed — and the renderer morphs from one to the other along the
-optical flow between them. That is how Li Bai looks up and speaks, falls asleep, wakes and laughs, how the
-rooster crows, the deer lifts its head, the stone doors part and the daylight drains into dusk (`pose2` and
-`pre2` in `film.py`). The storm frames are re-made without their lightning, and the picture with the bolt
-is shown only for the instant of each strike, a moment before its thunder (`strike`). Frames that were right
-except for one anachronism are corrected the same way (`RETOUCH`).
+optical flow between them, so the in-between frames are a movement and not a double exposure. That is how
+Li Bai looks up and speaks, falls asleep, wakes and sighs, how the rooster crows, the deer lifts its head,
+the stone doors part, the sun rises and the daylight drains into dusk (`pose2` and `pre2` in `film.py`).
+Laughter rocks back and forth between two such poses. The storm frames are re-made without their lightning,
+and the picture with the bolt is shown only for the instant of each strike, a moment before its thunder
+(`strike`). Frames that were right except for one anachronism are corrected the same way (`RETOUCH`).
 
 It is still not a performance: between those moves the figures hold their pose. To get full motion,
 replace any `work/tianmu/clips/<shot>.mp4` with a clip from a video model (the prompts are in `shots.json`,
@@ -57,7 +59,7 @@ the key frames make good first frames) and run the edit again — nothing else c
 ## Rebuild
 
 ```bash
-pip install torch torchaudio diffusers transformers accelerate safetensors soundfile scipy opencv-python-headless pillow pypinyin fonttools
+pip install torch torchaudio torchvision diffusers transformers accelerate safetensors soundfile scipy opencv-python-headless pillow pypinyin fonttools
 python -m venv --system-site-packages venv_tts && venv_tts/bin/pip install qwen-tts   # pins an older transformers
 
 export CINEMA_MODELS=/path/to/models CINEMA_WORK=/path/to/work
@@ -67,6 +69,7 @@ python -m studio.stills encode films/tianmu         # prompts -> embeddings
 python -m studio.stills render films/tianmu         # 80-odd key frames, 2.5-4.5 min each on 4 cores
 python -m studio.stills accept films/tianmu --only P04 A01 A03   # take over the corrected frames
 python -m studio.depth films/tianmu
+python -m studio.flow films/tianmu                  # motion between the two key frames of a shot
 venv_tts/bin/python -m studio.voice films/tianmu --takes 2
 python -m studio.voicecheck films/tianmu
 python -m studio.timeline films/tianmu
@@ -86,6 +89,7 @@ Each step skips what already exists; `--only <ids>` and `--force` redo single sh
 | Key frames | black-forest-labs/FLUX.2-klein-4B | Apache-2.0 |
 | Depth | depth-anything/Depth-Anything-V2-Small-hf | Apache-2.0 |
 | Masks | CIDAS/clipseg-rd64-refined | Apache-2.0 |
+| Motion between key frames | RAFT (large), torchvision weights | BSD-3-Clause |
 | Recitation | Qwen/Qwen3-TTS-12Hz-1.7B (CustomVoice, VoiceDesign) | Apache-2.0 |
 | Checking the recitation | openai/whisper-large-v3-turbo | MIT |
 | Score | ACE-Step 1.5 XL turbo | MIT |

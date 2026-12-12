@@ -28,6 +28,8 @@ SFX_TRIM = -6.0
 MUSIC_RMS = -24.0      # dBFS, per cue before its own gain
 # under a spoken line the beds are pulled down like a mixer riding the faders: the recitation is the film
 DUCK_MUSIC, DUCK_AMB, DUCK_SFX = -12.0, -7.0, -12.0
+# ... and however loud the scene, everything else together stays at least this far under a spoken line
+VOICE_MARGIN, MARGIN_MAX_CUT = 7.0, -9.0
 VERB = {"default": ("hall", -15.0), "eunuch": ("hall", -9.0), "friend": ("room", -11.0), "libai_intro": ("room", -11.0)}
 
 
@@ -141,6 +143,22 @@ def render(film, target=-16.0):
 
     for bus, depth in ((amb, DUCK_AMB), (sfx, DUCK_SFX)):
         bus *= db(depth * gate)[:, None]
+
+    # a ceiling over the beds while someone speaks (storm, drums, thunder): 0.4 s level of music + ambience + effects
+    # against the level of the voice itself, turned down only by what is missing from the margin
+    bed = music + amb + sfx
+    env = np.sqrt(uniform_filter1d(np.mean(np.square(bed, dtype=np.float64), axis=1), int(0.4 * SR)) + 1e-12)
+    env = maximum_filter1d(env, int(0.25 * SR))
+    voiced = np.abs(vo).max(1) > 0.004
+    if voiced.any():
+        level = np.sqrt(np.mean(np.square(vo[voiced], dtype=np.float64)))
+        cut = np.minimum(1.0, level * db(-VOICE_MARGIN) / env)
+        cut = 1 - np.clip(gate * 1.5, 0, 1) * (1 - np.maximum(cut, db(MARGIN_MAX_CUT)))
+        cut = uniform_filter1d(cut, int(0.3 * SR)).astype(np.float32)[:, None]
+        music *= cut
+        amb *= cut
+        sfx *= cut
+    del bed, env
 
     for name, bus in (("vo", vo), ("music", music), ("amb", amb), ("sfx", sfx)):
         sf.write(out / f"{name}.wav", np.clip(bus, -1, 1), SR, subtype="PCM_16")
