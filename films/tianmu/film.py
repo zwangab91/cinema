@@ -152,7 +152,8 @@ GLOSS = {
 # Music cues (all instrumental, traditional Chinese orchestra).
 # first/last are shot ids ("CREDITS" = start of the end credits, "END" = their end); the
 # lengths come from the timeline.  at = start offset, tail = seconds past the last shot,
-# fin/fout = fades, gain = dB against the other cues (quiet solo cues down, tutti up).
+# fin/fout = fades, gain = dB against the other cues (quiet solo cues down, tutti up),
+# mood = what the take should feel like (used when ranking takes; see studio.score.MOODS).
 # --------------------------------------------------------------------------
 KEY = "D minor"
 # Captions are tag lists, genre first: the music model follows these more closely than prose.
@@ -160,37 +161,48 @@ _FILM = "cinematic film score, instrumental"
 _EPIC = "Chinese historical epic film score, instrumental"
 CUES = [
     dict(id="M1", first="P01", last="P08", bpm=56, gain=-1.5, at=0.6, fin=3.0,
+         mood=["sad and melancholy", "calm and peaceful", "tender and romantic"],
          prompt="Chinese traditional music, guqin solo, xiao bamboo flute, low zhonghu drone, bianqing stone chimes, pentatonic, "
                 "sparse, austere, solemn, slow rubato, ancient Chinese court, " + _FILM),
     dict(id="M2", first="TITLE", last="A04", bpm=60, gain=-0.5, tail=1.6, fout=1.6,
+         mood=["mysterious and suspenseful", "calm and peaceful", "tender and romantic"],
          prompt="Chinese traditional music, guzheng arpeggios, xiao bamboo flute melody, soft erhu, bianzhong bronze bells, pentatonic, "
                 "mysterious, legend of a misty sea, slow and flowing, building anticipation, " + _FILM),
     dict(id="M3", first="A05", last="A08", bpm=66, gain=2.5, fin=0.03, tail=4.0, fout=4.0,
+         mood=["epic and triumphant", "heroic and uplifting"],
          prompt="epic Chinese traditional orchestra, erhu section melody, soaring dizi bamboo flute, guzheng glissando, pipa, yangqin, "
                 "suona, big dagu drums, gongs, pentatonic, majestic, grand, triumphant, towering mountains, " + _FILM),
     dict(id="M4", key="A minor", first="B01", last="B07", bpm=58, fin=3.0,
+         mood=["tender and romantic", "calm and peaceful", "heavenly and ethereal"],
          prompt="Chinese traditional music, guzheng and erhu duet, tender xiao bamboo flute, shimmering yangqin, soft pipa, pentatonic, "
                 "lyrical nocturne, moonlight on a lake, dreamlike, floating, slow, chamber ensemble, " + _FILM),
     dict(id="M5", key="G major", first="B08", last="B12", bpm=96, gain=1.0, fin=1.2,
+         mood=["joyful and lively", "heroic and uplifting"],
          prompt="Chinese traditional music, dizi bamboo flute solo melody, lively folk dance, fast pipa, yangqin, erhu, light percussion, "
                 "pentatonic, bright, joyful, playful, sunrise on the mountain, building to a triumphant climax, " + _FILM),
     dict(id="M6", first="C01", last="C06", bpm=54, gain=-1.0, fin=3.0, tail=1.0, fout=1.0,
-         prompt="dark Chinese traditional music, eerie xun ocarina, low zhonghu tremolo, sparse pipa harmonics, low guqin notes, "
-                "deep drum heartbeat, suspenseful, ominous, tense, gathering storm, slowly rising dread, " + _FILM),
+         mood=["mysterious and suspenseful", "dark and ominous"],
+         prompt="dark, ominous Chinese traditional music, suspenseful, low dagu drum rumble, deep zhonghu and gehu tremolo, "
+                "eerie xun ocarina, dissonant pipa harmonics, sparse, tense, menacing, gathering storm, slowly rising dread, " + _FILM),
     dict(id="M7", first="C07", last="C10", bpm=132, gain=3.0, fin=0.03, tail=3.0, fout=3.0,
+         mood=["fast and intense", "epic and triumphant", "dark and ominous"],
          prompt="Chinese war drums and percussion ensemble, thunderous dagu drums, tanggu, gongs, cymbals, fast furious rhythm, "
                 "pipa tremolo, piercing suona, violent storm, intense, epic action climax, " + _EPIC),
     dict(id="M8", key="D major", first="D01", last="D09", bpm=62, gain=1.5, at=0.8, fin=3.5, tail=0.9, fout=0.5,
-         prompt="heavenly, ethereal Chinese traditional orchestra, bianzhong bronze bells, chimes, sheng, guzheng glissando, konghou harp, "
-                "soft erhu section, dizi bamboo flute, wordless choir, pentatonic, luminous, serene, majestic, celestial palace, slow, "
-                "awe-inspiring, " + _FILM),
+         mood=["heavenly and ethereal", "epic and triumphant", "heroic and uplifting"],
+         prompt="majestic, glorious Chinese traditional orchestra, bianzhong bronze bells, sheng, guzheng glissando, soaring erhu section "
+                "and dizi bamboo flute melody, wordless choir, pentatonic, radiant, heavenly, triumphant, awe-inspiring, celestial palace, "
+                "slow and grand, " + _EPIC),
     dict(id="M9", first="E02", last="E07", bpm=50, gain=-2.0, at=1.5, fin=3.5,
+         mood=["sad and melancholy", "calm and peaceful"],
          prompt="Chinese traditional music, guqin solo, xiao bamboo flute, a single mournful erhu, pentatonic, sparse, desolate, quiet, "
                 "long pauses, melancholy, resigned, grey dawn, very slow, intimate, " + _FILM),
     dict(id="M10", key="D major", first="F01", last="F07", bpm=72, gain=2.5, fin=2.5, tail=6.0, fout=7.0,
+         mood=["heroic and uplifting", "epic and triumphant", "joyful and lively"],
          prompt="heroic Chinese traditional orchestra, erhu section and dizi bamboo flute melody, guzheng, galloping pipa, big dagu drums, "
                 "gongs, pentatonic, noble, proud, free-spirited, uplifting, sweeping grand finale, " + _EPIC),
     dict(id="M11", key="D major", first="CREDITS", last="END", bpm=54, gain=-1.0, at=-2.0, fin=4.0, tail=0.0, fout=6.0,
+         mood=["calm and peaceful", "tender and romantic"],
          prompt="Chinese traditional music, guqin solo, xiao bamboo flute, pentatonic, calm, serene, spacious, gentle, slow, "
                 "a quiet farewell, peaceful ending, " + _FILM),
 ]
@@ -569,7 +581,7 @@ SHOTS = {
           "lightning-lit rain, a poet in white robes shielding himself with his sleeve on a ledge, cataclysm",
           "The mountains give way: cliffs split and slide, an avalanche of boulders and dust plunges into the gorge in lightning-lit rain. "
           "On a ledge, Li Bai shields his face with his sleeve.",
-          cam="handheld", fx=["shake_heavy", "dust", "rain", "lightning"], grade="storm", amb=["rain_heavy", "wind_strong"], vo="13b", vo_at=2.2,
+          cam="handheld", fx=["shake_heavy", "dust", "rain", "lightning"], grade="storm", amb=["rain_heavy", "wind_strong"], vo="13b", vo_at=3.0,
           sfx=[("rockfall", 0.2, -2), ("rumble_low", 0.0, -3), ("thunder_crack", 6.0, -6)],
           motion="A whole cliff face shears off and falls; dust boils up; the ground shakes.",
           sound="The roar of collapsing rock, thunder, wind."),

@@ -25,8 +25,9 @@ AMB_TRIM = {"default": -10, "rain_heavy": -5, "rain_light": -9, "wind_strong": -
             "forest_roar": -6, "rumble_bed": -5, "water_heavy": -7, "sea_swell": -7, "air_celestial": -9,
             "room_hall": -15, "room_warm": -16, "room_cold": -16, "night_insects": -13, "wind_flight": -7}
 SFX_TRIM = -6.0
-MUSIC_RMS = -22.5      # dBFS, per cue before its own gain
-DUCK_MUSIC, DUCK_AMB = -7.5, -3.0
+MUSIC_RMS = -24.0      # dBFS, per cue before its own gain
+# under a spoken line the beds are pulled down like a mixer riding the faders: the recitation is the film
+DUCK_MUSIC, DUCK_AMB, DUCK_SFX = -12.0, -4.5, -9.0
 VERB = {"default": ("hall", -15.0), "eunuch": ("hall", -9.0), "friend": ("room", -11.0), "libai_intro": ("room", -11.0)}
 
 
@@ -106,6 +107,12 @@ def render(film, target=-16.0):
         kind, wet = VERB.get(v["id"], VERB["default"])
         place(vo, with_room(load(wd / v["file"], mono=True), kind, wet), v["t"])
 
+    # where someone speaks: slow ramps that start ahead of the first word, like a mixer riding the faders
+    gate = (maximum_filter1d(np.abs(vo).max(1), int(0.5 * SR)) > 0.004).astype(np.float32)
+    gate = uniform_filter1d(uniform_filter1d(gate, int(0.9 * SR)), int(0.5 * SR))
+    lead = int(0.45 * SR)
+    gate = np.concatenate([gate[lead:], np.zeros(lead, np.float32)])
+
     for c in tl["music"]:
         p = wd / "score" / f"{c['id']}.wav"
         if not p.exists():
@@ -115,8 +122,12 @@ def render(film, target=-16.0):
         want = int((c["t1"] - c["t0"]) * SR)
         x = x[:want]
         body = x[int(0.1 * len(x)):int(0.9 * len(x))]
-        x = x * db(MUSIC_RMS + c.get("gain", 0.0) - rms_db(body))
-        place(music, x * ramps(len(x), c["fin"], c["fout"]), c["t0"])
+        gain = c.get("gain", 0.0)
+        x = x * db(MUSIC_RMS + gain - rms_db(body)) * ramps(len(x), c["fin"], c["fout"])
+        i = max(0, int(c["t0"] * SR))
+        g = gate[i:i + len(x)]
+        x[:len(g)] *= db((DUCK_MUSIC - max(0.0, gain)) * g)[:, None]     # a louder cue is pulled down further under a line
+        place(music, x, c["t0"])
 
     for k, a in enumerate(tl["amb"]):
         lead = 0.7
@@ -128,12 +139,8 @@ def render(film, target=-16.0):
         x, anchor = foley.sfx(e["name"], seed=k)
         place(sfx, x * db(e["gain"] + SFX_TRIM), e["t"] - anchor)
 
-    # duck the score and the ambience under the voice
-    gate = (maximum_filter1d(np.abs(vo).max(1), int(0.25 * SR)) > 0.004).astype(np.float32)
-    gate = uniform_filter1d(gate, int(0.7 * SR))
-    gate = np.concatenate([gate[int(0.2 * SR):], np.zeros(int(0.2 * SR), np.float32)])  # start a little early
-    music *= (1 - (1 - db(DUCK_MUSIC)) * gate)[:, None]
-    amb *= (1 - (1 - db(DUCK_AMB)) * gate)[:, None]
+    for bus, depth in ((amb, DUCK_AMB), (sfx, DUCK_SFX)):
+        bus *= db(depth * gate)[:, None]
 
     for name, bus in (("vo", vo), ("music", music), ("amb", amb), ("sfx", sfx)):
         sf.write(out / f"{name}.wav", np.clip(bus, -1, 1), SR, subtype="PCM_16")

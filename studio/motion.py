@@ -250,6 +250,26 @@ def bolt(layer, rng, x0, y0=0, y1=None, width=2):
     cv2.polylines(layer, [np.asarray(pts, np.int32)], False, (1.0, 1.0, 1.0), width, cv2.LINE_AA)
 
 
+def pose_flow(a, b):
+    """Dense motion from still a to still b (same framing, the actor has moved): b(x + f(x)) ~ a(x).
+
+    Smoothed, and faded to zero where forward and backward estimates disagree or the jump is too
+    large to be a movement, so that those places fall back to a plain dissolve."""
+    h, w = a.shape[:2]
+    k = 0.5
+    ga = cv2.cvtColor(cv2.resize(a, None, fx=k, fy=k, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+    gb = cv2.cvtColor(cv2.resize(b, None, fx=k, fy=k, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    fab, fba = dis.calc(ga, gb, None), dis.calc(gb, ga, None)
+    gx, gy = np.meshgrid(np.arange(ga.shape[1], dtype=np.float32), np.arange(ga.shape[0], dtype=np.float32))
+    back = cv2.remap(fba, gx + fab[..., 0], gy + fab[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    err = np.linalg.norm(fab + back, axis=2)
+    ok = sstep(5.0, 1.5, err) * sstep(70.0, 35.0, np.linalg.norm(fab, axis=2))
+    ok = cv2.GaussianBlur(ok.astype(np.float32), (0, 0), 5)
+    f = cv2.GaussianBlur(fab * ok[..., None], (0, 0), 3)
+    return (cv2.resize(f, (w, h), interpolation=cv2.INTER_LINEAR) / k).astype(np.float32)
+
+
 class Shot:
     def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0):
         self.s = spec
@@ -319,6 +339,11 @@ class Shot:
             self.grid = (xx, yy)
         self.light = None
         self.gx, self.gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+        self.pflow = None
+        if img2 is not None and spec.get("pose2"):
+            self.pflow = pose_flow(img, img2)
+            hs, ws = img.shape[:2]
+            self.sx, self.sy = np.meshgrid(np.arange(ws, dtype=np.float32), np.arange(hs, dtype=np.float32))
 
     # -- helpers --------------------------------------------------------
     def _light_pos(self, small):
@@ -349,16 +374,30 @@ class Shot:
             c["py"] += jy
             c["roll"] += jitter(t, self.seed + 13, shake * 120, 5.0)[0]
             c["z"] += 0.02
-        frame8, depth, masks, fmap = self.warp.render(c)
-
-        # two-state shots: cross-dissolve to the second still through a glow
-        mix = 0.0
+        # two-state shots.  A second pose is reached by a morph: the picture moves along the motion between
+        # the two stills while it dissolves, so the actor is seen to move.  Any other second still is a dissolve.
+        mix, src = 0.0, None
         if self.warp2 is not None:
             if s.get("pose2"):
                 at = s["pose2"][1] + s.get("head", 0.0)
-                mix = float(sstep(at - 0.45, at + 0.45, t))
+                mix = float(sstep(at - 0.7, at + 0.7, t))
+                if mix >= 1:
+                    src = self.warp2.img
+                elif mix > 0:
+                    f = self.pflow
+                    a = cv2.remap(self.warp.img, self.sx - mix * f[..., 0], self.sy - mix * f[..., 1], cv2.INTER_LINEAR,
+                                  borderMode=cv2.BORDER_REFLECT_101)
+                    b = cv2.remap(self.warp2.img, self.sx + (1 - mix) * f[..., 0], self.sy + (1 - mix) * f[..., 1], cv2.INTER_LINEAR,
+                                  borderMode=cv2.BORDER_REFLECT_101)
+                    src = cv2.addWeighted(a, 1 - mix, b, mix, 0)
             else:
                 mix = float(sstep(0.34, 0.62, u))
+        if src is not None:
+            keep, self.warp.img = self.warp.img, src
+            frame8, depth, masks, fmap = self.warp.render(c)
+            self.warp.img = keep
+        else:
+            frame8, depth, masks, fmap = self.warp.render(c)
             if mix > 0:
                 f2 = self.warp2.render(c)[0]
                 frame8 = cv2.addWeighted(frame8, 1 - mix, f2, mix, 0)

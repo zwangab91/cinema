@@ -24,6 +24,8 @@ CHINESE = ["guzheng", "erhu", "dizi bamboo flute", "pipa", "guqin", "xiao flute"
            "bronze bells", "suona"]
 OFF = ["piano", "electric guitar", "synthesizer", "drum kit", "saxophone", "electronic dance music", "a rock band"]
 SUNG = ("music with a singer singing words", "instrumental music with no singing")
+MOODS = ["calm and peaceful", "sad and melancholy", "mysterious and suspenseful", "dark and ominous", "epic and triumphant",
+         "fast and intense", "joyful and lively", "heavenly and ethereal", "heroic and uplifting", "tender and romantic"]
 
 
 def cues(film):
@@ -104,6 +106,7 @@ def pick(film, threads=3):
     labels = CHINESE + OFF
     base = embed_text([f"The sound of {x}." for x in labels] + list(SUNG))
     nc, no = len(CHINESE), len(OFF)
+    moods = embed_text([f"{m} music" for m in MOODS])
     report = {}
     for c in cues(film):
         own = embed_text([c["prompt"]])
@@ -117,19 +120,21 @@ def pick(film, threads=3):
             chinese, off = float(avg[top].mean()), float(avg[nc:nc + no].max())
             sung = sim[:, nc + no] - sim[:, nc + no + 1]     # per 10 s window: > 0 means it hears a singer
             fit = float((a @ own.T).mean())
+            pm = torch.softmax((a @ moods.T) * 30, -1).mean(0).numpy()      # share of each mood, averaged over the take
+            mood = float(sum(pm[MOODS.index(m)] for m in c.get("mood", []))) if c.get("mood") else 0.5
             st = stats(x, sr)
-            score = (chinese + 0.5 * fit - max(0.0, off - chinese + 0.05) - 2 * max(0.0, float(sung.max()) + 0.02)
+            score = (chinese + 0.5 * fit + 0.4 * mood - max(0.0, off - chinese + 0.05) - 2 * max(0.0, float(sung.max()) + 0.02)
                      - (1.0 if st["silent"] > 0.25 else 0.0))
             rows.append(dict(take=p.name, score=round(score, 4), chinese=round(chinese, 3), hears=[CHINESE[i] for i in top],
                              off_style=round(off, 3), worst=OFF[int(avg[nc:nc + no].argmax())], sung_max=round(float(sung.max()), 3),
-                             cue_fit=round(fit, 3), **st))
+                             cue_fit=round(fit, 3), mood=round(mood, 3), feels=MOODS[int(pm.argmax())], **st))
         if not rows:
             continue
         rows.sort(key=lambda r: -r["score"])
         shutil.copyfile(wd / "takes" / rows[0]["take"], wd / f"{c['id']}.wav")
         report[c["id"]] = rows
         for r in rows:
-            print(c["id"], "*" if r is rows[0] else " ", r["take"], {k: r[k] for k in ("score", "chinese", "hears", "off_style", "worst", "sung_max", "cue_fit", "rms_db", "silent")}, flush=True)
+            print(c["id"], "*" if r is rows[0] else " ", r["take"], {k: r[k] for k in ("score", "chinese", "hears", "off_style", "worst", "sung_max", "cue_fit", "mood", "feels", "rms_db")}, flush=True)
     (wd / "score.json").write_text(json.dumps(report, indent=1))
     return report
 
