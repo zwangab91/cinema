@@ -35,7 +35,7 @@ def run(film, only=None, force=False):
     if (md / "clipseg").exists():
         cp = CLIPSegProcessor.from_pretrained(md / "clipseg")
         cm = CLIPSegForImageSegmentation.from_pretrained(md / "clipseg").eval()
-    stills = sorted(p for p in (wd / "stills").glob("*.png") if not p.stem.startswith("REF"))
+    stills = sorted(p for p in (wd / "stills").glob("*.png") if not p.stem.startswith("REF") and not p.stem.endswith("_fix"))
     for p in stills:
         if only and p.stem not in only:
             continue

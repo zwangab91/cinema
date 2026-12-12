@@ -5,6 +5,7 @@ RAM together, so the work is split into two processes:
 
     python -m studio.stills encode films/tianmu     # prompts -> embeddings
     python -m studio.stills render films/tianmu     # embeddings -> PNG
+    python -m studio.stills accept films/tianmu --only A03   # take over a corrected frame (film.RETOUCH)
 
 On a 4-core Sapphire Rapids VM (AMX bf16) one 1536x864 frame takes ~2.5 min.
 Shots flagged ``libai`` are conditioned on a character reference image so the
@@ -48,6 +49,10 @@ REF_PROMPT = ("Photorealistic character reference portrait for a film. Head-and-
               "Soft neutral daylight, plain warm grey studio background, sharp focus, natural skin texture, 85mm lens.")
 POSE_LEAD = ("The same film frame as the first reference image a few seconds later: identical framing, camera, lens, set, background, "
              "lighting, costume and the same man. Only his pose and expression have changed. ")
+EDIT_LEAD = ("The same film frame as the reference image at another moment: identical framing, camera, lens, set and composition. "
+             "Only this is different: ")
+FIX_LEAD = ("The same film frame as the reference image: identical framing, camera, lens, composition, people, lighting and colours. "
+            "One correction: ")
 POSE_TAIL = "Photorealistic cinematic film still, fine film grain. No text, no watermark."
 REF_LEAD = "The man in this scene is the same man as in the reference image, with the same face, hair, beard and robe. "
 
@@ -71,10 +76,37 @@ def jobs(film):
         if s.get("still2"):
             s2 = dict(s, still=s["still2"], libai=False)
             out.append((s["id"] + "b", prompt_for(film, s2), s2))
-        elif s.get("pose2"):
-            # the same frame again, edited: conditioned on the first frame (and the character reference)
-            out.append((s["id"] + "b", POSE_LEAD + s["pose2"][0][0].upper() + s["pose2"][0][1:] + ". " + POSE_TAIL, dict(s, edit_of=s["id"])))
+        elif s.get("pose2") or s.get("pre2") or s.get("strike"):
+            # the same frame again with one thing changed: an edit, conditioned on the first frame
+            what = s["pose2"][0] if s.get("pose2") else s["pre2"][0] if s.get("pre2") else s["strike"]
+            lead = POSE_LEAD if s.get("libai") and s.get("pose2") else EDIT_LEAD
+            out.append((s["id"] + "b", lead + _cap(what) + ". " + POSE_TAIL, dict(s, edit_of=s["id"])))
+        fix = getattr(film, "RETOUCH", {}).get(s["id"])
+        if fix:
+            # a correction to a frame that is otherwise right: rendered as <id>_fix.png, taken over with ``accept``
+            out.append((s["id"] + "_fix", FIX_LEAD + _cap(fix) + ". " + POSE_TAIL, dict(s, edit_of=s["id"])))
     return out
+
+
+def _cap(text):
+    return text[0].upper() + text[1:]
+
+
+def accept(film, names):
+    """Replace <id>.png by its corrected <id>_fix.png (the frame it replaces is kept in stills/old)."""
+    wd = work_dir(film.SLUG) / "stills"
+    (wd / "old").mkdir(exist_ok=True)
+    for n in names:
+        fix, dst = wd / f"{n}_fix.png", wd / f"{n}.png"
+        if not fix.exists():
+            print(f"{n}: no corrected frame", flush=True)
+            continue
+        k = 1
+        while (wd / "old" / f"{n}_{k}.png").exists():
+            k += 1
+        dst.rename(wd / "old" / f"{n}_{k}.png")
+        fix.rename(dst)
+        print(f"{n}: corrected frame accepted", flush=True)
 
 
 def encode(film, only=None):
@@ -115,7 +147,7 @@ def render(film, only=None, size=(1536, 864), steps=4, seed=0, force=False, tag=
             continue
         pe = torch.load(wd / "emb" / f"{name}.pt")
         kw = {}
-        if shot is not None and shot.get("libai"):
+        if shot is not None and shot.get("libai") and not shot.get("edit_of"):
             if ref is None:
                 r = Image.open(wd / "REF_libai.png").convert("RGB")
                 r.thumbnail((ref_size, ref_size))
@@ -140,7 +172,7 @@ def render(film, only=None, size=(1536, 864), steps=4, seed=0, force=False, tag=
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["encode", "render", "list"])
+    ap.add_argument("cmd", choices=["encode", "render", "list", "accept"])
     ap.add_argument("film")
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--size", default="1536x864")
@@ -156,6 +188,8 @@ def main(argv=None):
             print(name, "::", prompt, "\n")
     elif a.cmd == "encode":
         encode(film, a.only)
+    elif a.cmd == "accept":
+        accept(film, a.only or [])
     else:
         w, h = map(int, a.size.split("x"))
         render(film, a.only, (w, h), a.steps, a.seed, a.force, a.tag)

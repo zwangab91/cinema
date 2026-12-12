@@ -27,7 +27,7 @@ AMB_TRIM = {"default": -10, "rain_heavy": -5, "rain_light": -9, "wind_strong": -
 SFX_TRIM = -6.0
 MUSIC_RMS = -24.0      # dBFS, per cue before its own gain
 # under a spoken line the beds are pulled down like a mixer riding the faders: the recitation is the film
-DUCK_MUSIC, DUCK_AMB, DUCK_SFX = -12.0, -4.5, -9.0
+DUCK_MUSIC, DUCK_AMB, DUCK_SFX = -12.0, -7.0, -12.0
 VERB = {"default": ("hall", -15.0), "eunuch": ("hall", -9.0), "friend": ("room", -11.0), "libai_intro": ("room", -11.0)}
 
 

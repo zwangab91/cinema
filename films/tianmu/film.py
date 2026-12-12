@@ -182,8 +182,8 @@ CUES = [
                 "pentatonic, bright, joyful, playful, sunrise on the mountain, building to a triumphant climax, " + _FILM),
     dict(id="M6", first="C01", last="C06", bpm=54, gain=-1.0, fin=3.0, tail=1.0, fout=1.0,
          mood=["mysterious and suspenseful", "dark and ominous"],
-         prompt="dark, ominous Chinese traditional music, suspenseful, low dagu drum rumble, deep zhonghu and gehu tremolo, "
-                "eerie xun ocarina, dissonant pipa harmonics, sparse, tense, menacing, gathering storm, slowly rising dread, " + _FILM),
+         prompt="dark cinematic underscore, suspense, ominous low drone, slow deep dagu drum hits, eerie xun ocarina, bowed guqin harmonics, "
+                "low string tremolo, sparse, tense, menacing, gathering storm, slowly rising dread, " + _EPIC),
     dict(id="M7", first="C07", last="C10", bpm=132, gain=3.0, fin=0.03, tail=3.0, fout=3.0,
          mood=["fast and intense", "epic and triumphant", "dark and ominous"],
          prompt="Chinese war drums and percussion ensemble, thunderous dagu drums, tanggu, gongs, cymbals, fast furious rhythm, "
@@ -213,7 +213,7 @@ CUES = [
 # --------------------------------------------------------------------------
 def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(), vo=None, vo_at=2.0,
       card=None, gloss=None, trans="cut", motion="", sound="", libai=False, say=None, reuse=None,
-      still2=None, cut_on_pause=False, pose2=None):
+      still2=None, cut_on_pause=False, pose2=None, pre2=None, strike=None):
     """One shot.
 
     still   – prompt for the photoreal key frame (SDXL-class models, ~60 words)
@@ -225,12 +225,19 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
     vo      – poem part id ("5b") or dialogue key spoken over this shot, starting at vo_at
     say     – on-camera spoken line for lip-synced generation (H3 spokenLine)
     still2  – a different second picture the shot dissolves into (flame -> moon)
-    pose2   – (what changes, at_seconds): the same picture re-made with the actor in a new pose;
-              the 2.5D renderer dissolves to it at that moment so the performance moves on
+    pose2   – (what changes, at_seconds[, seconds the move takes[, at_seconds it is undone]]): the same
+              picture re-made with one thing changed (an actor's pose, an animal, a door); the 2.5D
+              renderer morphs to it at that moment, so that the move is seen to happen
+    pre2    – (what was different before, at_seconds, seconds the change takes): the same picture re-made
+              as it was earlier (another light, a door still shut); the shot starts on it and changes
+              into the picture at that moment
+    strike  – what the picture looks like without its lightning: the picture itself is then shown only
+              for the instant of each bolt (timed to the thunder in sfx), the re-made one in between
     """
     return dict(id=id, dur=dur, still=still, video=video, cam=cam, fx=list(fx), grade=grade, amb=list(amb),
                 sfx=list(sfx), vo=vo, vo_at=vo_at, card=card, gloss=gloss, trans=trans, motion=motion,
-                sound=sound, libai=libai, say=say, reuse=reuse, still2=still2, cut_on_pause=cut_on_pause, pose2=pose2)
+                sound=sound, libai=libai, say=say, reuse=reuse, still2=still2, cut_on_pause=cut_on_pause, pose2=pose2,
+                pre2=pre2, strike=strike)
 
 
 ACTS = [
@@ -274,6 +281,7 @@ SHOTS = {
           "His gaze toward the throne is proud and weary; cold window light falls across one side of his face.",
           cam="push_slow", fx=["haze"], grade="cold_gold", amb=["room_hall"], libai=True,
           card=("李白，供奉翰林，不肯向权贵低头。", "Li Bai, poet of the Hanlin Academy, would not bow to the powerful."),
+          pose2=("he has lifted his chin and his eyes have shifted to look past the camera into the distance, his mouth set in a faint defiant smile", 5.2, 1.8),
           motion="He slowly lifts his chin; dust motes drift in the light.",
           sound="Hushed hall ambience, faint fabric movement."),
         S("P04", 9,
@@ -324,7 +332,7 @@ SHOTS = {
           "Warm lantern light on his face, deep blue night behind.",
           cam="push_slow", fx=["haze_warm"], grade="amber_night", amb=["night_insects", "room_warm"], libai=True,
           vo="libai_intro", vo_at=2.2, say=("libai", "诸君，且听我一梦。"),
-          pose2=("he has lifted his eyes from the cup and looks straight ahead at his friends, lips parted in mid-sentence, speaking with a slow warm smile", 2.0),
+          pose2=("he has lifted his eyes from the cup and looks straight ahead at his friends, lips parted in mid-sentence, speaking with a slow warm smile", 2.1, 1.4, 6.0),
           motion="He looks down into the cup, then up at his friends, and speaks with a slow smile; the moon trembles in the wine.",
           sound="Crickets, a quiet room, wine swirling in a cup."),
     ],
@@ -420,7 +428,8 @@ SHOTS = {
           "an empty cup and a guttering candle before him, friends asleep in soft focus behind.",
           cam="push_slow", fx=["haze_warm"], grade="amber_night", amb=["night_insects", "room_warm"], libai=True,
           vo="5a", vo_at=2.5, trans="dissolve_long",
-          pose2=("his eyes are now fully closed, he has fallen asleep with his head sunk onto his folded arm on the table, face peaceful", 6.6),
+          pose2=("his head has sunk a little lower onto his hand and his face has gone slack and peaceful in deep sleep, lips slightly parted; "
+                 "he is still the only man at the table and nothing else has moved", 6.6, 2.4),
           motion="His eyelids sink; the candle flame leans and steadies; moonlight slides across the table.",
           sound="Crickets, slow breathing, the faint hiss of a candle."),
         S("B02", 9,
@@ -506,6 +515,7 @@ SHOTS = {
           "At the top of a gigantic ancient tree on a summit, a magnificent golden rooster with long shimmering tail feathers "
           "stretches up and crows toward the rising sun.",
           cam="push", fx=["godrays", "bloom"], grade="vermilion", amb=["wind_high"], vo="9b", vo_at=4.2, gloss="tianji",
+          pose2=("the rooster has stretched its neck straight up and thrown its head back with its beak wide open, crowing, its chest swollen", 0.9, 0.7, 3.1),
           sfx=[("rooster", 0.6, -5), ("rooster_far", 7.6, -14)],
           motion="The rooster beats its wings, throws back its head and crows; its tail feathers blaze in the backlight.",
           sound="A great ringing cockcrow rolling across the sky, answered faintly from far away."),
@@ -514,6 +524,7 @@ SHOTS = {
           "wind blowing his robes and hair, a sea of clouds below, golden backlight, medium shot",
           "Medium shot: Li Bai on the ridge at sunrise, arms open, head thrown back, laughing with joy as the wind tears at his robes and hair.",
           cam="arc_l", fx=["godrays", "bloom"], grade="vermilion", amb=["wind_high"], libai=True,
+          pose2=("he has thrown his head further back with his eyes shut, laughing at the sky; his arms stay spread exactly as before", 3.4, 1.6, 6.4),
           motion="He spreads his arms and laughs; sleeves and hair whip in the wind; clouds flow below.",
           sound="Wind and his open laughter echoing."),
     ],
@@ -531,7 +542,9 @@ SHOTS = {
           "behind him the valley already sinking into deep blue dusk, dreamlike",
           "Li Bai leans against a mossy boulder, lost in gazing at strange luminous flowers. Behind him the light drains from the valley; "
           "when he looks up it is already dusk.",
-          cam="push_slow", fx=["dim_to_dusk", "petals"], grade="warm_gold", amb=["wind_soft", "night_insects"], vo="10b", vo_at=2.5,
+          cam="push_slow", fx=["petals"], grade="neutral", amb=["wind_soft", "night_insects"], vo="10b", vo_at=2.5,
+          pre2=("it is still late afternoon and the whole scene is lit by warm golden sunlight: the boulder, his robe and the flowers are sunlit, "
+                "the sky is pale gold and the far mountains are bright and hazy; the flowers do not glow", 5.8, 4.4),
           motion="Petals drift; the warm light fades to blue; he lifts his head and realises night has fallen.",
           sound="Soft wind; birdsong thins out and night insects begin."),
         S("C03", 10,
@@ -557,7 +570,7 @@ SHOTS = {
           "curtains of rain beginning in the distance, ominous wide shot",
           "Black-blue storm clouds pile up over the dark mountains, heavy with rain; curtains of rain begin to fall in the distance.",
           cam="push_slow", fx=["clouds_fast", "rain_light"], grade="storm", amb=["wind_strong", "rain_light"], vo="12a", vo_at=2.5,
-          sfx=[("thunder_far", 6.5, -8)],
+          sfx=[("thunder_far", 6.5, -8), ("drum_deep", 0.6, -10), ("drum_deep", 5.0, -9), ("drum_deep", 8.6, -8)],
           motion="Clouds boil and thicken; the light sinks to dark teal; rain veils the far ridges.",
           sound="Rising wind, the first rain, distant thunder."),
         S("C06", 10,
@@ -565,6 +578,9 @@ SHOTS = {
           "eerie dim light, low angle close to the water",
           "Low over a dark mountain lake: the water heaves restlessly and white mist rises from its surface between black cliffs.",
           cam="truck_l", fx=["fog_rise", "water_shimmer", "rain_light"], grade="storm", amb=["water_heavy", "rain_light"], vo="12b", vo_at=2.5,
+          # a slow drum that quickens into the first thunderclap of the next shot
+          sfx=[("drum_deep", 1.4, -8), ("drum_deep", 5.2, -7), ("drum_deep", 6.8, -6), ("drum_deep", 7.9, -6), ("drum_deep", 8.7, -5),
+               ("drum_deep", 9.3, -5), ("drum_deep", 9.75, -4)],
           motion="Slow black swells; vapour lifts and thickens until it veils the cliffs.",
           sound="Heavy water moving, rain on the surface, low thunder."),
         S("C07", 9,
@@ -573,6 +589,7 @@ SHOTS = {
           "A gigantic bolt of lightning splits the black sky above jagged peaks, blinding white, lighting the storm clouds from within. "
           "A tiny white-robed figure stands on a ridge.",
           cam="handheld", fx=["lightning", "rain", "shake_small"], grade="storm", amb=["rain_heavy", "wind_strong"], vo="13a", vo_at=1.8,
+          strike="there is no lightning at all: the bolt and its glare are gone, the storm clouds are black and heavy, and the mountains lie in dim blue-grey gloom under driving rain",
           sfx=[("thunder_crack", 0.3, -1), ("thunder_crack", 5.2, -4)], trans="flash",
           motion="Lightning forks again and again; rain drives sideways; each flash freezes the mountains in white.",
           sound="An ear-splitting crack of thunder, driving rain."),
@@ -582,6 +599,7 @@ SHOTS = {
           "The mountains give way: cliffs split and slide, an avalanche of boulders and dust plunges into the gorge in lightning-lit rain. "
           "On a ledge, Li Bai shields his face with his sleeve.",
           cam="handheld", fx=["shake_heavy", "dust", "rain", "lightning"], grade="storm", amb=["rain_heavy", "wind_strong"], vo="13b", vo_at=3.0,
+          strike="there is no lightning at all: the bolts and their glare are gone and the sky is black storm cloud; the avalanche, the dust, the rain and the man are unchanged",
           sfx=[("rockfall", 0.2, -2), ("rumble_low", 0.0, -3), ("thunder_crack", 6.0, -6)],
           motion="A whole cliff face shears off and falls; dust boils up; the ground shakes.",
           sound="The roar of collapsing rock, thunder, wind."),
@@ -592,7 +610,9 @@ SHOTS = {
           "As dust and mist settle, a colossal pair of stone doors stands revealed in the cliff, hundreds of feet tall, carved with dragons "
           "and clouds. A thin line of golden light glows in the crack between them. Li Bai stands tiny before them.",
           cam="tilt_up", fx=["dust", "mist", "glow_seam"], grade="storm", amb=["wind_soft", "rumble_bed"], vo="14a", vo_at=4.0, gloss="dongtian",
-          trans="dissolve",
+          trans="dissolve", sfx=[("rumble_low", 8.5, -7)],
+          pose2=("the two stone doors have swung further apart: the gap between them is three times as wide and brilliant golden light pours through it "
+                 "over the man", 10.2, 3.2),
           motion="Dust clears from the carvings; the seam of light pulses; small stones trickle down the doors.",
           sound="Settling rubble, a deep sub-bass hum from behind the stone."),
         S("C10", 12,
@@ -600,8 +620,8 @@ SHOTS = {
           "rays of light cutting through dust, a tiny silhouette of a man in robes before the gate, epic and awe-inspiring",
           "The colossal stone doors crack apart and swing open with a boom; blinding golden light and luminous cloud pour through the widening gap, "
           "rays cutting through the dust. Li Bai is a tiny silhouette before it.",
-          cam="push", fx=["bloom_grow", "dust", "godrays", "shake_small", "white_out"], grade="gold_burst", amb=["rumble_bed"], vo="14b", vo_at=2.0,
-          sfx=[("stone_boom", 3.6, 0), ("rumble_low", 3.6, -4), ("bell_bronze", 8.5, -8)],
+          cam="push", fx=["bloom_grow", "dust", "godrays", "shake_small", "white_out"], grade="gold_burst", amb=["rumble_bed"], vo="14b", vo_at=2.4,
+          sfx=[("stone_boom", 0.15, 0), ("rumble_low", 0.2, -4), ("bell_bronze", 8.5, -8)],
           motion="The doors grind open; light floods out and swallows the frame; his robes blow back in the radiant wind.",
           sound="Stone grinding on stone, a huge resonant boom, then a rising shimmer."),
     ],
@@ -619,7 +639,7 @@ SHOTS = {
           "in the same sky, radiant light, rainbow halos, waterfalls of light, a Chinese Daoist heaven, epic wide shot",
           "Palaces and terraces of gold and silver float on islands of cloud. The sun and the moon shine together in the same sky, "
           "ringed with rainbow halos; waterfalls of light pour between the terraces.",
-          cam="arc_r", fx=["bloom", "godrays", "sparkle", "clouds_drift", "cranes"], grade="celestial", amb=["air_celestial"], vo="15b", vo_at=3.5,
+          cam="arc_r", fx=["bloom", "godrays", "sparkle", "clouds_drift", "falls", "cranes"], grade="celestial", amb=["air_celestial"], vo="15b", vo_at=3.5,
           sfx=[("bell_bronze", 0.5, -8), ("bell_bronze", 2.0, -11)],
           motion="The camera arcs past the terraces; sun and moon glint on gold and silver; cloud islands drift.",
           sound="Soft celestial air, distant bronze bells."),
@@ -627,6 +647,7 @@ SHOTS = {
           LIBAI + ", walking across a bridge of light and cloud toward golden palaces, his face lit with wonder, golden rim light, medium shot",
           "Medium shot: Li Bai walks across a bridge of light and cloud toward the golden palaces, his face open with wonder.",
           cam="truck_r", fx=["bloom", "sparkle"], grade="celestial", amb=["air_celestial"], libai=True,
+          pose2=("he has turned his head to look up to the other side, his lips parted in wonder", 4.0, 1.8),
           motion="He walks slowly, looking up and around; light moves across his face; cloud curls around his feet.",
           sound="Soft celestial air, his footsteps silent."),
         S("D04", 12,
@@ -647,7 +668,8 @@ SHOTS = {
           motion="The procession spirals down toward the camera, figure after figure emerging from the light.",
           sound="Silk in the wind, faint chimes."),
         S("D06", 8,
-          "a majestic white tiger sitting on a cloud terrace plucking the strings of a long ancient Chinese zither with its paw, "
+          "a majestic white tiger sitting on a cloud terrace behind a guzheng, a very long flat rectangular wooden Chinese zither with many strings "
+          "and small bridges that lies horizontally on a low stand like a table, one great paw of the tiger resting on its strings, "
           "a celestial palace behind, golden light, mythic, detailed fur",
           "On a cloud terrace a majestic white tiger sits before a long ancient zither and plucks its strings with one great paw.",
           cam="push_slow", fx=["bloom", "sparkle"], grade="celestial", amb=["air_celestial"], vo="17a", vo_at=4.0, cut_on_pause=True,
@@ -676,6 +698,7 @@ SHOTS = {
           "petals of light falling, close-up",
           "Close-up: Li Bai, laughing with pure joy, raises a jade cup among smiling celestial beings in rainbow robes as petals of light fall.",
           cam="push_slow", fx=["bloom", "sparkle", "petals"], grade="celestial", amb=["air_celestial"], libai=True,
+          pose2=("he has lifted the jade cup high in a toast and tilted his head back, laughing with his eyes closed", 4.6, 1.6),
           motion="He lifts the cup in a toast and laughs; petals of light fall around him.",
           sound="Laughter, soft bells — the happiest moment of the dream."),
     ],
@@ -698,8 +721,9 @@ SHOTS = {
           motion="He starts up, gasping, looks around the empty room, and exhales a long breath that shows in the cold air.",
           sound="A gasp, cloth and bamboo creaking, then a long sigh in a silent room."),
         S("E03", 11,
-          "close-up of a simple wooden pillow and a woven bamboo sleeping mat in cold grey dawn light, a man's hand resting on the mat, "
-          "a burnt-out candle stub and an overturned wine cup beside it, muted colours, stillness",
+          "close-up of a rectangular wooden headrest pillow and a woven bamboo sleeping mat in cold grey dawn light, a man's hand in an off-white sleeve "
+          "resting on the mat, beside it a small celadon ceramic wine bowl lying on its side and a short burnt-out white candle in a small bronze candlestick, "
+          "muted colours, stillness",
           "Close-up in cold grey light: a wooden pillow, a woven bamboo mat, his hand resting on it; beside it a burnt-out candle stub "
           "and an overturned wine cup.",
           cam="truck_r", fx=["haze"], grade="grey_dawn", amb=["room_cold"], vo="19a", vo_at=2.5,
@@ -739,8 +763,9 @@ SHOTS = {
     ],
     "act6": [
         S("F01", 12,
-          "morning on a country road beside a lake, a poet in an off-white robe with a sword at his hip and a travelling bundle on his back "
-          "bowing with clasped hands in farewell to a group of scholar friends in silk robes, willow trees, golden morning light, long shadows",
+          "morning on a country road beside a lake under willow trees, a Tang dynasty Chinese poet in an off-white robe with his hair in a topknot, "
+          "a straight sword at his hip and a cloth-wrapped bundle tied across his back, bowing with cupped hands in farewell to five Chinese gentlemen scholars, "
+          "all men, in long round-collared Tang robes and black futou gauze hats, who bow in return, golden morning light, long shadows",
           "Morning on the lakeside road under willows. Li Bai, sword at his hip and a bundle on his back, clasps his hands and bows "
           "in farewell to his friends, who bow in return.",
           cam="truck_r", fx=["godrays", "leaves", "birds"], grade="clear_gold", amb=["birds_day", "wind_soft"], vo="21a", vo_at=3.0, trans="dissolve",
@@ -752,6 +777,7 @@ SHOTS = {
           "Among towering green cliffs and waterfalls, a pure white deer with antlers stands on a mossy ledge in a shaft of sun and lifts its head.",
           cam="push_slow", fx=["mist", "godrays", "sparkle", "falls"], grade="jade_gold", amb=["waterfall_far", "birds_day"], vo="21b", vo_at=3.0,
           gloss="bailu",
+          pose2=("the deer has raised its head high and turned it to look straight into the camera, ears pricked forward", 6.0, 2.2),
           motion="The deer raises its head and looks toward the camera; mist drifts across the cliffs.",
           sound="A far waterfall, birds, a soft hoof on stone."),
         S("F03", 13,
@@ -790,14 +816,22 @@ SHOTS = {
           motion="A sweeping aerial pull-back; clouds roll between the peaks; his laughter echoes away.",
           sound="Great open wind; his laughter fading into the distance."),
         S("F07", 11,
-          "a poet in white robes walking away along a mountain ridge into golden light with a white deer beside him, drinking from a wine gourd, "
-          "sleeves blowing, silhouette, clouds",
+          "seen from behind, a poet in white robes walking away along a narrow mountain ridge path with both feet on the ground, a white stag with antlers "
+          "walking beside him, a wine gourd hanging at his belt, his sleeves blowing in the wind, the two small figures going toward a low golden sun, "
+          "long shadows on the path, a sea of clouds below the ridge",
           "Li Bai walks away along the ridge into the golden light, the white deer beside him. He drinks from his gourd, "
           "tosses his sleeve, and goes on without looking back.",
           cam="push_slow", fx=["bloom", "godrays", "mist"], grade="clear_gold", amb=["wind_high"],
           motion="Man and deer grow smaller along the ridge until the light takes them.",
           sound="Wind, fading."),
     ],
+}
+
+# Corrections to key frames that are otherwise right (see studio.stills: rendered as an edit of the frame).
+RETOUCH = {
+    "A01": "the men wear no hats and no caps: each is bareheaded, with grey hair tied up in a small topknot wrapped in a strip of dark cloth, "
+           "as Tang dynasty Chinese sailors",
+    "A03": "there is no fire and there are no flames anywhere: the stone paving of the bridge is bare, and there are no poles or wires in the fields",
 }
 
 CREDITS = dict(

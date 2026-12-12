@@ -314,9 +314,15 @@ class Shot:
                 ph=rng.uniform(0, 6.28, n), rate=rng.uniform(2.0, 2.6, n) if big else rng.uniform(3.2, 4.6, n),
                 size=rng.uniform(4.2, 6.0, n) if big else rng.uniform(2.2, 3.6, n))
         if "lightning" in F:
-            dur = spec["dur"]
-            self.flashes = sorted(rng.uniform(0.2, dur - 0.5, max(2, int(dur / 2.6))).tolist() + [0.25])
-            self.bolts = {round(f, 2): rng.integers(0, 1 << 30) for f in self.flashes}
+            # a bolt a moment before each thunderclap in the shot's effects, and sheet lightning (a flash without a bolt) in between
+            dur, head = spec["dur"], spec.get("head", 0.0)
+            thunder = [max(0.05, x[1] + head - 0.12) for x in spec.get("sfx", []) if str(x[0]).startswith("thunder")]
+            if thunder:
+                sheet = [e for e in rng.uniform(0.6, dur - 0.8, max(1, int(dur / 3.5))).tolist() if all(abs(e - x) > 0.8 for x in thunder)]
+                self.flashes = sorted([(x, True) for x in thunder] + [(e, False) for e in sheet])
+            else:
+                self.flashes = [(f, True) for f in sorted(rng.uniform(0.2, dur - 0.5, max(2, int(dur / 2.6))).tolist() + [0.25])]
+            self.bolts = {round(f, 2): rng.integers(0, 1 << 30) for f, _ in self.flashes}
         if "fracture" in F:
             n = 70
             pts = np.stack([rng.uniform(0, W, n), rng.uniform(0, H, n)], 1)
@@ -340,7 +346,7 @@ class Shot:
         self.light = None
         self.gx, self.gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
         self.pflow = None
-        if img2 is not None and spec.get("pose2"):
+        if img2 is not None and (spec.get("pose2") or spec.get("pre2")):
             self.pflow = pose_flow(img, img2)
             hs, ws = img.shape[:2]
             self.sx, self.sy = np.meshgrid(np.arange(ws, dtype=np.float32), np.arange(hs, dtype=np.float32))
@@ -378,9 +384,16 @@ class Shot:
         # the two stills while it dissolves, so the actor is seen to move.  Any other second still is a dissolve.
         mix, src = 0.0, None
         if self.warp2 is not None:
-            if s.get("pose2"):
-                at = s["pose2"][1] + s.get("head", 0.0)
-                mix = float(sstep(at - 0.7, at + 0.7, t))
+            p2 = s.get("pose2") or s.get("pre2")
+            if p2:
+                # (what changes, at, seconds the move takes, when it is undone again)
+                head = s.get("head", 0.0)
+                half = (p2[2] if len(p2) > 2 and p2[2] else 1.4) / 2
+                mix = float(sstep(p2[1] + head - half, p2[1] + head + half, t))
+                if s.get("pre2"):
+                    mix = 1 - mix           # the shot starts on the re-made frame and becomes the picture
+                elif len(p2) > 3 and p2[3]:
+                    mix *= 1 - float(sstep(p2[3] + head - half, p2[3] + head + half, t))
                 if mix >= 1:
                     src = self.warp2.img
                 elif mix > 0:
@@ -390,6 +403,14 @@ class Shot:
                     b = cv2.remap(self.warp2.img, self.sx + (1 - mix) * f[..., 0], self.sy + (1 - mix) * f[..., 1], cv2.INTER_LINEAR,
                                   borderMode=cv2.BORDER_REFLECT_101)
                     src = cv2.addWeighted(a, 1 - mix, b, mix, 0)
+            elif s.get("strike"):
+                # the picture with its lightning is seen only while a bolt is live; the re-made dark frame the rest of the time
+                w = 0.0
+                for f0, is_bolt in self.flashes:
+                    dt = t - f0
+                    if is_bolt and 0 <= dt < 0.5:
+                        w = max(w, min(1.0, 1.8 * math.exp(-dt * 7) * (0.5 + 0.5 * math.cos(dt * 55) ** 2)))
+                src = self.warp2.img if w <= 0 else cv2.addWeighted(self.warp2.img, 1 - w, self.warp.img, w, 0)
             else:
                 mix = float(sstep(0.34, 0.62, u))
         if src is not None:
@@ -401,6 +422,12 @@ class Shot:
             if mix > 0:
                 f2 = self.warp2.render(c)[0]
                 frame8 = cv2.addWeighted(frame8, 1 - mix, f2, mix, 0)
+
+        # the lead breathes: in his close shots the figure rises and settles by a pixel or two
+        if s.get("libai") and "person" in masks and float(masks["person"].max()) > 0.5:
+            pm = cv2.resize(cv2.GaussianBlur(np.clip(masks["person"], 0, 1), (0, 0), 7), (W, H), interpolation=cv2.INTER_LINEAR)
+            br = math.sin(2 * math.pi * t / 4.4 + (self.seed % 7)) + 0.3 * math.sin(2 * math.pi * t / 1.7 + (self.seed % 5))
+            frame8 = cv2.remap(frame8, self.gx, self.gy + 1.8 * br * pm, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
 
         # flowing clouds / water: displace the picture with scrolling noise
         flow = None
@@ -555,7 +582,8 @@ class Shot:
             P["rain"].draw(pl, t, wind=(-0.35, 1.9), size=1, color=(0.5, 0.5, 0.48), sway=0, streak=16)
         if "leaves" in P:
             fast = "leaves_fast" in F
-            P["leaves"].draw(pl, t, wind=(0.55, 0.12) if fast else (0.04, 0.07), size=2.6, color=(0.10, 0.42, 0.62), sway=0.02)
+            leaf = (0.07, 0.12, 0.10) if s.get("grade") == "storm" else (0.10, 0.42, 0.62)   # dark in a storm, gold in autumn light
+            P["leaves"].draw(pl, t, wind=(0.55, 0.12) if fast else (0.04, 0.07), size=2.6, color=leaf, sway=0.02)
         if "petals" in P:
             if "petals_water" in F:
                 P["petals"].draw(pl, t, wind=(0.05, 0.004), size=2.4, color=(0.75, 0.72, 0.9), sway=0.004)
@@ -588,12 +616,13 @@ class Shot:
         # ---- lightning
         flash = 0.0
         if "lightning" in F:
-            for f0 in self.flashes:
+            own = self.warp2 is not None and bool(s.get("strike"))   # the picture has its own bolt
+            for f0, is_bolt in self.flashes:
                 dt = t - f0
                 if 0 <= dt < 0.5:
                     fl = math.exp(-dt * 9) * (0.6 + 0.4 * math.cos(dt * 70) ** 2)
-                    flash = max(flash, fl)
-                    if dt < 0.16:
+                    flash = max(flash, fl * (0.45 if own and is_bolt else 0.7 if not is_bolt else 1.0))
+                    if dt < 0.16 and is_bolt and not own:
                         r = np.random.default_rng(self.bolts[round(f0, 2)])
                         bl = np.zeros((HH, HW, 3), np.float32)
                         bolt(bl, r, r.uniform(0.2, 0.8) * HW)
@@ -664,13 +693,16 @@ def encoder(path, fps, crf=13, preset="veryfast"):
 def load_assets(wd, spec):
     sid = spec.get("reuse") or spec["id"]
     img = cv2.imread(str(wd / "stills" / f"{sid}.png"))
+    if spec.get("reuse_last"):  # a shot that carries on from another one starts on that shot's last pose
+        last = cv2.imread(str(wd / "stills" / f"{sid}b.png"))
+        img = img if last is None else cv2.resize(last, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_CUBIC)
     aux = np.load(wd / "depth" / f"{sid}.npz")
     depth = aux["depth"].astype(np.float32)
     if depth.shape[:2] != img.shape[:2]:
         depth = cv2.resize(depth, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_CUBIC)
-    masks = {k: cv2.resize(aux[k].astype(np.float32), (img.shape[1], img.shape[0])) for k in ("sky", "water", "falls") if k in aux}
+    masks = {k: cv2.resize(aux[k].astype(np.float32), (img.shape[1], img.shape[0])) for k in ("sky", "water", "falls", "person") if k in aux}
     img2 = None
-    if spec.get("still2") or spec.get("pose2"):
+    if spec.get("still2") or spec.get("pose2") or spec.get("pre2") or spec.get("strike"):
         img2 = cv2.imread(str(wd / "stills" / f"{sid}b.png"))  # None when the second frame was not made
         if img2 is not None and img2.shape != img.shape:
             img2 = cv2.resize(img2, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_CUBIC)
@@ -683,6 +715,8 @@ def render_shot(film_dir, sid, dur=None, fps=24, preview=False, out=None, head=0
     wd = work_dir(film.SLUG)
     spec = next(s for s in film.all_shots() if s["id"] == sid)
     dur = dur or spec["dur"]
+    if spec.get("reuse") and next(s for s in film.all_shots() if s["id"] == spec["reuse"]).get("pose2"):
+        spec = dict(spec, reuse_last=True)
     img, depth, masks, img2 = load_assets(wd, spec)
     shot = Shot(dict(spec, dur=dur, head=head), img, depth, masks, img2)
     for f in spec["fx"]:
