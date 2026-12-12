@@ -23,9 +23,11 @@ Picture, recitation and score are AI-generated; the end credits say so.
 ## How it is made
 
 ```
-film.py ──► stills      photoreal key frames              FLUX.2 klein 4B
+film.py ──► stills      photoreal key frames, and edits   FLUX.2 klein 4B
+        │               of them (pose, light, a door)
         ├─► depth       depth + sky/water/falls masks     Depth Anything V2, CLIPSeg
-        ├─► motion      camera moves, parallax, weather   numpy / OpenCV (2.5D)
+        ├─► motion      camera moves, parallax, weather,  numpy / OpenCV (2.5D)
+        │               morphs between two key frames
         ├─► voice       recitation, several takes         Qwen3-TTS
         ├─► voicecheck  hear each take, keep the best     Whisper + pinyin comparison
         ├─► timeline    shot lengths follow the voice
@@ -38,10 +40,19 @@ film.py ──► stills      photoreal key frames              FLUX.2 klein 4B
 Everything runs on a CPU (4 cores, 16 GB is enough; AVX-512/AMX helps a lot). No GPU and no paid service is needed.
 
 The motion is 2.5D: each shot is one generated photograph, re-projected through its depth map for a
-moving camera, with fog, rain, snow, light rays, water shimmer, flowing waterfalls and bird flocks composited in depth. People
-in the frame do not act. To get full motion, replace any `work/tianmu/clips/<shot>.mp4` with a clip from
-a video model (the prompts are in `shots.json`, the key frames make good first frames) and run the
-edit again — nothing else changes.
+moving camera, with fog, rain, snow, light rays, water shimmer, flowing waterfalls and bird flocks composited in depth.
+
+Where something has to happen in a shot, the frame is made a second time as an *edit* of the first —
+the same picture with one thing changed — and the renderer morphs from one to the other along the
+optical flow between them. That is how Li Bai looks up and speaks, falls asleep, wakes and laughs, how the
+rooster crows, the deer lifts its head, the stone doors part and the daylight drains into dusk (`pose2` and
+`pre2` in `film.py`). The storm frames are re-made without their lightning, and the picture with the bolt
+is shown only for the instant of each strike, a moment before its thunder (`strike`). Frames that were right
+except for one anachronism are corrected the same way (`RETOUCH`).
+
+It is still not a performance: between those moves the figures hold their pose. To get full motion,
+replace any `work/tianmu/clips/<shot>.mp4` with a clip from a video model (the prompts are in `shots.json`,
+the key frames make good first frames) and run the edit again — nothing else changes.
 
 ## Rebuild
 
@@ -53,7 +64,8 @@ export CINEMA_MODELS=/path/to/models CINEMA_WORK=/path/to/work
 python -m studio.fetch                              # models, fonts and field recordings, about 45 GB
 
 python -m studio.stills encode films/tianmu         # prompts -> embeddings
-python -m studio.stills render films/tianmu         # 62 key frames, ~3 min each on 4 cores
+python -m studio.stills render films/tianmu         # 80-odd key frames, 2.5-4.5 min each on 4 cores
+python -m studio.stills accept films/tianmu --only P04 A01 A03   # take over the corrected frames
 python -m studio.depth films/tianmu
 venv_tts/bin/python -m studio.voice films/tianmu --takes 2
 python -m studio.voicecheck films/tianmu

@@ -673,7 +673,8 @@ SHOTS = {
           "a celestial palace behind, golden light, mythic, detailed fur",
           "On a cloud terrace a majestic white tiger sits before a long ancient zither and plucks its strings with one great paw.",
           cam="push_slow", fx=["bloom", "sparkle"], grade="celestial", amb=["air_celestial"], vo="17a", vo_at=4.0, cut_on_pause=True,
-          sfx=[("zither_pluck", 0.8, -8), ("zither_pluck", 2.2, -10), ("zither_pluck", 3.2, -12)],
+          sfx=[("zither_pluck", 0.8, -8), ("zither_pluck", 2.35, -9), ("zither_pluck", 3.3, -13)],
+          pose2=("the tiger has raised its right front paw a little above the strings with the claws spread, about to pluck them", 1.4, 0.8, 2.1),
           motion="The tiger's paw draws across the strings; its tail curls; the strings shimmer.",
           sound="Deep resonant zither notes plucked one by one."),
         S("D07", 9,
@@ -829,6 +830,8 @@ SHOTS = {
 
 # Corrections to key frames that are otherwise right (see studio.stills: rendered as an edit of the frame).
 RETOUCH = {
+    "P04": "the out-of-focus man standing in the background is a lean 45-year-old man with black hair tied up in a topknot and a short black beard, "
+           "bareheaded and wearing an off-white robe; he is not old and has no white beard and no hat",
     "A01": "the men wear no hats and no caps: each is bareheaded, with grey hair tied up in a small topknot wrapped in a strip of dark cloth, "
            "as Tang dynasty Chinese sailors",
     "A03": "there is no fire and there are no flames anywhere: the stone paving of the bridge is bare, and there are no poles or wires in the fields",
