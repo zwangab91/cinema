@@ -213,7 +213,7 @@ CUES = [
 # --------------------------------------------------------------------------
 def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(), vo=None, vo_at=2.0,
       card=None, gloss=None, trans="cut", motion="", sound="", libai=False, say=None, reuse=None,
-      still2=None, cut_on_pause=False, pose2=None, pre2=None, strike=None, recede=None, sun=None):
+      still2=None, cut_on_pause=False, pose2=None, pre2=None, strike=None, recede=None, sun=None, match2=False):
     """One shot.
 
     still   – prompt for the photoreal key frame (SDXL-class models, ~60 words)
@@ -225,10 +225,11 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
     vo      – poem part id ("5b") or dialogue key spoken over this shot, starting at vo_at
     say     – on-camera spoken line for lip-synced generation (H3 spokenLine)
     still2  – a different second picture the shot dissolves into (flame -> moon)
-    pose2   – (what changes, at_seconds[, seconds the move takes[, at_seconds it is undone[, rocking]]]): the
-              same picture re-made with one thing changed (an actor's pose, an animal, a door); the 2.5D
+    pose2   – (what changes, at_seconds[, seconds the move takes[, at_seconds it is undone[, rocking[, again]]]]):
+              the same picture re-made with one thing changed (an actor's pose, an animal, a door); the 2.5D
               renderer morphs to it at that moment, so that the move is seen to happen.  rocking = times
-              per second the pose rocks part of the way back while it is held (laughter)
+              per second the pose rocks part of the way back while it is held (laughter); again = seconds
+              after which a move that is undone is made once more, one entry for each repeat (a paw plucking)
     pre2    – (what was different before, at_seconds, seconds the change takes): the same picture re-made
               as it was earlier (another light, a door still shut); the shot starts on it and changes
               into the picture at that moment
@@ -237,15 +238,20 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
     recede  – (x0, y0, x1, y1, scale): with a pose2 that shows the same figure far away, the figure is not
               morphed but walks there: it is cut out of the picture and shrunk, at an even pace, from where
               its feet are (x0, y0, fractions of the frame) to where they are in the second picture (x1, y1),
-              ending at `scale` times its size.  pose2's time and span say when it sets out and how long it takes
+              ending at `scale` times its size.  pose2's time and span say when it sets out and how long it takes.
+              Three more values may follow: how far it pales into the haze (0.4), how far from (x0, y0) parts of the
+              figure may lie (0.02 of the width; more for a man and an animal side by side), and True if the second
+              picture shows the place empty — then the figure simply walks on, for as long as the shot lasts
     sun     – (x, y, radius, horizon), fractions of the frame (radius and horizon of its height): with a pre2
               that shows the sky before sunrise, the disc is lifted off the picture and rises from behind the
               horizon while the dark sky turns into the picture
+    match2  – the re-made picture came out lighter, darker or tinted all over: bring its broad light and
+              colour back to the picture's, so that only the intended change is seen in the morph
     """
     return dict(id=id, dur=dur, still=still, video=video, cam=cam, fx=list(fx), grade=grade, amb=list(amb),
                 sfx=list(sfx), vo=vo, vo_at=vo_at, card=card, gloss=gloss, trans=trans, motion=motion,
                 sound=sound, libai=libai, say=say, reuse=reuse, still2=still2, cut_on_pause=cut_on_pause, pose2=pose2,
-                pre2=pre2, strike=strike, recede=recede, sun=sun)
+                pre2=pre2, strike=strike, recede=recede, sun=sun, match2=match2)
 
 
 ACTS = [
@@ -574,7 +580,7 @@ SHOTS = {
           "the coils of a dragon stir beneath the surface, eyes glowing.",
           cam="push", fx=["mist", "shake_small", "spray", "falls"], grade="storm", amb=["waterfall_near", "wind_strong"], vo="11a", vo_at=3.2,
           sfx=[("bear_roar", 0.5, -4), ("dragon_moan", 5.8, -5)], trans="cut",
-          pre2=("both bears have their mouths shut and their heads lowered, silent; everything else is unchanged", 0.7, 0.5),
+          pre2=("both bears have their mouths shut and their heads lowered, silent; everything else is unchanged", 0.7, 0.5), match2=True,
           motion="The bear roars, spray flying; the water bulges as the dragon turns; pebbles jump on the rocks.",
           sound="A bear's roar, the waterfall, then a long deep moan from under the water that shakes the stones."),
         S("C04", 10,
@@ -694,8 +700,9 @@ SHOTS = {
           "a celestial palace behind, golden light, mythic, detailed fur",
           "On a cloud terrace a majestic white tiger sits before a long ancient zither and plucks its strings with one great paw.",
           cam="push_slow", fx=["bloom", "sparkle"], grade="celestial", amb=["air_celestial"], vo="17a", vo_at=4.0, cut_on_pause=True,
-          sfx=[("zither_pluck", 0.8, -8), ("zither_pluck", 2.35, -9), ("zither_pluck", 3.3, -13)],
-          pose2=("the tiger has raised its right front paw a little above the strings with the claws spread, about to pluck them", 1.4, 0.8, 2.1),
+          sfx=[("zither_pluck", 1.0, -8), ("zither_pluck", 2.55, -9)],
+          pose2=("the tiger has raised its right front paw a little above the strings with the claws spread, about to pluck them",
+                 0.55, 0.36, 1.0, None, (1.55,)),
           motion="The tiger's paw draws across the strings; its tail curls; the strings shimmer.",
           sound="Deep resonant zither notes plucked one by one."),
         S("D07", 9,
@@ -847,8 +854,8 @@ SHOTS = {
           "Li Bai walks away along the ridge into the golden light, the white deer beside him. He drinks from his gourd, "
           "tosses his sleeve, and goes on without looking back.",
           cam="push_slow", fx=["bloom", "godrays", "mist"], grade="clear_gold", amb=["wind_high"],
-          pose2=("the man and the white stag have walked much further away along the ridge path and are now two small figures in the distance, "
-                 "close to the low sun", 5.5, 5.0),
+          pose2=("the man and the white stag are gone: the ridge path is empty, with no people, no animals and no shadows of them on it; "
+                 "the path, the grass, the sea of clouds, the sky and the low sun are unchanged", 6.2, 12.0),
           motion="Man and deer grow smaller along the ridge until the light takes them.",
           sound="Wind, fading."),
     ],

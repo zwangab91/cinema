@@ -276,9 +276,10 @@ class Recede:
 
     The figure is cut out of the first still where the two differ, and shrunk toward the vanishing point over
     the second, so it is seen to go: at an even pace, with the bob of a walk, paling into the distance, until
-    it stands where the second still has it."""
+    it stands where the second still has it.  If the second still shows the place without the figure (`gone`),
+    the figure is not handed over at the end: it walks on for as long as the shot lasts."""
 
-    def __init__(self, a, b, x0, y0, x1, y1, scale, wash=0.4, reach=0.02):
+    def __init__(self, a, b, x0, y0, x1, y1, scale, wash=0.4, reach=0.02, gone=False):
         hs, ws = a.shape[:2]
         p0, p1 = np.array([x0 * ws, y0 * hs]), np.array([x1 * ws, y1 * hs])
         diff = np.abs(cv2.GaussianBlur(a, (0, 0), 1.5).astype(np.float32) - cv2.GaussianBlur(b, (0, 0), 1.5).astype(np.float32)).max(axis=2)
@@ -310,12 +311,12 @@ class Recede:
             e = cv2.GaussianBlur(cv2.dilate(far, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3)[..., None]
             self.plate = (b * (1 - e) + a * e).astype(np.uint8)
         self.haze = cv2.GaussianBlur(self.plate, (0, 0), 40).astype(np.float32)
-        self.scale, self.wash = scale, wash
+        self.scale, self.wash, self.gone = scale, wash, gone
         self.v = (p1 - scale * p0) / (1 - scale)
         self.gx, self.gy = np.meshgrid(np.arange(ws, dtype=np.float32), np.arange(hs, dtype=np.float32))
 
     def frame(self, p, t):
-        if p >= 1:
+        if p >= 1 and not self.gone:
             return self.b
         d = 1 + (1 / self.scale - 1) * p        # the distance grows evenly: a steady walk
         sg = 0.5 * math.sqrt(max(d * d - 1, 0.0))
@@ -328,7 +329,7 @@ class Recede:
         al = cv2.remap(al, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         h = self.wash * p ** 1.5
         fig = fig * (1 - h) + self.haze * h
-        al = (al * (1 - float(sstep(0.86, 1.0, p))))[..., None]
+        al = (al if self.gone else al * (1 - float(sstep(0.86, 1.0, p))))[..., None]
         return (self.plate * (1 - al) + fig * al).astype(np.uint8)
 
 
@@ -487,13 +488,15 @@ class Shot:
         if self.warp2 is not None:
             p2 = s.get("pose2") or s.get("pre2")
             if p2:
-                # (what changes, at, seconds the move takes, when it is undone again, rocking per second while it holds)
+                # (what changes, at, seconds the move takes, when it is undone again, rocking per second while it holds,
+                #  seconds after which the move there and back is made again)
                 head = s.get("head", 0.0)
                 half = (p2[2] if len(p2) > 2 and p2[2] else 1.4) / 2
                 mix = float(sstep(p2[1] + head - half, p2[1] + head + half, t))
                 if self.rec is not None:
                     # a figure walking away: not a morph, the figure itself recedes at an even pace
-                    src = self.rec.frame(min(1.0, max(0.0, (t - (p2[1] + head - half)) / (2 * half))), t)
+                    p = max(0.0, (t - (p2[1] + head - half)) / (2 * half))
+                    src = self.rec.frame(p if self.rec.gone else min(1.0, p), t)
                     mix = 0.0
                 elif s.get("pre2"):
                     mix = 1 - mix           # the shot starts on the re-made frame and becomes the picture
@@ -501,6 +504,11 @@ class Shot:
                 else:
                     if len(p2) > 3 and p2[3]:
                         mix *= 1 - float(sstep(p2[3] + head - half, p2[3] + head + half, t))
+                        for later in (p2[5] if len(p2) > 5 and p2[5] else ()):
+                            # the same move, there and back, made again that many seconds later
+                            x = t - later
+                            mix = max(mix, float(sstep(p2[1] + head - half, p2[1] + head + half, x))
+                                      * (1 - float(sstep(p2[3] + head - half, p2[3] + head + half, x))))
                     if len(p2) > 4 and p2[4]:
                         # laughter: the pose rocks part of the way back and forth, a little unevenly
                         tau = max(0.0, t - (p2[1] + head + half))
@@ -812,6 +820,23 @@ def encoder(path, fps, crf=13, preset="veryfast"):
         stdin=subprocess.PIPE)
 
 
+def match_tone(b, a, sigma=0.05):
+    """An edited frame brought back to the light and colour of the frame it was made from.
+
+    Only the broad tone is moved, by what the two frames differ where the picture itself has not
+    changed; where it has (a turned head, an opened mouth) the correction is carried over from around it."""
+    la = cv2.cvtColor(a, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lb = cv2.cvtColor(b, cv2.COLOR_BGR2LAB).astype(np.float32)
+    d = cv2.GaussianBlur(lb - la, (0, 0), 6)
+    med = np.median(d.reshape(-1, 3), 0)
+    same = cv2.erode((np.abs(d - med).max(-1) < 10).astype(np.float32), np.ones((9, 9), np.uint8))
+    s = sigma * a.shape[1]
+    num = cv2.GaussianBlur((lb - la) * same[..., None], (0, 0), s)
+    den = cv2.GaussianBlur(same, (0, 0), s)[..., None]
+    low = (num + med * 0.05) / (den + 0.05)
+    return cv2.cvtColor(np.clip(lb - low, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+
+
 def load_assets(wd, spec):
     sid = spec.get("reuse") or spec["id"]
     img = cv2.imread(str(wd / "stills" / f"{sid}.png"))
@@ -828,6 +853,8 @@ def load_assets(wd, spec):
         img2 = cv2.imread(str(wd / "stills" / f"{sid}b.png"))  # None when the second frame was not made
         if img2 is not None and img2.shape != img.shape:
             img2 = cv2.resize(img2, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_CUBIC)
+        if img2 is not None and spec.get("match2"):
+            img2 = match_tone(img2, img)
     return img, depth, masks, img2
 
 

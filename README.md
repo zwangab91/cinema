@@ -46,9 +46,11 @@ moving camera, with fog, rain, snow, light rays, water shimmer, flowing waterfal
 Where something has to happen in a shot, the frame is made a second time as an *edit* of the first —
 the same picture with one thing changed — and the renderer morphs from one to the other along the
 optical flow between them, so the in-between frames are a movement and not a double exposure. That is how
-Li Bai looks up and speaks, falls asleep, wakes and sighs, how the rooster crows, the deer lifts its head,
-the stone doors part, the sun rises and the daylight drains into dusk (`pose2` and `pre2` in `film.py`).
-Laughter rocks back and forth between two such poses. A figure that walks away — out through the palace gate,
+Li Bai looks up and speaks, falls asleep, wakes and sighs, how the rooster crows, the bears roar, the deer
+lifts its head, the stone doors part and the daylight drains into dusk (`pose2` and `pre2` in `film.py`).
+A move too large to morph — the tiger's paw over the zither strings — is made quickly and repeated on each note;
+laughter rocks back and forth between two poses. The sun rises as a disc lifted off its frame and raised from
+behind the horizon while the pre-dawn sky turns into the lit one (`sun`). A figure that walks away — out through the palace gate,
 up the stairway, off along the ridge — is cut out of its frame and shrunk toward the vanishing point at a walking
 pace, over a second frame that has it far off (`recede`). The storm frames are re-made without their lightning,
 and the picture with the bolt is shown only for the instant of each strike, a moment before its thunder
@@ -78,7 +80,7 @@ python -m studio.timeline films/tianmu
 python -m studio.score gen films/tianmu && python -m studio.score pick films/tianmu
 python -m studio.motion films/tianmu
 python -m studio.mix films/tianmu
-python -m studio.edit films/tianmu                  # -> $CINEMA_WORK/tianmu/out/tianmu.mp4
+python -m studio.edit films/tianmu                  # -> $CINEMA_WORK/tianmu/out/tianmu.mp4 (in 30 s parts; only changed ones are redone)
 python -m studio.cli export films/tianmu            # screenplay.md, shots.json, subtitles.srt
 ```
 

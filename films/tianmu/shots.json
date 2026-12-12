@@ -1423,18 +1423,13 @@
    "effects": [
     [
      "zither_pluck",
-     0.8,
+     1.0,
      -8
     ],
     [
      "zither_pluck",
-     2.35,
+     2.55,
      -9
-    ],
-    [
-     "zither_pluck",
-     3.3,
-     -13
     ]
    ]
   },
