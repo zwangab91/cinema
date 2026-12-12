@@ -168,6 +168,28 @@ def _bed(y, n, rng, grain=9.0, cf=2.5):
     return out[:n]
 
 
+# recordings with drops landing on or beside the microphone: single ticks far above the rain around them
+TICKS = {"rain", "rain_trees"}
+
+
+def _tame(x, over=8.0, to=4.0, gap=0.002, span=0.010):
+    """Pull stray ticks down toward the sound around them.
+
+    A tick is a burst a fraction of a millisecond long that stands more than `over` times above the
+    mean level of the 10 ms on either side of it; it is brought down to `to` times that level, which
+    keeps it as a drop among the others instead of the loudest sample in the film.
+    """
+    from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
+    a = np.abs(x).astype(np.float64)
+    k, g = int(span * SR), int(gap * SR)
+    m = uniform_filter1d(a, k, mode="nearest")
+    ref = 0.5 * (np.roll(m, g + k // 2) + np.roll(m, -(g + k // 2))) + 1e-9     # either side, the tick itself left out
+    pk = maximum_filter1d(a, 2 * g)
+    gain = np.where(pk > over * ref, to * ref / pk, 1.0)
+    gain = uniform_filter1d(minimum_filter1d(gain, g), g)
+    return (x * gain).astype(np.float32)
+
+
 def has_amb(name):
     return name in AMB and all(path(k).exists() for k, *_ in AMB[name])
 
@@ -194,6 +216,8 @@ def amb(name, seconds, seed=0):
         x = _filt(_rate(load(key), rate), hp, lp)
         head = int(0.3 * SR)                   # skip handling noise at the very start and end
         x = x[head:len(x) - head] if len(x) > 6 * head else x
+        if key in TICKS:
+            x = _tame(x)
         x = _seamless(x / (np.sqrt(np.mean(x ** 2)) + 1e-9))
         a = _bed(x, n, rng)
         b = _bed(x, n, rng)                    # a second, unrelated pass of the same place widens the bed

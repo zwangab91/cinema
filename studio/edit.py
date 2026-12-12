@@ -4,6 +4,7 @@
     python -m studio.edit films/tianmu --range 120 150    # a section, for checking
     python -m studio.edit films/tianmu --jobs 1           # one pass, no parts
     python -m studio.edit films/tianmu --sheet            # contact sheet of the finished film
+    python -m studio.edit films/tianmu --deliver 500      # a copy of the finished film that fits under 500 MiB
 
 Each shot is a clip in work/<slug>/clips/<id>.mp4 (from studio.motion, or any
 1920x1080 clip with the same name — e.g. footage from a video model).
@@ -20,6 +21,7 @@ import math
 import multiprocessing
 import pathlib
 import subprocess
+from fractions import Fraction
 
 import cv2
 import numpy as np
@@ -119,7 +121,9 @@ def conform(film, out, t_range=None, crf=19, preset="medium", grain=1.5, scale=1
     tt = Titles(film, tl["titles"])
     G = grain_frames(grain) if grain else None
     ow, oh = int(W * scale) // 2 * 2, int(H * scale) // 2 * 2
-    vf = [] if scale == 1.0 else ["-vf", f"scale={ow}:{oh}:flags=lanczos"]
+    # the RGB -> YUV step is named here: left to itself ffmpeg converts with the BT.601 matrix,
+    # whatever the tags below say, and a player that trusts the tags then shows red as orange
+    vf = ["-vf", f"scale={ow}:{oh}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p"]
     enc = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", *vf,
          "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-tune", "film", "-pix_fmt", "yuv420p", "-profile:v", "high",
@@ -267,6 +271,27 @@ def mux(film, picture, out, t0=0.0, t1=None):
     return out
 
 
+def deliver(video, out, mib, preset="slow"):
+    """A copy of the finished film that fits under `mib` mebibytes: the picture encoded again in two passes
+    at the bitrate the size allows, the sound copied as it is."""
+    def probe(sel, key):
+        return subprocess.run(["ffprobe", "-v", "error", "-select_streams", sel, "-show_entries", key, "-of", "csv=p=0", str(video)],
+                              capture_output=True, text=True).stdout.strip().strip(",")
+    dur = float(probe("v:0", "stream=duration"))
+    fps = round(Fraction(probe("v:0", "stream=r_frame_rate")))
+    sound = float(probe("a:0", "stream=bit_rate") or 0)
+    kbps = int((mib * 2 ** 20 * 8 * 0.975 / dur - sound) / 1000)       # 2.5 % kept back for the container and the encoder's aim
+    log = pathlib.Path(out).with_suffix("")
+    enc = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-c:v", "libx264", "-preset", preset, "-tune", "film",
+           "-b:v", f"{kbps}k", "-x264-params", "aq-mode=3", "-g", str(fps * 2), "-pix_fmt", "yuv420p", "-passlogfile", str(log)]
+    subprocess.run(enc + ["-pass", "1", "-an", "-f", "null", "-"], check=True)
+    subprocess.run(enc + ["-pass", "2", "-c:a", "copy", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                          "-map_metadata", "0", "-movflags", "+faststart", str(out)], check=True)
+    for f in log.parent.glob(log.name + "-0.log*"):
+        f.unlink()
+    return out
+
+
 def sheet(video, out, cols=6, rows=6, width=480):
     """Contact sheet: rows*cols evenly spaced frames."""
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
@@ -289,6 +314,7 @@ def main(argv=None):
     ap.add_argument("--sheet", action="store_true")
     ap.add_argument("--jobs", type=int, default=3, help="parts rendered at a time (1: the whole film in one pass)")
     ap.add_argument("--fresh", action="store_true", help="render every part again")
+    ap.add_argument("--deliver", type=float, metavar="MIB", help="make a copy of the finished film that fits under this many MiB")
     a = ap.parse_args(argv)
     film = load_film(a.film)
     od = work_dir(film.SLUG) / "out"
@@ -297,6 +323,9 @@ def main(argv=None):
     final = od / f"{name}.mp4"
     if a.sheet:
         print(sheet(final, od / f"{name}_sheet.jpg"))
+        return
+    if a.deliver:
+        print(deliver(final, od / f"{name}_{int(a.deliver)}mib.mp4", a.deliver))
         return
     pic = od / f"{name}_picture.mp4"
     if a.range or a.jobs <= 1:

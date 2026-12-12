@@ -81,6 +81,7 @@ python -m studio.score gen films/tianmu && python -m studio.score pick films/tia
 python -m studio.motion films/tianmu
 python -m studio.mix films/tianmu
 python -m studio.edit films/tianmu                  # -> $CINEMA_WORK/tianmu/out/tianmu.mp4 (in 30 s parts; only changed ones are redone)
+python -m studio.edit films/tianmu --deliver 500    # optional: a two-pass copy that fits under 500 MiB
 python -m studio.cli export films/tianmu            # screenplay.md, shots.json, subtitles.srt
 ```
 
