@@ -209,7 +209,7 @@ A winding stream between steep forested hills under the full moon; mist lies in 
 > **谢公宿处今尚在，**  
 > *The lodge where Lord Xie once stayed still stands;*
 
-Pre-dawn blue light. An ancient wooden lodge with a mossy tiled roof stands among bamboo and old pines beside a clear stream. Li Bai, seen from behind, alights before its gate and looks up at the weathered plaque.
+Pre-dawn blue light. An ancient wooden lodge with a mossy tiled roof stands among bamboo and old pines beside a clear stream. Li Bai, seen from behind, alights before its open door and looks up at the mossy eaves.
 *Movement:* He touches down softly on the steps; mist threads through the bamboo; a drop falls from the eaves.  
 *Camera:* Push In with small amplitude at slow speed. *Sound:* A stream, dripping water, the first birds before dawn.
 
@@ -560,13 +560,14 @@ Li Bai walks away along the ridge into the golden light, the white deer beside h
 
 | Cue | From | To | Tempo | Brief |
 |---|---|---|---|---|
-| M1 | P01 | P08 | 56 bpm | solo guqin and xiao bamboo flute, sparse and austere, cold open space, slow rubato, low sustained zhonghu drone, ancient Chinese court atmosphere, distant bianqing stone chimes, cinematic film score, instrumental |
-| M2 | TITLE | A04 | 60 bpm | mysterious traditional Chinese orchestra, guzheng arpeggios and xiao flute melody over soft erhu strings, legend of the sea, slow and flowing, gentle bianzhong bells, building anticipation, cinematic film score, instrumental |
-| M3 | A05 | A08 | 66 bpm | majestic epic traditional Chinese orchestra, full ensemble, soaring dizi flute and erhu section melody, big dagu war drums and gongs, powerful brass-like suona, towering mountains revealed, grand and triumphant, cinematic film score, instrumental |
-| M4 | B01 | B07 | 58 bpm | lyrical nocturne for guzheng and erhu, tender xiao flute, shimmering yangqin, soft pipa, moonlight on a lake, dreamlike and floating, slow tempo, traditional Chinese chamber ensemble, cinematic film score, instrumental |
-| M5 | B08 | B12 | 96 bpm | bright lively traditional Chinese orchestra, playful dizi bamboo flute lead, fast pipa and yangqin, light percussion, climbing a mountain at sunrise, joyful and radiant, building to a triumphant sunrise climax, cinematic film score, instrumental |
-| M6 | C01 | C06 | 54 bpm | dark suspenseful traditional Chinese film score, eerie xun ocarina, low zhonghu and bass tremolo, sparse pipa harmonics, deep drum heartbeat, gathering storm, ominous and tense, slowly rising dread, instrumental |
-| M7 | C07 | C10 | 132 bpm | thunderous Chinese war drums and gongs, furious pipa tremolo, piercing suona, full traditional Chinese orchestra in a violent storm, cymbal crashes, huge percussion, mountains collapsing, intense action climax ending on a massive hit, cinematic film score, instrumental |
-| M8 | D01 | D09 | 62 bpm | celestial radiant traditional Chinese orchestra, bianzhong bronze bells and sheng mouth organ, guzheng glissandi, ethereal wordless female choir, harp-like konghou, heavenly palace, luminous and majestic, slow and awe-inspiring, cinematic film score |
-| M9 | E02 | E07 | 50 bpm | solo guqin with xiao bamboo flute, desolate and quiet, long silences, a single mournful erhu enters later, grey dawn, waking from a dream, melancholy and resigned, very slow, intimate, cinematic film score, instrumental |
-| M10 | F01 | END | 72 bpm | heroic uplifting traditional Chinese orchestra finale, bold dizi and erhu melody, galloping pipa, big dagu drums, full ensemble with gongs and bianzhong bells, free-spirited and proud, sweeping grand climax then a calm guqin and xiao outro, cinematic film score, instrumental |
+| M1 | P01 | P08 | 56 bpm | Chinese traditional music, guqin solo, xiao bamboo flute, low zhonghu drone, bianqing stone chimes, pentatonic, sparse, austere, solemn, slow rubato, ancient Chinese court, cinematic film score, instrumental |
+| M2 | TITLE | A04 | 60 bpm | Chinese traditional music, guzheng arpeggios, xiao bamboo flute melody, soft erhu, bianzhong bronze bells, pentatonic, mysterious, legend of a misty sea, slow and flowing, building anticipation, cinematic film score, instrumental |
+| M3 | A05 | A08 | 66 bpm | epic Chinese traditional orchestra, erhu section melody, soaring dizi bamboo flute, guzheng glissando, pipa, yangqin, suona, big dagu drums, gongs, pentatonic, majestic, grand, triumphant, towering mountains, cinematic film score, instrumental |
+| M4 | B01 | B07 | 58 bpm | Chinese traditional music, guzheng and erhu duet, tender xiao bamboo flute, shimmering yangqin, soft pipa, pentatonic, lyrical nocturne, moonlight on a lake, dreamlike, floating, slow, chamber ensemble, cinematic film score, instrumental |
+| M5 | B08 | B12 | 96 bpm | Chinese traditional music, dizi bamboo flute solo melody, lively folk dance, fast pipa, yangqin, erhu, light percussion, pentatonic, bright, joyful, playful, sunrise on the mountain, building to a triumphant climax, cinematic film score, instrumental |
+| M6 | C01 | C06 | 54 bpm | dark cinematic underscore, suspense, ominous low drone, slow deep dagu drum hits, eerie xun ocarina, bowed guqin harmonics, low string tremolo, sparse, tense, menacing, gathering storm, slowly rising dread, Chinese historical epic film score, instrumental |
+| M7 | C07 | C10 | 132 bpm | Chinese war drums and percussion ensemble, thunderous dagu drums, tanggu, gongs, cymbals, fast furious rhythm, pipa tremolo, piercing suona, violent storm, intense, epic action climax, Chinese historical epic film score, instrumental |
+| M8 | D01 | D09 | 62 bpm | majestic, glorious Chinese traditional orchestra, bianzhong bronze bells, sheng, guzheng glissando, soaring erhu section and dizi bamboo flute melody, wordless choir, pentatonic, radiant, heavenly, triumphant, awe-inspiring, celestial palace, slow and grand, Chinese historical epic film score, instrumental |
+| M9 | E02 | E07 | 50 bpm | Chinese traditional music, guqin solo, xiao bamboo flute, a single mournful erhu, pentatonic, sparse, desolate, quiet, long pauses, melancholy, resigned, grey dawn, very slow, intimate, cinematic film score, instrumental |
+| M10 | F01 | F07 | 72 bpm | heroic Chinese traditional orchestra, erhu section and dizi bamboo flute melody, guzheng, galloping pipa, big dagu drums, gongs, pentatonic, noble, proud, free-spirited, uplifting, sweeping grand finale, Chinese historical epic film score, instrumental |
+| M11 | CREDITS | END | 54 bpm | Chinese traditional music, guqin solo, xiao bamboo flute, pentatonic, calm, serene, spacious, gentle, slow, a quiet farewell, peaceful ending, cinematic film score, instrumental |

@@ -213,7 +213,7 @@ CUES = [
 # --------------------------------------------------------------------------
 def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(), vo=None, vo_at=2.0,
       card=None, gloss=None, trans="cut", motion="", sound="", libai=False, say=None, reuse=None,
-      still2=None, cut_on_pause=False, pose2=None, pre2=None, strike=None):
+      still2=None, cut_on_pause=False, pose2=None, pre2=None, strike=None, recede=None, sun=None):
     """One shot.
 
     still   – prompt for the photoreal key frame (SDXL-class models, ~60 words)
@@ -234,11 +234,18 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
               into the picture at that moment
     strike  – what the picture looks like without its lightning: the picture itself is then shown only
               for the instant of each bolt (timed to the thunder in sfx), the re-made one in between
+    recede  – (x0, y0, x1, y1, scale): with a pose2 that shows the same figure far away, the figure is not
+              morphed but walks there: it is cut out of the picture and shrunk, at an even pace, from where
+              its feet are (x0, y0, fractions of the frame) to where they are in the second picture (x1, y1),
+              ending at `scale` times its size.  pose2's time and span say when it sets out and how long it takes
+    sun     – (x, y, radius, horizon), fractions of the frame (radius and horizon of its height): with a pre2
+              that shows the sky before sunrise, the disc is lifted off the picture and rises from behind the
+              horizon while the dark sky turns into the picture
     """
     return dict(id=id, dur=dur, still=still, video=video, cam=cam, fx=list(fx), grade=grade, amb=list(amb),
                 sfx=list(sfx), vo=vo, vo_at=vo_at, card=card, gloss=gloss, trans=trans, motion=motion,
                 sound=sound, libai=libai, say=say, reuse=reuse, still2=still2, cut_on_pause=cut_on_pause, pose2=pose2,
-                pre2=pre2, strike=strike)
+                pre2=pre2, strike=strike, recede=recede, sun=sun)
 
 
 ACTS = [
@@ -305,7 +312,8 @@ SHOTS = {
           sfx=[("gate_boom", 6.5, -8)],
           card=("赐金放还 —— 他离开了长安。", "Paid off in gold and dismissed, he walked out of the capital."),
           pose2=("the man in the off-white robe has walked on through the gate and is now a much smaller figure far away in the bright light "
-                 "beyond it, about to vanish into the glare; the guards and the gate are unchanged", 5.6, 4.0),
+                 "beyond it, about to vanish into the glare; the guards and the gate are unchanged", 5.2, 10.4),
+          recede=(0.5046, 0.868, 0.4974, 0.694, 0.299),
           motion="His robe and sash stream in the wind as he walks into the light; snow blows across the frame.",
           sound="Wind through the gateway, steady footsteps on stone, the heavy gate booming shut behind him."),
         S("P06", 9,
@@ -503,7 +511,8 @@ SHOTS = {
           "A small white-robed figure climbs steadily, sheer drops on both sides.",
           cam="tilt_up", fx=["clouds_drift", "mist", "godrays"], grade="dawn_jade", amb=["wind_high"], vo="8b", vo_at=3.0,
           sfx=[("wood_knock", 0.8, -14), ("wood_knock", 1.5, -15), ("wood_knock", 2.2, -16)],
-          pose2=("the small figure in white robes has climbed much higher and is now far up the stairway near its top, smaller in the distance", 6.0, 4.5),
+          pose2=("the small figure in white robes has climbed much higher and is now far up the stairway near its top, smaller in the distance", 6.0, 12.4),
+          recede=(0.4967, 0.5938, 0.4948, 0.559, 0.37),
           motion="He climbs; clouds part above him to show the stairway continuing; pine branches toss in the wind.",
           sound="Wind on the ridge, clogs striking stone, his breath."),
         S("B10", 12,
@@ -516,6 +525,7 @@ SHOTS = {
           pre2=("it is the moment before sunrise: the sun has not risen, there is no sun disc and there are no rays of light anywhere; the sky is dark violet "
                 "and deep red with only a thin band of orange glow along the horizon, and the cliffs, the man and the sea of clouds are dim and blue-grey "
                 "in the half-dark", 4.4, 5.0),
+          sun=(0.4849, 0.3186, 0.1144, 0.43),
           motion="The sun lifts clear of the horizon; light races across the cloud sea and up the cliff; he raises a hand to shade his eyes.",
           sound="Open wind, far below the hush of the sea."),
         S("B11", 10,
@@ -807,6 +817,8 @@ SHOTS = {
           "Memory of the throne hall: officials in crimson bow low on both sides while Li Bai, alone, turns his back on the throne "
           "and walks down the centre toward the bright open doors.",
           cam="pull", fx=["haze", "godrays"], grade="cold_gold", amb=["room_hall"], vo="22a", vo_at=1.5, trans="dissolve",
+          pose2=("the man in the pale robe has walked on down the centre and is now a much smaller figure far away, standing in the bright "
+                 "open doorway, seen from behind; the bowing officials, the hall and the light are unchanged", 5.0, 10.6),
           motion="He walks steadily away from the throne; no one else lifts his head.",
           sound="Echoing footsteps in a silent hall."),
         S("F05", 12,

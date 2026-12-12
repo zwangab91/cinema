@@ -69,7 +69,7 @@ def main(argv=None):
     (wd / "flow").mkdir(exist_ok=True)
     net = None
     for s in film.all_shots():
-        if not (s.get("pose2") or s.get("pre2")) or (a.only and s["id"] not in a.only):
+        if not (s.get("pose2") or s.get("pre2")) or s.get("recede") or (a.only and s["id"] not in a.only):
             continue
         pa, pb, out = wd / "stills" / f"{s['id']}.png", wd / "stills" / f"{s['id']}b.png", wd / "flow" / f"{s['id']}.npy"
         if not (pa.exists() and pb.exists()):

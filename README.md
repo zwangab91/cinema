@@ -48,7 +48,9 @@ the same picture with one thing changed — and the renderer morphs from one to 
 optical flow between them, so the in-between frames are a movement and not a double exposure. That is how
 Li Bai looks up and speaks, falls asleep, wakes and sighs, how the rooster crows, the deer lifts its head,
 the stone doors part, the sun rises and the daylight drains into dusk (`pose2` and `pre2` in `film.py`).
-Laughter rocks back and forth between two such poses. The storm frames are re-made without their lightning,
+Laughter rocks back and forth between two such poses. A figure that walks away — out through the palace gate,
+up the stairway, off along the ridge — is cut out of its frame and shrunk toward the vanishing point at a walking
+pace, over a second frame that has it far off (`recede`). The storm frames are re-made without their lightning,
 and the picture with the bolt is shown only for the instant of each strike, a moment before its thunder
 (`strike`). Frames that were right except for one anachronism are corrected the same way (`RETOUCH`).
 

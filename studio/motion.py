@@ -271,6 +271,100 @@ def pose_flow(a, b):
     return (cv2.resize(f, (w, h), interpolation=cv2.INTER_LINEAR) / k).astype(np.float32)
 
 
+class Recede:
+    """A figure that walks away.  The first still shows it near, the second (an edit of the first) far off.
+
+    The figure is cut out of the first still where the two differ, and shrunk toward the vanishing point over
+    the second, so it is seen to go: at an even pace, with the bob of a walk, paling into the distance, until
+    it stands where the second still has it."""
+
+    def __init__(self, a, b, x0, y0, x1, y1, scale, wash=0.4, reach=0.02):
+        hs, ws = a.shape[:2]
+        p0, p1 = np.array([x0 * ws, y0 * hs]), np.array([x1 * ws, y1 * hs])
+        diff = np.abs(cv2.GaussianBlur(a, (0, 0), 1.5).astype(np.float32) - cv2.GaussianBlur(b, (0, 0), 1.5).astype(np.float32)).max(axis=2)
+        m = (diff > 34).astype(np.uint8)
+        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+        n, lab, stats, _ = cv2.connectedComponentsWithStats(m)
+        near, far = np.zeros_like(m), np.zeros_like(m)
+        for i in range(1, n):
+            if stats[i, cv2.CC_STAT_AREA] < 0.0006 * hs * ws:
+                continue
+            ys, xs = np.nonzero(lab == i)
+            d0, d1 = np.hypot(xs - p0[0], ys - p0[1]).min(), np.hypot(xs - p1[0], ys - p1[1]).min()
+            if d0 < reach * ws:
+                near[lab == i] = 1          # the figure as the first still has it
+            elif d1 < reach * ws:
+                far[lab == i] = 1           # the far figure, where it stands clear of the near one
+        fill = near.copy()
+        cv2.floodFill(fill, np.zeros((hs + 2, ws + 2), np.uint8), (0, 0), 2)
+        near[fill != 2] = 1
+        self.share = float(near.mean())
+        rows = np.nonzero(near.any(axis=1))[0]
+        self.tall = float(rows[-1] - rows[0] + 1) if len(rows) else 0.0
+        self.a, self.b = a, b
+        self.alpha = cv2.GaussianBlur(cv2.erode(near, np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), 1.6)
+        # until the figure arrives, the place where the second still has it is empty: the first still's pixels
+        self.plate = b
+        if far.any():
+            e = cv2.GaussianBlur(cv2.dilate(far, np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3)[..., None]
+            self.plate = (b * (1 - e) + a * e).astype(np.uint8)
+        self.haze = cv2.GaussianBlur(self.plate, (0, 0), 40).astype(np.float32)
+        self.scale, self.wash = scale, wash
+        self.v = (p1 - scale * p0) / (1 - scale)
+        self.gx, self.gy = np.meshgrid(np.arange(ws, dtype=np.float32), np.arange(hs, dtype=np.float32))
+
+    def frame(self, p, t):
+        if p >= 1:
+            return self.b
+        d = 1 + (1 / self.scale - 1) * p        # the distance grows evenly: a steady walk
+        sg = 0.5 * math.sqrt(max(d * d - 1, 0.0))
+        a, al = (cv2.GaussianBlur(self.a, (0, 0), sg), cv2.GaussianBlur(self.alpha, (0, 0), sg)) if sg > 0.3 else (self.a, self.alpha)
+        step = math.pi * 1.8 * t
+        ox, oy = 0.005 * self.tall * math.sin(step) / d, -0.008 * self.tall * abs(math.sin(step)) / d
+        mx = (self.v[0] + (self.gx - ox - self.v[0]) * d).astype(np.float32)
+        my = (self.v[1] + (self.gy - oy - self.v[1]) * d).astype(np.float32)
+        fig = cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+        al = cv2.remap(al, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        h = self.wash * p ** 1.5
+        fig = fig * (1 - h) + self.haze * h
+        al = (al * (1 - float(sstep(0.86, 1.0, p))))[..., None]
+        return (self.plate * (1 - al) + fig * al).astype(np.uint8)
+
+
+class Sunrise:
+    """The sun of a still, lifted off its sky so that it can rise: the disc with its halo, over the sky that was behind them."""
+
+    def __init__(self, img, cx, cy, r, horizon):
+        hs, ws = img.shape[:2]
+        cx, cy, r, hz = cx * ws, cy * hs, r * hs, horizon * hs
+        yy, xx = np.mgrid[0:hs, 0:ws].astype(np.float32)
+        dist = np.hypot(xx - cx, yy - cy)
+        above = yy < hz
+        hole = (dist < 1.7 * r) & above
+        fill = img.astype(np.float32)
+        for y in np.nonzero(hole.any(axis=1))[0]:
+            xs = np.nonzero(hole[y])[0]
+            l, rr = max(xs[0] - 4, 8), min(xs[-1] + 4, ws - 9)
+            cl, cr = fill[y, l - 8:l].mean(axis=0), fill[y, rr:rr + 8].mean(axis=0)
+            w = np.linspace(0, 1, rr - l, dtype=np.float32)[:, None]
+            fill[y, l:rr] = cl * (1 - w) + cr * w          # each row of sky runs on behind the sun
+        fill = cv2.GaussianBlur(fill, (0, 0), 6)
+        soft = (cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 5) * above)[..., None]
+        self.plate = (img * (1 - soft) + fill * soft).astype(np.uint8)
+        self.alpha = (np.clip((1.7 * r - dist) / (0.66 * r), 0, 1) ** 1.5 * above).astype(np.float32)
+        self.shown = (yy < hz - 0.5).astype(np.float32)
+        self.img, self.drop = img, float(hz - (cy - r))
+
+    def frame(self, q):
+        """q = 0: the disc is just below the horizon; q = 1: where the still has it."""
+        hs, ws = self.img.shape[:2]
+        m = np.float32([[1, 0, 0], [0, 1, self.drop * (1 - q)]])
+        sun = cv2.warpAffine(self.img, m, (ws, hs), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        al = (cv2.warpAffine(self.alpha, m, (ws, hs), flags=cv2.INTER_LINEAR) * self.shown)[..., None]
+        return (self.plate * (1 - al) + sun * al).astype(np.uint8)
+
+
 class Shot:
     def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0, pflow=None):
         self.s = spec
@@ -346,8 +440,14 @@ class Shot:
             self.grid = (xx, yy)
         self.light = None
         self.gx, self.gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
-        self.pflow = None
-        if img2 is not None and (spec.get("pose2") or spec.get("pre2")):
+        self.pflow, self.rec, self.sun = None, None, None
+        if img2 is not None and spec.get("pre2") and spec.get("sun"):
+            self.sun = Sunrise(img, *spec["sun"])
+        if spec.get("pre2") and "godrays" in F:
+            self._light_pos(cv2.resize(img, (HW, HH), interpolation=cv2.INTER_AREA).astype(np.float32) / 255)  # rays come from where the light will be
+        if img2 is not None and spec.get("recede"):
+            self.rec = Recede(img, img2, *spec["recede"])
+        elif img2 is not None and (spec.get("pose2") or spec.get("pre2")):
             self.pflow = pflow if pflow is not None else pose_flow(img, img2)
             hs, ws = img.shape[:2]
             self.sx, self.sy = np.meshgrid(np.arange(ws, dtype=np.float32), np.arange(hs, dtype=np.float32))
@@ -383,7 +483,7 @@ class Shot:
             c["z"] += 0.02
         # two-state shots.  A second pose is reached by a morph: the picture moves along the motion between
         # the two stills while it dissolves, so the actor is seen to move.  Any other second still is a dissolve.
-        mix, src = 0.0, None
+        mix, src, ray_gain = 0.0, None, 1.0
         if self.warp2 is not None:
             p2 = s.get("pose2") or s.get("pre2")
             if p2:
@@ -391,8 +491,13 @@ class Shot:
                 head = s.get("head", 0.0)
                 half = (p2[2] if len(p2) > 2 and p2[2] else 1.4) / 2
                 mix = float(sstep(p2[1] + head - half, p2[1] + head + half, t))
-                if s.get("pre2"):
+                if self.rec is not None:
+                    # a figure walking away: not a morph, the figure itself recedes at an even pace
+                    src = self.rec.frame(min(1.0, max(0.0, (t - (p2[1] + head - half)) / (2 * half))), t)
+                    mix = 0.0
+                elif s.get("pre2"):
                     mix = 1 - mix           # the shot starts on the re-made frame and becomes the picture
+                    ray_gain = 1 - mix      # and its light rays come with the picture
                 else:
                     if len(p2) > 3 and p2[3]:
                         mix *= 1 - float(sstep(p2[3] + head - half, p2[3] + head + half, t))
@@ -401,11 +506,21 @@ class Shot:
                         tau = max(0.0, t - (p2[1] + head + half))
                         ph = 2 * math.pi * (p2[4] * tau + 0.18 * math.sin(2 * math.pi * 0.41 * tau))
                         mix *= 1 - 0.62 * (0.5 - 0.5 * math.cos(ph))
-                if mix >= 1:
+                now = self.warp.img
+                if self.sun is not None:
+                    # the sun comes up from behind the horizon while the dark sky turns into the picture, and settles after
+                    q = min(1.0, max(0.0, (t - (p2[1] + head - half)) / (2 * half + 1.5)))
+                    if q < 1:
+                        now = self.sun.frame(1 - (1 - q) ** 2)
+                if self.rec is not None:
+                    pass
+                elif mix >= 1:
                     src = self.warp2.img
-                elif mix > 0:
+                elif mix <= 0:
+                    src = now if now is not self.warp.img else None
+                else:
                     f = self.pflow
-                    a = cv2.remap(self.warp.img, self.sx - mix * f[..., 0], self.sy - mix * f[..., 1], cv2.INTER_LINEAR,
+                    a = cv2.remap(now, self.sx - mix * f[..., 0], self.sy - mix * f[..., 1], cv2.INTER_LINEAR,
                                   borderMode=cv2.BORDER_REFLECT_101)
                     b = cv2.remap(self.warp2.img, self.sx + (1 - mix) * f[..., 0], self.sy + (1 - mix) * f[..., 1], cv2.INTER_LINEAR,
                                   borderMode=cv2.BORDER_REFLECT_101)
@@ -558,7 +673,7 @@ class Shot:
                 acc += cv2.warpAffine(src, M, (HW // 2, HH // 2)) * (0.86 ** i)
             rays = cv2.resize(cv2.GaussianBlur(acc, (0, 0), 3), (HW, HH)) * 0.06 * float(np.clip(0.10 / (float((lum > 0.6).mean()) + 1e-3), 0.25, 1.0))
             tint = small.reshape(-1, 3)[lum.reshape(-1) > np.percentile(lum, 97)].mean(0) if lum.max() > 0.3 else np.ones(3, np.float32)
-            add += rays[..., None] * (tint / (tint.max() + 1e-6))
+            add += rays[..., None] * (tint / (tint.max() + 1e-6)) * ray_gain
 
         # ---- a few distant birds crossing the sky
         if F & {"birds", "cranes"}:

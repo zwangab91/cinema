@@ -159,7 +159,7 @@ the waters heaved and breathed out mist.
 Lightning split the sky — thunder —
 
 33
-00:06:09,088 --> 00:06:12,099
+00:06:09,880 --> 00:06:12,891
 丘峦崩摧。
 and the hills came crashing down.
 
@@ -169,7 +169,7 @@ and the hills came crashing down.
 The stone gates of the grotto-heaven
 
 35
-00:06:30,880 --> 00:06:33,800
+00:06:31,297 --> 00:06:34,217
 訇然中开。
 burst open with a roar.
 
