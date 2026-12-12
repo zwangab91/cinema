@@ -150,41 +150,49 @@ GLOSS = {
 
 # --------------------------------------------------------------------------
 # Music cues (all instrumental, traditional Chinese orchestra).
-# first/last are shot ids ("END" = end of the credits); the real lengths come from the
-# timeline.  at = start offset, tail = seconds past the last shot, fin/fout = fades.
+# first/last are shot ids ("CREDITS" = start of the end credits, "END" = their end); the
+# lengths come from the timeline.  at = start offset, tail = seconds past the last shot,
+# fin/fout = fades, gain = dB against the other cues (quiet solo cues down, tutti up).
 # --------------------------------------------------------------------------
 KEY = "D minor"
+# Captions are tag lists, genre first: the music model follows these more closely than prose.
+_FILM = "cinematic film score, instrumental"
+_EPIC = "Chinese historical epic film score, instrumental"
 CUES = [
-    dict(id="M1", first="P01", last="P08", bpm=56, length=96, at=0.6, fin=3.0,
-         prompt="solo guqin and xiao bamboo flute, sparse and austere, cold open space, slow rubato, low sustained zhonghu drone, "
-                "ancient Chinese court atmosphere, distant bianqing stone chimes, cinematic film score, instrumental"),
-    dict(id="M2", first="TITLE", last="A04", bpm=60, length=64, tail=1.6, fout=1.6,
-         prompt="mysterious traditional Chinese orchestra, guzheng arpeggios and xiao flute melody over soft erhu strings, "
-                "legend of the sea, slow and flowing, gentle bianzhong bells, building anticipation, cinematic film score, instrumental"),
-    dict(id="M3", first="A05", last="A08", bpm=66, length=56, fin=0.03, tail=4.0, fout=4.0,
-         prompt="majestic epic traditional Chinese orchestra, full ensemble, soaring dizi flute and erhu section melody, "
-                "big dagu war drums and gongs, powerful brass-like suona, towering mountains revealed, grand and triumphant, cinematic film score, instrumental"),
-    dict(id="M4", key="A minor", first="B01", last="B07", bpm=58, length=84, fin=3.0,
-         prompt="lyrical nocturne for guzheng and erhu, tender xiao flute, shimmering yangqin, soft pipa, moonlight on a lake, "
-                "dreamlike and floating, slow tempo, traditional Chinese chamber ensemble, cinematic film score, instrumental"),
-    dict(id="M5", key="G major", first="B08", last="B12", bpm=96, length=62, fin=1.2,
-         prompt="bright lively traditional Chinese orchestra, playful dizi bamboo flute lead, fast pipa and yangqin, light percussion, "
-                "climbing a mountain at sunrise, joyful and radiant, building to a triumphant sunrise climax, cinematic film score, instrumental"),
-    dict(id="M6", first="C01", last="C06", bpm=54, length=74, fin=3.0, tail=1.0, fout=1.0,
-         prompt="dark suspenseful traditional Chinese film score, eerie xun ocarina, low zhonghu and bass tremolo, sparse pipa harmonics, "
-                "deep drum heartbeat, gathering storm, ominous and tense, slowly rising dread, instrumental"),
-    dict(id="M7", first="C07", last="C10", bpm=132, length=54, fin=0.03, tail=3.0, fout=3.0,
-         prompt="thunderous Chinese war drums and gongs, furious pipa tremolo, piercing suona, full traditional Chinese orchestra in a violent storm, "
-                "cymbal crashes, huge percussion, mountains collapsing, intense action climax ending on a massive hit, cinematic film score, instrumental"),
-    dict(id="M8", key="D major", first="D01", last="D09", bpm=62, length=112, at=0.8, fin=3.5, tail=0.9, fout=0.5,
-         prompt="celestial radiant traditional Chinese orchestra, bianzhong bronze bells and sheng mouth organ, guzheng glissandi, "
-                "ethereal wordless female choir, harp-like konghou, heavenly palace, luminous and majestic, slow and awe-inspiring, cinematic film score"),
-    dict(id="M9", first="E02", last="E07", bpm=50, length=86, at=1.5, fin=3.5,
-         prompt="solo guqin with xiao bamboo flute, desolate and quiet, long silences, a single mournful erhu enters later, "
-                "grey dawn, waking from a dream, melancholy and resigned, very slow, intimate, cinematic film score, instrumental"),
-    dict(id="M10", key="D major", first="F01", last="END", bpm=72, length=132, fin=2.5, tail=0.0, fout=6.0,
-         prompt="heroic uplifting traditional Chinese orchestra finale, bold dizi and erhu melody, galloping pipa, big dagu drums, "
-                "full ensemble with gongs and bianzhong bells, free-spirited and proud, sweeping grand climax then a calm guqin and xiao outro, cinematic film score, instrumental"),
+    dict(id="M1", first="P01", last="P08", bpm=56, gain=-1.5, at=0.6, fin=3.0,
+         prompt="Chinese traditional music, guqin solo, xiao bamboo flute, low zhonghu drone, bianqing stone chimes, pentatonic, "
+                "sparse, austere, solemn, slow rubato, ancient Chinese court, " + _FILM),
+    dict(id="M2", first="TITLE", last="A04", bpm=60, gain=-0.5, tail=1.6, fout=1.6,
+         prompt="Chinese traditional music, guzheng arpeggios, xiao bamboo flute melody, soft erhu, bianzhong bronze bells, pentatonic, "
+                "mysterious, legend of a misty sea, slow and flowing, building anticipation, " + _FILM),
+    dict(id="M3", first="A05", last="A08", bpm=66, gain=2.5, fin=0.03, tail=4.0, fout=4.0,
+         prompt="epic Chinese traditional orchestra, erhu section melody, soaring dizi bamboo flute, guzheng glissando, pipa, yangqin, "
+                "suona, big dagu drums, gongs, pentatonic, majestic, grand, triumphant, towering mountains, " + _FILM),
+    dict(id="M4", key="A minor", first="B01", last="B07", bpm=58, fin=3.0,
+         prompt="Chinese traditional music, guzheng and erhu duet, tender xiao bamboo flute, shimmering yangqin, soft pipa, pentatonic, "
+                "lyrical nocturne, moonlight on a lake, dreamlike, floating, slow, chamber ensemble, " + _FILM),
+    dict(id="M5", key="G major", first="B08", last="B12", bpm=96, gain=1.0, fin=1.2,
+         prompt="Chinese traditional music, dizi bamboo flute solo melody, lively folk dance, fast pipa, yangqin, erhu, light percussion, "
+                "pentatonic, bright, joyful, playful, sunrise on the mountain, building to a triumphant climax, " + _FILM),
+    dict(id="M6", first="C01", last="C06", bpm=54, gain=-1.0, fin=3.0, tail=1.0, fout=1.0,
+         prompt="dark Chinese traditional music, eerie xun ocarina, low zhonghu tremolo, sparse pipa harmonics, low guqin notes, "
+                "deep drum heartbeat, suspenseful, ominous, tense, gathering storm, slowly rising dread, " + _FILM),
+    dict(id="M7", first="C07", last="C10", bpm=132, gain=3.0, fin=0.03, tail=3.0, fout=3.0,
+         prompt="Chinese war drums and percussion ensemble, thunderous dagu drums, tanggu, gongs, cymbals, fast furious rhythm, "
+                "pipa tremolo, piercing suona, violent storm, intense, epic action climax, " + _EPIC),
+    dict(id="M8", key="D major", first="D01", last="D09", bpm=62, gain=1.5, at=0.8, fin=3.5, tail=0.9, fout=0.5,
+         prompt="heavenly, ethereal Chinese traditional orchestra, bianzhong bronze bells, chimes, sheng, guzheng glissando, konghou harp, "
+                "soft erhu section, dizi bamboo flute, wordless choir, pentatonic, luminous, serene, majestic, celestial palace, slow, "
+                "awe-inspiring, " + _FILM),
+    dict(id="M9", first="E02", last="E07", bpm=50, gain=-2.0, at=1.5, fin=3.5,
+         prompt="Chinese traditional music, guqin solo, xiao bamboo flute, a single mournful erhu, pentatonic, sparse, desolate, quiet, "
+                "long pauses, melancholy, resigned, grey dawn, very slow, intimate, " + _FILM),
+    dict(id="M10", key="D major", first="F01", last="F07", bpm=72, gain=2.5, fin=2.5, tail=6.0, fout=7.0,
+         prompt="heroic Chinese traditional orchestra, erhu section and dizi bamboo flute melody, guzheng, galloping pipa, big dagu drums, "
+                "gongs, pentatonic, noble, proud, free-spirited, uplifting, sweeping grand finale, " + _EPIC),
+    dict(id="M11", key="D major", first="CREDITS", last="END", bpm=54, gain=-1.0, at=-2.0, fin=4.0, tail=0.0, fout=6.0,
+         prompt="Chinese traditional music, guqin solo, xiao bamboo flute, pentatonic, calm, serene, spacious, gentle, slow, "
+                "a quiet farewell, peaceful ending, " + _FILM),
 ]
 
 
@@ -231,7 +239,7 @@ SHOTS = {
           "low golden sun, distant Qinling mountains",
           "A slow aerial approach over the Tang capital Chang'an at winter dawn: a vast grid of walled wards and grey tiled roofs dusted with snow, "
           "the Daming Palace rising on its terrace, mist lying in the avenues, low golden sunlight raking across the city.",
-          cam="push", fx=["mist", "snow", "godrays"], grade="cold_gold", amb=["wind_cold"],
+          cam="push", fx=["mist", "snow", "godrays", "birds"], grade="cold_gold", amb=["wind_cold"],
           sfx=[("drum_deep", 0.8, -6), ("drum_deep", 3.6, -9), ("bell_temple", 5.5, -10)],
           card=("唐 · 天宝三载　长安", "Chang'an, capital of Tang China — 744 AD"),
           trans="fade_in", motion="Mist drifts between the wards, snow falls lightly, flocks of birds cross the palace roofs.",
@@ -342,7 +350,7 @@ SHOTS = {
           "bamboo groves, a whitewashed village, warm light",
           "Golden hour in the land of Yue: on an arched stone bridge among tea terraces and bamboo, an old woodcutter and a fisherman "
           "in a straw hat talk, one pointing toward distant blue mountains in rosy haze.",
-          cam="truck_r", fx=["mist", "godrays"], grade="warm_gold", amb=["stream", "birds_day"], vo="2a", vo_at=2.5,
+          cam="truck_r", fx=["mist", "godrays", "birds"], grade="warm_gold", amb=["stream", "birds_day"], vo="2a", vo_at=2.5,
           gloss="tianmu", trans="dissolve",
           motion="The woodcutter raises his arm toward the mountains; bamboo sways; the river slides under the bridge.",
           sound="A river under the bridge, birdsong, bamboo leaves in the breeze."),
@@ -360,7 +368,7 @@ SHOTS = {
           "dramatic morning light, epic scale",
           "Mount Tianmu revealed: a colossal ridge rising from a sea of clouds and stretching across the entire sky like a wall joined to heaven. "
           "Sheer granite faces, clinging pines, thread-like waterfalls, a tiny temple for scale.",
-          cam="tilt_up", fx=["mist", "godrays", "clouds_drift"], grade="epic_gold", amb=["wind_high"], vo="3a", vo_at=3.0,
+          cam="tilt_up", fx=["mist", "godrays", "clouds_drift", "falls", "birds"], grade="epic_gold", amb=["wind_high"], vo="3a", vo_at=3.0,
           sfx=[("drum_deep", 0.2, -4), ("gong", 0.25, -10)], trans="cut",
           motion="The camera rises along the cliffs as clouds pour over the ridge line; birds wheel far below.",
           sound="Wind across a great height, the far roar of waterfalls."),
@@ -377,7 +385,7 @@ SHOTS = {
           "beneath a natural stone bridge, clouds wrapped around its waist, its summit lost in the sky, morning light",
           "Mount Tiantai: immensely tall, tiered temples and pagodas on its slopes, a great waterfall pouring beneath a natural stone bridge, "
           "clouds around its waist, the summit lost in the sky.",
-          cam="ped_up", fx=["mist", "clouds_drift"], grade="epic_gold", amb=["waterfall_far", "wind_high"], vo="4a", vo_at=2.5, gloss="tiantai",
+          cam="ped_up", fx=["mist", "clouds_drift", "falls", "birds"], grade="epic_gold", amb=["waterfall_far", "wind_high"], vo="4a", vo_at=2.5, gloss="tiantai",
           motion="The camera climbs past temples and the waterfall toward the hidden summit; mist rises from the falls.",
           sound="A distant waterfall, wind, one temple bell."),
         S("A08", 11,
@@ -503,7 +511,7 @@ SHOTS = {
           "strange twisted pines, drifting mist, a small figure in white robes walking, late afternoon light",
           "From above: a labyrinth of countless jagged pinnacles, stone steps twisting and doubling back between cliffs, mist drifting through. "
           "A small white-robed figure walks, turns, and turns again.",
-          cam="arc_r", fx=["mist", "clouds_drift"], grade="warm_gold", amb=["wind_soft", "birds_day"], vo="10a", vo_at=2.5, trans="dissolve",
+          cam="arc_r", fx=["mist", "clouds_drift", "birds"], grade="warm_gold", amb=["wind_soft", "birds_day"], vo="10a", vo_at=2.5, trans="dissolve",
           motion="He follows a path that bends back on itself; mist closes one way and opens another.",
           sound="Wind among rocks, a few birds, footsteps on stone."),
         S("C02", 11,
@@ -519,7 +527,7 @@ SHOTS = {
           "the coils of a Chinese dragon stirring under the water with glowing eyes, spray, cold blue-black, terrifying",
           "Night in a ravine. A huge black bear rears on a rock and roars beside a thundering waterfall; in the black pool below, "
           "the coils of a dragon stir beneath the surface, eyes glowing.",
-          cam="push", fx=["mist", "shake_small", "spray"], grade="storm", amb=["waterfall_near", "wind_strong"], vo="11a", vo_at=3.2,
+          cam="push", fx=["mist", "shake_small", "spray", "falls"], grade="storm", amb=["waterfall_near", "wind_strong"], vo="11a", vo_at=3.2,
           sfx=[("bear_roar", 0.5, -4), ("dragon_moan", 5.8, -5)], trans="cut",
           motion="The bear roars, spray flying; the water bulges as the dragon turns; pebbles jump on the rocks.",
           sound="A bear's roar, the waterfall, then a long deep moan from under the water that shakes the stones."),
@@ -528,7 +536,7 @@ SHOTS = {
           "with falling rocks, a poet in white robes looking up in alarm, stormy dusk light",
           "The deep forest shudders in a violent wind: birds burst from the treetops, leaves fly, rocks fall from the layered peaks above. "
           "Li Bai looks up in alarm.",
-          cam="handheld", fx=["leaves_fast", "shake_small"], grade="storm", amb=["wind_strong", "forest_roar"], vo="11b", vo_at=2.5,
+          cam="handheld", fx=["leaves_fast", "shake_small", "birds"], grade="storm", amb=["wind_strong", "forest_roar"], vo="11b", vo_at=2.5,
           sfx=[("rockfall", 5.5, -10)],
           motion="Trees thrash; a flock of birds erupts; he staggers and looks up as stones clatter down.",
           sound="Roaring wind in the trees, wings, falling stones."),
@@ -599,7 +607,7 @@ SHOTS = {
           "in the same sky, radiant light, rainbow halos, waterfalls of light, a Chinese Daoist heaven, epic wide shot",
           "Palaces and terraces of gold and silver float on islands of cloud. The sun and the moon shine together in the same sky, "
           "ringed with rainbow halos; waterfalls of light pour between the terraces.",
-          cam="arc_r", fx=["bloom", "godrays", "sparkle", "clouds_drift"], grade="celestial", amb=["air_celestial"], vo="15b", vo_at=3.5,
+          cam="arc_r", fx=["bloom", "godrays", "sparkle", "clouds_drift", "cranes"], grade="celestial", amb=["air_celestial"], vo="15b", vo_at=3.5,
           sfx=[("bell_bronze", 0.5, -8), ("bell_bronze", 2.0, -11)],
           motion="The camera arcs past the terraces; sun and moon glint on gold and silver; cloud islands drift.",
           sound="Soft celestial air, distant bronze bells."),
@@ -647,7 +655,7 @@ SHOTS = {
           "thousands of figures receding into radiant haze, banners, a vast celestial court, epic wide shot from above",
           "A vast celestial court: countless immortals stand in endless ranks on tiers of cloud terraces and golden stairways, "
           "thousands of figures receding into radiant haze.",
-          cam="pull", fx=["bloom", "godrays", "sparkle"], grade="celestial", amb=["air_celestial"], vo="17b", vo_at=3.0,
+          cam="pull", fx=["bloom", "godrays", "sparkle", "cranes"], grade="celestial", amb=["air_celestial"], vo="17b", vo_at=3.0,
           sfx=[("bell_bronze", 0.4, -9), ("gong", 6.0, -14)],
           motion="The camera pulls back to reveal rank upon rank; all of them turn toward Li Bai.",
           sound="A vast soft presence, bells, the murmur of a multitude."),
@@ -698,7 +706,7 @@ SHOTS = {
           "pale gold light just touching the horizon, wide shot",
           "Wide shot at dawn: Li Bai walks alone along the riverbank through tall reeds, the pavilion where his friends still sleep behind him, "
           "pale gold light just touching the horizon.",
-          cam="truck_l", fx=["mist", "godrays"], grade="grey_gold", amb=["river", "birds_dawn"], vo="20a", vo_at=3.0, trans="dissolve",
+          cam="truck_l", fx=["mist", "godrays", "birds"], grade="grey_gold", amb=["river", "birds_dawn"], vo="20a", vo_at=3.0, trans="dissolve",
           motion="He walks slowly; reeds bend in the breeze; the first light spreads along the water.",
           sound="A broad river moving, reeds, dawn birds."),
         S("E06", 13,
@@ -723,14 +731,14 @@ SHOTS = {
           "bowing with clasped hands in farewell to a group of scholar friends in silk robes, willow trees, golden morning light, long shadows",
           "Morning on the lakeside road under willows. Li Bai, sword at his hip and a bundle on his back, clasps his hands and bows "
           "in farewell to his friends, who bow in return.",
-          cam="truck_r", fx=["godrays", "leaves"], grade="clear_gold", amb=["birds_day", "wind_soft"], vo="21a", vo_at=3.0, trans="dissolve",
+          cam="truck_r", fx=["godrays", "leaves", "birds"], grade="clear_gold", amb=["birds_day", "wind_soft"], vo="21a", vo_at=3.0, trans="dissolve",
           motion="They bow to one another; a friend grips his forearm; willow branches sway in the light.",
           sound="Birdsong, wind in the willows, the rustle of robes."),
         S("F02", 12,
           "a pure white deer with antlers standing on a ledge among towering green cliffs and waterfalls, mist, lush moss and pines, sunbeams, "
           "mythical and serene, the deer lifting its head",
           "Among towering green cliffs and waterfalls, a pure white deer with antlers stands on a mossy ledge in a shaft of sun and lifts its head.",
-          cam="push_slow", fx=["mist", "godrays", "sparkle"], grade="jade_gold", amb=["waterfall_far", "birds_day"], vo="21b", vo_at=3.0,
+          cam="push_slow", fx=["mist", "godrays", "sparkle", "falls"], grade="jade_gold", amb=["waterfall_far", "birds_day"], vo="21b", vo_at=3.0,
           gloss="bailu",
           motion="The deer raises its head and looks toward the camera; mist drifts across the cliffs.",
           sound="A far waterfall, birds, a soft hoof on stone."),
@@ -739,7 +747,7 @@ SHOTS = {
           "golden light, epic journey",
           "Seen from behind: Li Bai rides the white deer along a high mountain trail toward great misty peaks, pines on either side, "
           "a sea of clouds below, golden light ahead.",
-          cam="push", fx=["mist", "godrays", "clouds_drift"], grade="clear_gold", amb=["wind_high", "birds_day"], vo="21c", vo_at=3.0,
+          cam="push", fx=["mist", "godrays", "clouds_drift", "birds"], grade="clear_gold", amb=["wind_high", "birds_day"], vo="21c", vo_at=3.0,
           motion="The deer steps lightly along the trail; his robes sway; the peaks ahead emerge from cloud.",
           sound="Hooves on a stone path, wind, birds."),
         S("F04", 10,
@@ -765,7 +773,7 @@ SHOTS = {
           "and countless peaks under a golden sun, epic scale, majestic",
           "The camera pulls back and up: Li Bai, tiny beside the white deer on the summit, above an endless sea of clouds and countless peaks "
           "under a golden sun.",
-          cam="pull_big", fx=["clouds_drift", "godrays", "bloom"], grade="clear_gold", amb=["wind_high"],
+          cam="pull_big", fx=["clouds_drift", "godrays", "bloom", "cranes"], grade="clear_gold", amb=["wind_high"],
           sfx=[("drum_deep", 0.3, -6), ("gong", 0.35, -10)],
           motion="A sweeping aerial pull-back; clouds roll between the peaks; his laughter echoes away.",
           sound="Great open wind; his laughter fading into the distance."),

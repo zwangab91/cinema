@@ -3,7 +3,7 @@
 Cue lengths come from the timeline, so run ``studio.timeline`` first.
 
     python -m studio.score gen films/tianmu [--seeds 1 2] [--only M3 M7] [--model acestep-xl-turbo]
-    python -m studio.score pick films/tianmu       # rank the takes (CLAP) and copy the winners
+    python -m studio.score pick films/tianmu       # rank the takes by ear-proxy (CLAP) and copy the winners
 
 ``gen`` writes score/takes/<cue>_s<seed>.wav; ``pick`` writes score/<cue>.wav
 and score/score.json with the numbers behind each choice.
@@ -18,9 +18,12 @@ import soundfile as sf
 
 from . import load_film, models_dir, work_dir
 
-WANT = ["traditional Chinese orchestral film music", "guzheng, erhu, dizi bamboo flute and pipa", "cinematic instrumental soundtrack"]
-AVOID = ["a pop song with a singer", "electronic dance music with synthesizers", "rock band with electric guitar and drum kit",
-         "speech, a person talking", "noise and distortion"]
+# What the listening model (CLAP trained on music) is asked.  Checked against real guzheng and
+# erhu recordings: instrument names are a usable signal, the genre name "Chinese music" is not.
+CHINESE = ["guzheng", "erhu", "dizi bamboo flute", "pipa", "guqin", "xiao flute", "Chinese orchestra", "Chinese drums and gongs",
+           "bronze bells", "suona"]
+OFF = ["piano", "electric guitar", "synthesizer", "drum kit", "saxophone", "electronic dance music", "a rock band"]
+SUNG = ("music with a singer singing words", "instrumental music with no singing")
 
 
 def cues(film):
@@ -48,7 +51,8 @@ def gen(film, only=None, seeds=(1,), model="acestep-xl-turbo", steps=8, force=Fa
     for c, seed in todo:
         t = time.time()
         with torch.inference_mode():
-            r = pipe(prompt=c["prompt"], lyrics="[Instrumental]", audio_duration=float(c["seconds"]), num_inference_steps=steps,
+            r = pipe(prompt=c["prompt"], lyrics="[Instrumental]", vocal_language="unknown", audio_duration=float(c["seconds"]),
+                     num_inference_steps=steps,
                      bpm=c["bpm"], keyscale=c.get("key", film.KEY), timesignature="4",
                      generator=torch.Generator().manual_seed(1000 * seed + int(c["id"][1:])))
         a = r.audios[0].float().cpu().numpy().T
@@ -69,15 +73,16 @@ def stats(x, sr):
                 centroid_hz=int((spec * f).sum() / (spec.sum() + 1e-9)), clipped=round(float((np.abs(x) > 0.999).mean()), 5))
 
 
-def pick(film, threads=2):
+def pick(film, threads=3):
+    """Rank the takes of every cue by ear-proxy and copy the best one to score/<cue>.wav."""
     import torch
     from scipy.signal import resample_poly
     from transformers import ClapModel, ClapProcessor
 
     torch.set_num_threads(threads)
     wd = work_dir(film.SLUG) / "score"
-    proc = ClapProcessor.from_pretrained(models_dir() / "clap")
-    clap = ClapModel.from_pretrained(models_dir() / "clap").eval()
+    proc = ClapProcessor.from_pretrained(models_dir() / "clap-music")
+    clap = ClapModel.from_pretrained(models_dir() / "clap-music").eval()
 
     def embed_text(texts):
         with torch.no_grad():
@@ -88,7 +93,7 @@ def pick(film, threads=2):
     def embed_audio(x, sr):
         m = x.mean(1)
         if sr != 48000:
-            m = resample_poly(m, 48000, sr)
+            m = resample_poly(m, 48000, sr).astype(np.float32)
         win = 48000 * 10
         chunks = [m[i:i + win] for i in range(0, max(1, len(m) - win // 2), win)]
         with torch.no_grad():
@@ -96,7 +101,9 @@ def pick(film, threads=2):
         e = e if isinstance(e, torch.Tensor) else e.pooler_output
         return torch.nn.functional.normalize(e, dim=-1)
 
-    base = embed_text(WANT + AVOID)
+    labels = CHINESE + OFF
+    base = embed_text([f"The sound of {x}." for x in labels] + list(SUNG))
+    nc, no = len(CHINESE), len(OFF)
     report = {}
     for c in cues(film):
         own = embed_text([c["prompt"]])
@@ -104,19 +111,25 @@ def pick(film, threads=2):
         for p in sorted((wd / "takes").glob(f"{c['id']}_s*.wav")):
             x, sr = sf.read(p, dtype="float32", always_2d=True)
             a = embed_audio(x, sr)
-            sim = (a @ base.T).mean(0).numpy()
-            want, avoid = float(sim[: len(WANT)].mean()), float(sim[len(WANT):].max())
+            sim = (a @ base.T).numpy()                      # windows x labels
+            avg = sim.mean(0)
+            top = np.argsort(-avg[:nc])[:3]
+            chinese, off = float(avg[top].mean()), float(avg[nc:nc + no].max())
+            sung = sim[:, nc + no] - sim[:, nc + no + 1]     # per 10 s window: > 0 means it hears a singer
             fit = float((a @ own.T).mean())
             st = stats(x, sr)
-            score = want + fit - avoid - (1.0 if st["silent"] > 0.25 else 0.0)
-            rows.append(dict(take=p.name, score=round(score, 4), chinese_orchestral=round(want, 4), cue_fit=round(fit, 4),
-                             off_style=round(avoid, 4), worst=(WANT + AVOID)[len(WANT) + int(sim[len(WANT):].argmax())], **st))
+            score = (chinese + 0.5 * fit - max(0.0, off - chinese + 0.05) - 2 * max(0.0, float(sung.max()) + 0.02)
+                     - (1.0 if st["silent"] > 0.25 else 0.0))
+            rows.append(dict(take=p.name, score=round(score, 4), chinese=round(chinese, 3), hears=[CHINESE[i] for i in top],
+                             off_style=round(off, 3), worst=OFF[int(avg[nc:nc + no].argmax())], sung_max=round(float(sung.max()), 3),
+                             cue_fit=round(fit, 3), **st))
         if not rows:
             continue
         rows.sort(key=lambda r: -r["score"])
         shutil.copyfile(wd / "takes" / rows[0]["take"], wd / f"{c['id']}.wav")
         report[c["id"]] = rows
-        print(c["id"], "->", rows[0]["take"], {k: rows[0][k] for k in ("score", "chinese_orchestral", "cue_fit", "off_style", "rms_db", "silent")}, flush=True)
+        for r in rows:
+            print(c["id"], "*" if r is rows[0] else " ", r["take"], {k: r[k] for k in ("score", "chinese", "hears", "off_style", "worst", "sung_max", "cue_fit", "rms_db", "silent")}, flush=True)
     (wd / "score.json").write_text(json.dumps(report, indent=1))
     return report
 

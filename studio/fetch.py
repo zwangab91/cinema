@@ -21,7 +21,7 @@ MODELS = {
     "acestep-xl-turbo": ("ACE-Music/acestep-v15-xl-turbo-diffusers", None),
     "acestep-turbo": ("Runware/acestep-v15-turbo-diffusers", None),
     "whisper-turbo": ("openai/whisper-large-v3-turbo", ["*.json", "*.txt", "model.safetensors"]),
-    "clap": ("laion/clap-htsat-unfused", ["*.json", "*.txt", "model.safetensors"]),
+    "clap-music": ("laion/larger_clap_music_and_speech", ["*.json", "*.txt", "pytorch_model.bin"]),
 }
 
 # Google Fonts family -> {weight/style: file name}; all SIL Open Font License

@@ -24,12 +24,12 @@ Picture, recitation and score are AI-generated; the end credits say so.
 
 ```
 film.py ──► stills      photoreal key frames              FLUX.2 klein 4B
-        ├─► depth       depth + sky/water masks           Depth Anything V2, CLIPSeg
+        ├─► depth       depth + sky/water/falls masks     Depth Anything V2, CLIPSeg
         ├─► motion      camera moves, parallax, weather   numpy / OpenCV (2.5D)
         ├─► voice       recitation, several takes         Qwen3-TTS
         ├─► voicecheck  hear each take, keep the best     Whisper + pinyin comparison
         ├─► timeline    shot lengths follow the voice
-        ├─► score       ten cues, lengths from timeline   ACE-Step 1.5
+        ├─► score       eleven cues, takes ranked by ear  ACE-Step 1.5, CLAP
         ├─► foley       ambience and spot effects         CC0 field recordings + synthesis
         ├─► mix         voice, score, ambience, effects   -16 LUFS
         └─► edit        dissolves, grain, titles, export  ffmpeg / x264
@@ -38,7 +38,7 @@ film.py ──► stills      photoreal key frames              FLUX.2 klein 4B
 Everything runs on a CPU (4 cores, 16 GB is enough; AVX-512/AMX helps a lot). No GPU and no paid service is needed.
 
 The motion is 2.5D: each shot is one generated photograph, re-projected through its depth map for a
-moving camera, with fog, rain, snow, light rays, water shimmer and so on composited in depth. People
+moving camera, with fog, rain, snow, light rays, water shimmer, flowing waterfalls and bird flocks composited in depth. People
 in the frame do not act. To get full motion, replace any `work/tianmu/clips/<shot>.mp4` with a clip from
 a video model (the prompts are in `shots.json`, the key frames make good first frames) and run the
 edit again — nothing else changes.
@@ -77,7 +77,7 @@ Each step skips what already exists; `--only <ids>` and `--force` redo single sh
 | Recitation | Qwen/Qwen3-TTS-12Hz-1.7B (CustomVoice, VoiceDesign) | Apache-2.0 |
 | Checking the recitation | openai/whisper-large-v3-turbo | MIT |
 | Score | ACE-Step 1.5 XL turbo | MIT |
-| Choosing between music takes | laion/clap-htsat-unfused | Apache-2.0 |
+| Choosing between music takes | laion/larger_clap_music_and_speech | Apache-2.0 |
 | Type | Noto Serif SC, Ma Shan Zheng, EB Garamond, Cormorant Garamond | SIL OFL 1.1 |
 
 The poem is in the public domain. The English translation in `film.py` was written for this film.

@@ -125,6 +125,7 @@ def build(film):
     # music cues span their shots
     start = {s["id"]: s["start"] for s in tl["shots"]}
     end = {s["id"]: s["start"] + s["dur"] for s in tl["shots"]}
+    start["CREDITS"], end["CREDITS"] = tl["credits"]["t0"], tl["duration"]
     end["END"] = tl["duration"]
     for c in film.CUES:
         t0 = start[c["first"]] + c.get("at", 0.0)
