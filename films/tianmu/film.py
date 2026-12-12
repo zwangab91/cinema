@@ -213,7 +213,8 @@ CUES = [
 # --------------------------------------------------------------------------
 def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(), vo=None, vo_at=2.0,
       card=None, gloss=None, trans="cut", motion="", sound="", libai=False, say=None, reuse=None,
-      still2=None, cut_on_pause=False, pose2=None, pre2=None, strike=None, recede=None, sun=None, match2=False):
+      still2=None, cut_on_pause=False, pose2=None, pre2=None, strike=None, recede=None, sun=None, match2=False,
+      face=None):
     """One shot.
 
     still   – prompt for the photoreal key frame (SDXL-class models, ~60 words)
@@ -248,11 +249,20 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
               horizon while the dark sky turns into the picture
     match2  – the re-made picture came out lighter, darker or tinted all over: bring its broad light and
               colour back to the picture's, so that only the intended change is seen in the morph
+    face    – a close-up whose actor acts (studio.face): dict(at=(x, y, width)), roughly the middle of his face
+              (the tip of the nose) as fractions of the frame's width and height, and its width from cheek to cheek
+              as a fraction of the frame's width.  He blinks and his head is never quite still;
+              with speak=True his lips move in time with the shot's spoken line; with a pose2 he goes to the
+              second pose by turning his own head and changing his own expression (to= how far, 1 = all the
+              way), instead of the picture being morphed.  smile= adds a smile with closed lips to the second
+              pose, for one too faint for the model to read in the second picture, and grin= lifts the upper lip
+              from the teeth as well (1 and 1 are a full smile).  sway= scales the idle movement of the head,
+              lips=(closed, open) the range of the mouth while speaking, blink=False keeps the eyes open
     """
     return dict(id=id, dur=dur, still=still, video=video, cam=cam, fx=list(fx), grade=grade, amb=list(amb),
                 sfx=list(sfx), vo=vo, vo_at=vo_at, card=card, gloss=gloss, trans=trans, motion=motion,
                 sound=sound, libai=libai, say=say, reuse=reuse, still2=still2, cut_on_pause=cut_on_pause, pose2=pose2,
-                pre2=pre2, strike=strike, recede=recede, sun=sun, match2=match2)
+                pre2=pre2, strike=strike, recede=recede, sun=sun, match2=match2, face=face)
 
 
 ACTS = [
@@ -298,6 +308,7 @@ SHOTS = {
           card=("李白，供奉翰林，不肯向权贵低头。", "Li Bai, poet of the Hanlin Academy, would not bow to the powerful."),
           pose2=("he has lifted his chin a little and one corner of his closed mouth has risen in a faint, ironic half-smile; his eyes still look "
                  "straight ahead, and his face, his moustache and his beard are exactly the same", 5.2, 0.9),
+          face=dict(at=(0.497, 0.279, 0.099), smile=1.2),
           motion="He slowly lifts his chin; dust motes drift in the light.",
           sound="Hushed hall ambience, faint fabric movement."),
         S("P04", 9,
@@ -352,6 +363,7 @@ SHOTS = {
           cam="push_slow", fx=["haze_warm"], grade="amber_night", amb=["night_insects", "room_warm"], libai=True,
           vo="libai_intro", vo_at=2.2, say=("libai", "诸君，且听我一梦。"),
           pose2=("he has lifted his eyes from the cup and looks straight ahead at his friends, lips parted in mid-sentence, speaking with a slow warm smile", 2.1, 1.4, 6.0),
+          face=dict(at=(0.507, 0.353, 0.161), speak=True),
           motion="He looks down into the cup, then up at his friends, and speaks with a slow smile; the moon trembles in the wine.",
           sound="Crickets, a quiet room, wine swirling in a cup."),
     ],
@@ -676,6 +688,7 @@ SHOTS = {
           "Medium shot: Li Bai walks across a bridge of light and cloud toward the golden palaces, his face open with wonder.",
           cam="truck_r", fx=["bloom", "sparkle"], grade="celestial", amb=["air_celestial"], libai=True,
           pose2=("he has turned his head to look up to the other side, his lips parted in wonder", 4.0, 0.42),
+          face=dict(at=(0.507, 0.247, 0.083), to=0.3),
           motion="He walks slowly, looking up and around; light moves across his face; cloud curls around his feet.",
           sound="Soft celestial air, his footsteps silent."),
         S("D04", 12,
@@ -729,6 +742,7 @@ SHOTS = {
           "Close-up: Li Bai, laughing with pure joy, raises a jade cup among smiling celestial beings in rainbow robes as petals of light fall.",
           cam="push_slow", fx=["bloom", "sparkle", "petals"], grade="celestial", amb=["air_celestial"], libai=True,
           pose2=("he has lifted the jade cup high in a toast and tilted his head back, laughing with his eyes closed", 4.2, 0.45),
+          face=dict(at=(0.488, 0.303, 0.121), to=0.5),
           motion="He lifts the cup in a toast and laughs; petals of light fall around him.",
           sound="Laughter, soft bells — the happiest moment of the dream."),
     ],
@@ -838,6 +852,7 @@ SHOTS = {
           cam="push_slow", fx=["godrays", "bloom"], grade="clear_gold", amb=["wind_high"], libai=True, vo="22b", vo_at=2.5,
           say=("libai", "使我不得开心颜！"), trans="cut",
           pose2=("he has thrown his head back in free, ringing laughter, eyes closed, mouth wide open laughing", 6.8, 0.8, None, 2.2),
+          face=dict(at=(0.524, 0.284, 0.146), speak=True, lips=(0.10, 0.42)),
           motion="He speaks the line to the sky, then laughs, hair and sleeves streaming in the wind.",
           sound="Wind on the summit, his voice ringing out, then laughter."),
         S("F06", 14,

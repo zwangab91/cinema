@@ -27,11 +27,13 @@ film.py ──► stills      photoreal key frames, and edits   FLUX.2 klein 4B
         │               of them (pose, light, a door)
         ├─► depth       depth + sky/water/falls masks     Depth Anything V2, CLIPSeg
         ├─► flow        motion between two key frames     RAFT
-        ├─► motion      camera moves, parallax, weather,  numpy / OpenCV (2.5D)
-        │               morphs between two key frames
         ├─► voice       recitation, several takes         Qwen3-TTS
         ├─► voicecheck  hear each take, keep the best     Whisper + pinyin comparison
         ├─► timeline    shot lengths follow the voice
+        ├─► face        the lead's face in close-up:      LivePortrait
+        │               blinks, speech, a turn of the head
+        ├─► motion      camera moves, parallax, weather,  numpy / OpenCV (2.5D)
+        │               morphs between two key frames
         ├─► score       eleven cues, takes ranked by ear  ACE-Step 1.5, CLAP
         ├─► foley       ambience and spot effects         CC0 field recordings + synthesis
         ├─► mix         voice, score, ambience, effects   -16 LUFS
@@ -46,7 +48,7 @@ moving camera, with fog, rain, snow, light rays, water shimmer, flowing waterfal
 Where something has to happen in a shot, the frame is made a second time as an *edit* of the first —
 the same picture with one thing changed — and the renderer morphs from one to the other along the
 optical flow between them, so the in-between frames are a movement and not a double exposure. That is how
-Li Bai looks up and speaks, falls asleep, wakes and sighs, how the rooster crows, the bears roar, the deer
+Li Bai falls asleep, wakes and sighs, how the rooster crows, the bears roar, the deer
 lifts its head, the stone doors part and the daylight drains into dusk (`pose2` and `pre2` in `film.py`).
 A move too large to morph — the tiger's paw over the zither strings — is made quickly and repeated on each note;
 laughter rocks back and forth between two poses. The sun rises as a disc lifted off its frame and raised from
@@ -56,14 +58,26 @@ vanishing point at a walking pace, over a second frame that has it far off or sh
 and the picture with the bolt is shown only for the instant of each strike, a moment before its thunder
 (`strike`). Frames that were right except for one anachronism are corrected the same way (`RETOUCH`).
 
-It is still not a performance: between those moves the figures hold their pose. To get full motion,
+In five shots Li Bai acts (`face` in `film.py`, `studio/face.py`): his four close-ups and the walk across the
+bridge of light. A portrait-animation model moves the face of the key frame itself: he blinks, his head is
+never quite still, his lips follow the loudness of his spoken line syllable by syllable, and he reaches his
+second pose — the look up at his friends, the glance up and aside on the bridge, the head thrown back in
+laughter — by turning his own head, so the face stays the same man's from the first frame to the last. A change
+too faint for the model to read in the second frame, the half-smile in the throne hall, is given with the
+model's own smile control (`smile=`). The model sees the face as a 512 × 512 picture and returns it a little
+smoother than the key frame; what it loses is put back in the key frame's own pixels, carried along the
+model's own motion field, so a face that does not move is the key frame to the pixel, and where it moves its
+pores, hairs and grain move with it. Only where a frame shows what the key frame does not have — the inside
+of an opening mouth, a lowered eyelid — does the model's picture stand alone.
+
+Elsewhere it is still not a performance: between their moves the figures hold their pose. To get full motion,
 replace any `work/tianmu/clips/<shot>.mp4` with a clip from a video model (the prompts are in `shots.json`,
 the key frames make good first frames) and run the edit again — nothing else changes.
 
 ## Rebuild
 
 ```bash
-pip install torch torchaudio torchvision diffusers transformers accelerate safetensors soundfile scipy opencv-python-headless pillow pypinyin fonttools
+pip install torch torchaudio torchvision diffusers transformers accelerate safetensors soundfile scipy opencv-python-headless pillow pypinyin fonttools onnxruntime
 python -m venv --system-site-packages venv_tts && venv_tts/bin/pip install qwen-tts   # pins an older transformers
 
 export CINEMA_MODELS=/path/to/models CINEMA_WORK=/path/to/work
@@ -78,6 +92,7 @@ venv_tts/bin/python -m studio.voice films/tianmu --takes 2
 python -m studio.voicecheck films/tianmu
 python -m studio.timeline films/tianmu
 python -m studio.score gen films/tianmu && python -m studio.score pick films/tianmu
+python -m studio.face films/tianmu                  # the acted close-ups, about 2 s a frame (--preview: a strip to look at first)
 python -m studio.motion films/tianmu
 python -m studio.mix films/tianmu
 python -m studio.edit films/tianmu                  # -> $CINEMA_WORK/tianmu/out/tianmu.mp4 (in 30 s parts; only changed ones are redone)
@@ -95,11 +110,17 @@ Each step skips what already exists; `--only <ids>` and `--force` redo single sh
 | Depth | depth-anything/Depth-Anything-V2-Small-hf | Apache-2.0 |
 | Masks | CIDAS/clipseg-rd64-refined | Apache-2.0 |
 | Motion between key frames | RAFT (large), torchvision weights | BSD-3-Clause |
+| Acted faces | KwaiVGI/LivePortrait (weights only; the networks are written out in `studio/lpnets.py`, the smile table in `studio/face.py`) | MIT |
 | Recitation | Qwen/Qwen3-TTS-12Hz-1.7B (CustomVoice, VoiceDesign) | Apache-2.0 |
 | Checking the recitation | openai/whisper-large-v3-turbo | MIT |
 | Score | ACE-Step 1.5 XL turbo | MIT |
 | Choosing between music takes | laion/larger_clap_music_and_speech | Apache-2.0 |
 | Type | Noto Serif SC, Ma Shan Zheng, EB Garamond, Cormorant Garamond | SIL OFL 1.1 |
+
+LivePortrait's own program finds the face with InsightFace, whose models are licensed for non-commercial
+research only. The studio does not use it: the film script gives the rough place of the face, and
+LivePortrait's own landmark network (part of the MIT release) does the rest. No code is downloaded with the
+weights; `studio/lpnets.py` carries the networks, with LivePortrait's licence notice.
 
 The poem is in the public domain. The English translation in `film.py` was written for this film.
 

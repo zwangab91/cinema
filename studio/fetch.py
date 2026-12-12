@@ -22,6 +22,8 @@ MODELS = {
     "acestep-turbo": ("Runware/acestep-v15-turbo-diffusers", None),
     "whisper-turbo": ("openai/whisper-large-v3-turbo", ["*.json", "*.txt", "model.safetensors"]),
     "clap-music": ("laion/larger_clap_music_and_speech", ["*.json", "*.txt", "pytorch_model.bin"]),
+    # weights only; the networks themselves are defined in studio/lpnets.py
+    "liveportrait": ("KwaiVGI/LivePortrait", ["liveportrait/base_models/*.pth", "liveportrait/retargeting_models/*.pth", "liveportrait/landmark.onnx"]),
 }
 
 # single files that are not on the Hugging Face hub: name -> (url, file name)

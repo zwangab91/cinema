@@ -9,6 +9,7 @@ the frame is graded.  Frames are piped straight into ffmpeg.
     python -m studio.motion films/tianmu --only A05 --preview
 """
 import argparse
+import json
 import math
 import subprocess
 import time
@@ -375,10 +376,52 @@ class Sunrise:
         return (self.plate * (1 - al) + sun * al).astype(np.uint8)
 
 
+class Face:
+    """An acted face from studio.face: for every frame of a shot, the part of its key frame around the face."""
+
+    def __init__(self, frames, meta, img):
+        self.f, self.n, self.fps, self.box, self.img = frames, len(frames), meta["fps"], meta["box"], img
+
+    def frame(self, t):
+        """The key frame with the face as it is at time t."""
+        y0, y1, x0, x1 = self.box
+        out = self.img.copy()
+        out[y0:y1, x0:x1] = self.f[min(self.n - 1, max(0, int(round(t * self.fps))))]
+        return out
+
+    def last(self):
+        return self.frame((self.n - 1) / self.fps)
+
+
+def pose_mix(p2, head, t):
+    """How far a shot has gone from its picture (0) to its second pose (1) at time t.
+
+    p2 = (what changes, at, seconds the move takes, when it is undone again, rocking per second while it holds,
+          seconds after which the move there and back is made again), as in the film script."""
+    half = (p2[2] if len(p2) > 2 and p2[2] else 1.4) / 2
+    mix = float(sstep(p2[1] + head - half, p2[1] + head + half, t))
+    if len(p2) > 3 and p2[3]:
+        mix *= 1 - float(sstep(p2[3] + head - half, p2[3] + head + half, t))
+        for later in (p2[5] if len(p2) > 5 and p2[5] else ()):
+            # the same move, there and back, made again that many seconds later
+            x = t - later
+            mix = max(mix, float(sstep(p2[1] + head - half, p2[1] + head + half, x))
+                      * (1 - float(sstep(p2[3] + head - half, p2[3] + head + half, x))))
+    if len(p2) > 4 and p2[4]:
+        # laughter: the pose rocks part of the way back and forth, a little unevenly
+        tau = max(0.0, t - (p2[1] + head + half))
+        ph = 2 * math.pi * (p2[4] * tau + 0.18 * math.sin(2 * math.pi * 0.41 * tau))
+        mix *= 1 - 0.62 * (0.5 - 0.5 * math.cos(ph))
+    return mix
+
+
 class Shot:
-    def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0, pflow=None, plate=None):
+    def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0, pflow=None, plate=None, face=None):
         self.s = spec
         self.fx = set(f.split(":")[0] for f in spec["fx"])
+        self.face = face
+        if face is not None:
+            img2 = None     # the actor goes to his second pose himself (studio.face): no morph to a second picture
         self.warp = Warper(img, depth, masks)
         self.warp2 = Warper(img2, depth, masks) if img2 is not None else None
         self.extra = extra  # another still for ghost / ripple overlays, at W x H
@@ -500,6 +543,8 @@ class Shot:
         # two-state shots.  A second pose is reached by a morph: the picture moves along the motion between
         # the two stills while it dissolves, so the actor is seen to move.  Any other second still is a dissolve.
         mix, src, ray_gain = 0.0, None, 1.0
+        if self.face is not None:
+            src = self.face.frame(t)
         if self.warp2 is not None:
             p2 = s.get("pose2") or s.get("pre2")
             if p2:
@@ -524,18 +569,7 @@ class Shot:
                     mix = 1 - mix           # the shot starts on the re-made frame and becomes the picture
                     ray_gain = 1 - mix      # and its light rays come with the picture
                 else:
-                    if len(p2) > 3 and p2[3]:
-                        mix *= 1 - float(sstep(p2[3] + head - half, p2[3] + head + half, t))
-                        for later in (p2[5] if len(p2) > 5 and p2[5] else ()):
-                            # the same move, there and back, made again that many seconds later
-                            x = t - later
-                            mix = max(mix, float(sstep(p2[1] + head - half, p2[1] + head + half, x))
-                                      * (1 - float(sstep(p2[3] + head - half, p2[3] + head + half, x))))
-                    if len(p2) > 4 and p2[4]:
-                        # laughter: the pose rocks part of the way back and forth, a little unevenly
-                        tau = max(0.0, t - (p2[1] + head + half))
-                        ph = 2 * math.pi * (p2[4] * tau + 0.18 * math.sin(2 * math.pi * 0.41 * tau))
-                        mix *= 1 - 0.62 * (0.5 - 0.5 * math.cos(ph))
+                    mix = pose_mix(p2, head, t)
                 now = self.warp.img
                 if self.sun is not None:
                     # the sun comes up from behind the horizon while the dark sky turns into the picture, and settles after
@@ -892,6 +926,17 @@ def load_plate(wd, spec, shape):
     return depth, {k: cv2.resize(aux[k].astype(np.float32), (shape[1], shape[0])) for k in ("sky", "water", "falls", "person") if k in aux}
 
 
+def load_face(wd, spec, img):
+    """A shot's acted face from studio.face, or None when the shot asks for none or it was not made for this still."""
+    p = wd / "face" / f"{spec['id']}.npy"
+    if not spec.get("face") or not p.exists() or not p.with_suffix(".json").exists():
+        return None
+    meta = json.loads(p.with_suffix(".json").read_text())
+    if meta.get("size") != [img.shape[1], img.shape[0]]:
+        return None
+    return Face(np.load(p, mmap_mode="r"), meta, img)
+
+
 def load_flow(wd, spec, shape):
     """The motion between a shot's two key frames from studio.flow, or None if it is missing or older than they are."""
     sid = spec["id"]
@@ -914,8 +959,15 @@ def render_shot(film_dir, sid, dur=None, fps=24, preview=False, out=None, head=0
     if spec.get("reuse") and next(s for s in film.all_shots() if s["id"] == spec["reuse"]).get("pose2"):
         spec = dict(spec, reuse_last=True)
     img, depth, masks, img2 = load_assets(wd, spec)
-    shot = Shot(dict(spec, dur=dur, head=head), img, depth, masks, img2, pflow=load_flow(wd, spec, img.shape),
-                plate=load_plate(wd, spec, img.shape))
+    if spec.get("reuse"):
+        # a shot that carries on from an acted one starts on that shot's last frame
+        first = cv2.imread(str(wd / "stills" / f"{spec['reuse']}.png"))
+        acted = load_face(wd, next(s for s in film.all_shots() if s["id"] == spec["reuse"]), first)
+        if acted is not None:
+            img = acted.last()
+    face = load_face(wd, spec, img)
+    shot = Shot(dict(spec, dur=dur, head=head), img, depth, masks, img2, pflow=None if face else load_flow(wd, spec, img.shape),
+                plate=load_plate(wd, spec, img.shape), face=face)
     for f in spec["fx"]:
         if ":" in f:
             other = cv2.imread(str(wd / "stills" / f"{f.split(':')[1]}.png"))
@@ -948,7 +1000,6 @@ def main(argv=None):
     ap.add_argument("--preview", action="store_true")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args(argv)
-    import json
     film = load_film(a.film)
     wd = work_dir(film.SLUG)
     durs, heads = {}, {}

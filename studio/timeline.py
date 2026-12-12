@@ -17,7 +17,7 @@ VO_TAIL = 1.5          # picture held after a line ends
 SUB_LEAD, SUB_TAIL = 0.12, 1.1
 CREDIT_ROWS = [
     ("原诗", "Poem", "李白《梦游天姥吟留别》"),
-    ("画面", "Picture", "FLUX.2 klein · Depth Anything V2"),
+    ("画面", "Picture", "FLUX.2 klein · Depth Anything V2 · LivePortrait"),
     ("朗诵", "Recitation", "Qwen3-TTS"),
     ("配乐", "Score", "ACE-Step 1.5"),
     ("音效", "Sound", "Freesound 采录 (CC0, FSD50K) · 程序合成"),
