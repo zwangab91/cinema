@@ -1,0 +1,165 @@
+"""Sound mix: narration, score, ambience and spot effects -> one stereo track.
+
+    python -m studio.mix films/tianmu
+
+Reads work/<slug>/timeline.json, voice/parts/*.wav and score/<cue>.wav;
+writes mix/{vo,music,amb,sfx}.wav stems and mix/mix.wav (48 kHz, -16 LUFS).
+"""
+import argparse
+import json
+import re
+import subprocess
+
+import numpy as np
+import soundfile as sf
+from scipy.ndimage import maximum_filter1d, uniform_filter1d
+from scipy.signal import fftconvolve, resample_poly
+
+from . import foley, load_film, work_dir
+
+SR = 48000
+db = lambda x: 10 ** (x / 20)
+
+# ambience beds come out of foley.amb at about -22 dBFS RMS; these trims seat them under the voice
+AMB_TRIM = {"default": -10, "rain_heavy": -5, "rain_light": -9, "wind_strong": -6, "wind_high": -9, "waterfall_near": -5,
+            "forest_roar": -6, "rumble_bed": -5, "water_heavy": -7, "sea_swell": -7, "air_celestial": -9,
+            "room_hall": -15, "room_warm": -16, "room_cold": -16, "night_insects": -13, "wind_flight": -7}
+SFX_TRIM = -6.0
+MUSIC_RMS = -22.5      # dBFS, per cue before its own gain
+DUCK_MUSIC, DUCK_AMB = -7.5, -3.0
+VERB = {"default": ("hall", -15.0), "eunuch": ("hall", -9.0), "friend": ("room", -11.0), "libai_intro": ("room", -11.0)}
+
+
+def rms_db(x):
+    return 10 * np.log10(np.mean(np.square(x, dtype=np.float64)) + 1e-12)
+
+
+def load(path, mono=False):
+    x, sr = sf.read(path, dtype="float32", always_2d=True)
+    if sr != SR:
+        g = np.gcd(SR, sr)
+        x = resample_poly(x, SR // g, sr // g, axis=0).astype(np.float32)
+    if mono:
+        return x.mean(1)
+    return x if x.shape[1] == 2 else np.repeat(x[:, :1], 2, 1)
+
+
+def place(bus, x, t):
+    """Add stereo x into the bus at time t (seconds), clipping at the ends."""
+    i = int(round(t * SR))
+    a, b = max(0, i), min(len(bus), i + len(x))
+    if b > a:
+        bus[a:b] += x[a - i:b - i]
+
+
+def ramps(n, fin, fout):
+    w = np.ones(n, np.float32)
+    a, b = min(n // 2, int(fin * SR)), min(n // 2, int(fout * SR))
+    if a > 1:
+        w[:a] = np.sin(np.linspace(0, np.pi / 2, a)) ** 2
+    if b > 1:
+        w[-b:] = np.cos(np.linspace(0, np.pi / 2, b)) ** 2
+    return w[:, None]
+
+
+def with_room(mono, kind, wet_db):
+    """Dry voice in the centre plus a measured amount of room."""
+    ir = foley.impulse(kind)
+    wet = np.stack([fftconvolve(mono, ir[:, c]) for c in (0, 1)], 1).astype(np.float32)
+    out = np.zeros_like(wet)
+    out[: len(mono)] += mono[:, None] * 0.7071
+    k = db(wet_db) * np.sqrt(np.mean(mono ** 2) + 1e-12) / np.sqrt(np.mean(wet[: len(mono)] ** 2) + 1e-12)
+    return out + wet * k * 0.7071
+
+
+def limiter(x, ceiling_db=-1.5, look=0.005):
+    pk = np.abs(x).max(1)
+    n = int(look * SR) | 1
+    env = uniform_filter1d(maximum_filter1d(pk, 2 * n + 1), n)
+    g = np.minimum(1.0, db(ceiling_db) / (env + 1e-9)).astype(np.float32)
+    return x * g[:, None]
+
+
+def lufs(path):
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    tail = r.stderr[r.stderr.rfind("Summary:"):]
+    i = re.search(r"I:\s+(-?[\d.]+) LUFS", tail)
+    lra = re.search(r"LRA:\s+(-?[\d.]+) LU", tail)
+    pk = re.search(r"Peak:\s+(-?[\d.]+) dBFS", tail)
+    return float(i.group(1)), float(lra.group(1)) if lra else None, float(pk.group(1)) if pk else None
+
+
+def render(film, target=-16.0):
+    wd = work_dir(film.SLUG)
+    tl = json.loads((wd / "timeline.json").read_text())
+    out = wd / "mix"
+    out.mkdir(exist_ok=True)
+    n = int(tl["duration"] * SR) + SR
+    vo, music, amb, sfx = (np.zeros((n, 2), np.float32) for _ in range(4))
+    missing = []
+
+    for v in tl["vo"]:
+        if not v["file"] or not (wd / v["file"]).exists():
+            missing.append(f"voice {v['id']}")
+            continue
+        kind, wet = VERB.get(v["id"], VERB["default"])
+        place(vo, with_room(load(wd / v["file"], mono=True), kind, wet), v["t"])
+
+    for c in tl["music"]:
+        p = wd / "score" / f"{c['id']}.wav"
+        if not p.exists():
+            missing.append(f"cue {c['id']}")
+            continue
+        x = load(p)
+        want = int((c["t1"] - c["t0"]) * SR)
+        x = x[:want]
+        body = x[int(0.1 * len(x)):int(0.9 * len(x))]
+        x = x * db(MUSIC_RMS + c.get("gain", 0.0) - rms_db(body))
+        place(music, x * ramps(len(x), c["fin"], c["fout"]), c["t0"])
+
+    for k, a in enumerate(tl["amb"]):
+        lead = 0.7
+        t0, t1 = max(0.0, a["t0"] - lead), min(tl["duration"], a["t1"] + lead)
+        x = foley.amb(a["name"], t1 - t0, seed=k) * db(AMB_TRIM.get(a["name"], AMB_TRIM["default"]))
+        place(amb, x * ramps(len(x), 1.4, 1.4), t0)
+
+    for k, e in enumerate(tl["sfx"]):
+        x, anchor = foley.sfx(e["name"], seed=k)
+        place(sfx, x * db(e["gain"] + SFX_TRIM), e["t"] - anchor)
+
+    # duck the score and the ambience under the voice
+    gate = (maximum_filter1d(np.abs(vo).max(1), int(0.25 * SR)) > 0.004).astype(np.float32)
+    gate = uniform_filter1d(gate, int(0.7 * SR))
+    gate = np.concatenate([gate[int(0.2 * SR):], np.zeros(int(0.2 * SR), np.float32)])  # start a little early
+    music *= (1 - (1 - db(DUCK_MUSIC)) * gate)[:, None]
+    amb *= (1 - (1 - db(DUCK_AMB)) * gate)[:, None]
+
+    for name, bus in (("vo", vo), ("music", music), ("amb", amb), ("sfx", sfx)):
+        sf.write(out / f"{name}.wav", np.clip(bus, -1, 1), SR, subtype="PCM_16")
+    total = vo + music + amb + sfx
+    total *= ramps(len(total), 0.0, 2.0)
+    tmp = out / "premaster.wav"
+    sf.write(tmp, limiter(total, -1.0), SR, subtype="FLOAT")
+    i, lra, pk = lufs(tmp)
+    total = limiter(total * db(target - i), -1.5)
+    sf.write(out / "mix.wav", total, SR, subtype="PCM_24")
+    tmp.unlink()
+    i2, lra2, pk2 = lufs(out / "mix.wav")
+    report = dict(integrated_lufs=i2, loudness_range=lra2, peak_dbfs=pk2, missing=missing,
+                  stems={k: round(float(rms_db(b[np.abs(b).max(1) > 1e-4])) if (np.abs(b) > 1e-4).any() else -120.0, 1)
+                         for k, b in (("vo", vo), ("music", music), ("amb", amb), ("sfx", sfx))})
+    (out / "mix.json").write_text(json.dumps(report, indent=1))
+    print(json.dumps(report))
+    return report
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("film")
+    a = ap.parse_args(argv)
+    render(load_film(a.film))
+
+
+if __name__ == "__main__":
+    main()

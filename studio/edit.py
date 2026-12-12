@@ -1,0 +1,240 @@
+"""Conform and export: clips + transitions + grain + titles -> picture, then mux the mix.
+
+    python -m studio.edit films/tianmu                    # full film -> work/<slug>/out/<slug>.mp4
+    python -m studio.edit films/tianmu --range 120 150    # a section, for checking
+    python -m studio.edit films/tianmu --sheet            # contact sheet of the finished film
+
+Each shot is a clip in work/<slug>/clips/<id>.mp4 (from studio.motion, or any
+1920x1080 clip with the same name — e.g. footage from a video model).
+"""
+import argparse
+import json
+import math
+import subprocess
+
+import cv2
+import numpy as np
+
+from . import load_film, titles, work_dir
+
+W, H = 1920, 1080
+
+
+def sstep(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+class Clip:
+    def __init__(self, path):
+        self.path = path
+        self.p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vf", f"scale={W}:{H}", "-f", "rawvideo",
+                                   "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+        self.last = np.zeros((H, W, 3), np.uint8)
+        self.short = 0
+
+    def read(self):
+        b = self.p.stdout.read(W * H * 3)
+        if len(b) == W * H * 3:
+            self.last = np.frombuffer(b, np.uint8).reshape(H, W, 3)
+        else:
+            self.short += 1  # clip ran out: hold its last frame
+        return self.last
+
+    def close(self):
+        self.p.stdout.close()
+        self.p.kill()
+        self.p.wait()
+
+
+class Titles:
+    """Builds title layers when they are first needed and lays them over frames."""
+
+    def __init__(self, film, events):
+        self.film = film
+        self.events = sorted(events, key=lambda e: e["t0"])
+        self.cache = {}
+
+    def build(self, e):
+        k, a = e["kind"], e["args"]
+        if k == "sub":
+            return [(titles.subtitle(*a), 0.0)]
+        if k == "card":
+            return [(titles.card(*a), 0.0)]
+        if k == "gloss":
+            return [(titles.gloss(*a), 0.0)]
+        if k == "act":
+            return [(titles.act_header(*a), 0.0)]
+        if k == "title":
+            return [(lay, t_in) for lay, t_in, _ in titles.title_layers(self.film)]
+        if k == "poem":
+            return [(titles.poem_page(self.film), 0.0)]
+        if k == "credits":
+            return [(titles.credit_page([tuple(r) for r in a[0]], tuple(a[1])), 0.0)]
+        if k == "end":
+            return [(titles.end_mark(), 0.0)]
+        raise KeyError(k)
+
+    def draw(self, frame, t):
+        for i, e in enumerate(self.events):
+            if e["t0"] > t:
+                break
+            if t > e["t1"]:
+                self.cache.pop(i, None)
+                continue
+            if i not in self.cache:
+                self.cache[i] = self.build(e)
+            out = sstep((e["t1"] - t) / e["fout"])
+            for lay, t_in in self.cache[i]:
+                titles.blend(frame, lay, sstep((t - e["t0"] - t_in) / e["fin"]) * out)
+
+
+def grain_frames(strength, n=8):
+    r = np.random.default_rng(11)
+    return [np.round(cv2.GaussianBlur(r.normal(0, 1, (H, W)).astype(np.float32), (0, 0), 0.6) * strength * 1.9).astype(np.int16)[..., None]
+            for _ in range(n)]
+
+
+def conform(film, out, t_range=None, crf=19, preset="medium", grain=1.5, scale=1.0, verbose=True):
+    wd = work_dir(film.SLUG)
+    tl = json.loads((wd / "timeline.json").read_text())
+    fps = tl["fps"]
+    n0, n1 = 0, int(round(tl["duration"] * fps))
+    if t_range:
+        n0, n1 = int(t_range[0] * fps), min(n1, int(t_range[1] * fps))
+    shots = tl["shots"]
+    for s in shots:
+        s["f0"] = int(round((s["start"] - s["head"]) * fps))
+        s["fc"] = int(round(s["start"] * fps))
+        s["f1"] = int(round((s["start"] + s["dur"] + s["tail"]) * fps))
+    tt = Titles(film, tl["titles"])
+    G = grain_frames(grain) if grain else None
+    ow, oh = int(W * scale) // 2 * 2, int(H * scale) // 2 * 2
+    vf = [] if scale == 1.0 else ["-vf", f"scale={ow}:{oh}:flags=lanczos"]
+    enc = subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", *vf,
+         "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-tune", "film", "-pix_fmt", "yuv420p", "-profile:v", "high",
+         "-g", str(fps * 2), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", str(out)],
+        stdin=subprocess.PIPE)
+    active, nxt, cur, missing, short = {}, 0, 0, [], {}
+    black = np.zeros((H, W, 3), np.uint8)
+    for n in range(0, n1):
+        t = n / fps
+        while nxt < len(shots) and shots[nxt]["f0"] <= n:
+            p = wd / "clips" / f"{shots[nxt]['id']}.mp4"
+            if not p.exists():
+                missing.append(shots[nxt]["id"])
+            elif shots[nxt]["f1"] > n0:
+                active[nxt] = Clip(p)
+            nxt += 1
+        while cur + 1 < len(shots) and shots[cur + 1]["fc"] <= n:
+            cur += 1
+        if n < n0:  # section render: run the clips forward to the first wanted frame
+            for i in list(active):
+                active[i].read()
+                if n + 1 >= shots[i]["f1"]:
+                    active.pop(i).close()
+            continue
+        got = {i: c.read() for i, c in active.items()}
+        if not got:
+            frame = black.copy()
+        elif len(got) == 1:
+            frame = next(iter(got.values())).copy()
+        else:
+            (i, a), (j, b) = sorted(got.items())[-2:]
+            x = shots[j]["xfade"]
+            w = sstep((t - (shots[j]["start"] - x / 2)) / x) if x else 1.0
+            frame = cv2.addWeighted(a, 1 - w, b, w, 0)
+        s = shots[cur]
+        in_picture = t < s["start"] + s["dur"] + s["tail"]
+        if not in_picture:
+            frame = black.copy()
+        if G is not None and in_picture:
+            g = G[(n * 7) % len(G)]
+            if (n // len(G)) % 2:
+                g = g[::-1, ::-1]
+            f16 = frame.astype(np.int16)
+            f16 += g
+            frame = np.clip(f16, 0, 255).astype(np.uint8)
+        if s["fade"] and in_picture:
+            colour, L = s["fade"]
+            dt = t - s["start"]
+            a = (math.exp(-dt / 0.1) * 0.92 if s["trans"] == "flash" else 1 - sstep(dt / L)) if dt < L else 0.0
+            if a > 0.004:
+                frame = cv2.addWeighted(frame, 1 - a, np.full_like(frame, 255 if colour == "white" else 0), a, 0)
+        if s["out_fade"] and in_picture:
+            a = sstep((t - (s["start"] + s["dur"] - s["out_fade"][1])) / s["out_fade"][1])
+            if a > 0.004:
+                frame = cv2.addWeighted(frame, 1 - a, np.full_like(frame, 255 if s["out_fade"][0] == "white" else 0), a, 0)
+        tt.draw(frame, t)
+        enc.stdin.write(frame.tobytes())
+        for i in list(active):
+            if n + 1 >= shots[i]["f1"]:
+                c = active.pop(i)
+                if c.short > 1:
+                    short[shots[i]["id"]] = c.short
+                c.close()
+        if verbose and n % (fps * 30) == 0:
+            print(f"  {t / 60:5.1f} min  shot {s['id']}", flush=True)
+    for c in active.values():
+        c.close()
+    enc.stdin.close()
+    enc.wait()
+    if missing:
+        print("no clip for:", " ".join(missing))
+    if short:
+        print("clips shorter than the timeline (last frame held):", short)
+    return dict(missing=missing, short=short, t0=n0 / fps, t1=n1 / fps)
+
+
+def mux(film, picture, out, t0=0.0, t1=None):
+    wd = work_dir(film.SLUG)
+    mix = wd / "mix" / "mix.wav"
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(picture)]
+    if mix.exists():
+        cmd += ["-ss", f"{t0:.3f}"] + (["-t", f"{t1 - t0:.3f}"] if t1 else []) + ["-i", str(mix), "-c:a", "aac", "-b:a", "256k"]
+    cmd += ["-c:v", "copy", "-shortest", "-movflags", "+faststart",
+            "-metadata", f"title={film.TITLE_ZH} — {film.TITLE_EN}", "-metadata", f"artist={film.AUTHOR_EN}",
+            "-metadata", "comment=Picture, narration and score are AI-generated.", str(out)]
+    subprocess.run(cmd, check=True)
+    return out
+
+
+def sheet(video, out, cols=6, rows=6, width=480):
+    """Contact sheet: rows*cols evenly spaced frames."""
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
+                               capture_output=True, text=True).stdout)
+    n = cols * rows
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vf",
+                    f"fps={n / dur:.6f},scale={width}:-1,tile={cols}x{rows}", "-frames:v", "1", "-q:v", "3", str(out)], check=True)
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("film")
+    ap.add_argument("--range", nargs=2, type=float)
+    ap.add_argument("--crf", type=int, default=19)
+    ap.add_argument("--preset", default="medium")
+    ap.add_argument("--grain", type=float, default=1.5)
+    ap.add_argument("--scale", type=float, default=1.0)
+    ap.add_argument("--name")
+    ap.add_argument("--sheet", action="store_true")
+    a = ap.parse_args(argv)
+    film = load_film(a.film)
+    od = work_dir(film.SLUG) / "out"
+    od.mkdir(exist_ok=True)
+    name = a.name or (film.SLUG if not a.range else f"{film.SLUG}_{int(a.range[0])}-{int(a.range[1])}")
+    final = od / f"{name}.mp4"
+    if a.sheet:
+        print(sheet(final, od / f"{name}_sheet.jpg"))
+        return
+    pic = od / f"{name}_picture.mp4"
+    r = conform(film, pic, a.range, a.crf, a.preset, a.grain, a.scale)
+    mux(film, pic, final, r["t0"], r["t1"] if a.range else None)
+    pic.unlink()
+    print(final)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,152 @@
+"""Turn the shot list plus the measured narration into one timeline.
+
+Shot lengths start from the nominal ``dur`` in film.py and stretch where a
+spoken line needs more room; everything else (subtitles, cards, glosses,
+ambience, spot effects, music cues) is placed relative to the shots.
+
+    python -m studio.timeline films/tianmu      # writes work/<slug>/timeline.json
+"""
+import argparse
+import json
+
+from . import load_film, work_dir
+
+XFADE = {"dissolve": 1.0, "dissolve_long": 2.2}
+FADE_FROM = {"fade_in": ("black", 2.4), "fade_in_fast": ("black", 0.9), "white_in": ("white", 2.0), "flash": ("white", 0.4)}
+VO_TAIL = 1.5          # picture held after a line ends
+SUB_LEAD, SUB_TAIL = 0.12, 1.1
+CREDIT_ROWS = [
+    ("原诗", "Poem", "李白《梦游天姥吟留别》"),
+    ("画面", "Picture", "FLUX.2 klein · Depth Anything V2"),
+    ("朗诵", "Recitation", "Qwen3-TTS"),
+    ("配乐", "Score", "ACE-Step 1.5"),
+    ("音效", "Sound", "程序合成  Procedural synthesis"),
+    ("英译 · 剪辑", "Translation & edit", "Claude Code"),
+]
+
+
+def load_voice(film):
+    p = work_dir(film.SLUG) / "voice" / "voice.json"
+    if p.exists():
+        return json.loads(p.read_text())
+    # no narration yet: estimate so the rest of the pipeline can be laid out
+    parts = {pid: dict(file=None, dur=round(0.42 * len(d["zh"]) + 0.3, 2), pause_at=None) for pid, d in film.poem_parts().items()}
+    parts["17a"]["pause_at"] = 1.7
+    lines = {k: dict(file=None, dur=round(0.3 * len(d["text"]) + 0.5, 2)) for k, d in film.DIALOGUE.items()}
+    return dict(parts=parts, lines=lines, estimated=True)
+
+
+def build(film):
+    fps = film.FPS
+    q = lambda t: round(t * fps) / fps
+    voice = load_voice(film)
+    poem = film.poem_parts()
+    shots = film.all_shots()
+    tl = dict(fps=fps, size=list(film.SIZE), shots=[], vo=[], titles=[], sfx=[], amb=[], music=[],
+              voice_estimated=bool(voice.get("estimated")))
+    t = 0.0
+    carry = 0.0  # seconds of a spoken line still running when this shot starts
+    seen_acts = set()
+    acts = {a[0]: a for a in film.ACTS}
+    for i, s in enumerate(shots):
+        dur = float(s["dur"])
+        v = None
+        if s["vo"]:
+            v = voice["parts"].get(s["vo"]) or voice["lines"][s["vo"]]
+            if s["cut_on_pause"] and v.get("pause_at"):
+                dur = s["vo_at"] + v["pause_at"]  # cut in the breath; the line runs on over the next shot
+                next_carry = v["dur"] - v["pause_at"]
+            else:
+                dur = max(dur, s["vo_at"] + v["dur"] + VO_TAIL)
+                next_carry = 0.0
+        else:
+            next_carry = 0.0
+        dur = q(max(dur, carry + VO_TAIL + 0.5))
+        trans = s["trans"]
+        x = XFADE.get(trans, 0.0)
+        shot = dict(id=s["id"], act=s["act"], start=q(t), dur=dur, trans=trans, xfade=x, head=x / 2, tail=0.0,
+                    fade=list(FADE_FROM[trans]) if trans in FADE_FROM else None, out_fade=None)
+        if tl["shots"] and x:
+            tl["shots"][-1]["tail"] = x / 2
+        tl["shots"].append(shot)
+
+        # narration and its subtitle
+        if v:
+            t0 = q(t + s["vo_at"])
+            tl["vo"].append(dict(id=s["vo"], file=v["file"], t=t0, dur=v["dur"], shot=s["id"]))
+            if s["vo"] in poem:
+                zh, en = poem[s["vo"]]["zh"], poem[s["vo"]]["en"]
+            else:
+                zh, en = film.DIALOGUE[s["vo"]]["text"], film.DIALOGUE[s["vo"]]["en"]
+            tl["titles"].append(dict(kind="sub", t0=t0 - SUB_LEAD, t1=max(t0 + v["dur"] + SUB_TAIL, t0 + 2.8), fin=0.35, fout=0.6, args=[zh, en]))
+            if s["gloss"]:
+                g0 = t0 + 0.4
+                tl["titles"].append(dict(kind="gloss", t0=g0, t1=min(t + dur - 0.3, g0 + 6.5), fin=0.7, fout=0.8, args=list(film.GLOSS[s["gloss"]])))
+        if s["card"]:
+            c0 = t + 1.6
+            tl["titles"].append(dict(kind="card", t0=c0, t1=min(t + dur - 0.7, c0 + 6.2), fin=0.9, fout=0.9, args=list(s["card"])))
+        if s["act"] in acts and s["act"] not in seen_acts:
+            seen_acts.add(s["act"])
+            if s["act"] != "prologue":
+                tl["titles"].append(dict(kind="act", t0=t + 0.7, t1=t + 4.6, fin=0.8, fout=0.9, args=[acts[s["act"]][1], acts[s["act"]][2]]))
+        if s["id"] == "TITLE":
+            tl["titles"].append(dict(kind="title", t0=t + 1.2, t1=t + dur - 0.6, fin=2.2, fout=1.4, args=[]))
+
+        for name, at, gain in s["sfx"]:
+            tl["sfx"].append(dict(name=name, t=q(t + at), gain=gain, shot=s["id"]))
+        for name in s["amb"]:
+            tl["amb"].append(dict(name=name, t0=t, t1=t + dur))
+        t += dur
+        carry = next_carry
+
+    # end: the last shot fades out, then the poem and the credits on black
+    last = tl["shots"][-1]
+    last["out_fade"] = ["black", 3.0]
+    cred = dict(film.CREDITS)
+    c0 = t
+    tl["credits"] = dict(t0=c0, dur=cred["dur"])
+    tl["titles"] += [
+        dict(kind="poem", t0=c0 + 1.0, t1=c0 + 19.0, fin=2.0, fout=1.5, args=[]),
+        dict(kind="credits", t0=c0 + 20.0, t1=c0 + 33.5, fin=1.5, fout=1.5, args=[CREDIT_ROWS, list(cred["disclosure"])]),
+        dict(kind="end", t0=c0 + 34.5, t1=c0 + cred["dur"] - 1.0, fin=1.5, fout=2.0, args=[]),
+    ]
+    tl["duration"] = q(c0 + cred["dur"])
+
+    # merge ambience runs that continue across cuts
+    runs = {}
+    for a in tl["amb"]:
+        r = runs.setdefault(a["name"], [])
+        if r and abs(r[-1][1] - a["t0"]) < 1e-3:
+            r[-1][1] = a["t1"]
+        else:
+            r.append([a["t0"], a["t1"]])
+    tl["amb"] = sorted((dict(name=n, t0=a, t1=b) for n, rr in runs.items() for a, b in rr), key=lambda d: d["t0"])
+
+    # music cues span their shots
+    start = {s["id"]: s["start"] for s in tl["shots"]}
+    end = {s["id"]: s["start"] + s["dur"] for s in tl["shots"]}
+    end["END"] = tl["duration"]
+    for c in film.CUES:
+        t0 = start[c["first"]] + c.get("at", 0.0)
+        t1 = min(tl["duration"], end[c["last"]] + c.get("tail", 3.0))
+        tl["music"].append(dict(id=c["id"], t0=q(t0), t1=q(t1), fin=c.get("fin", 2.0), fout=c.get("fout", 3.0),
+                                gain=c.get("gain", 0.0), length=int(t1 - t0 + 3)))
+    return tl
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("film")
+    a = ap.parse_args(argv)
+    film = load_film(a.film)
+    tl = build(film)
+    out = work_dir(film.SLUG) / "timeline.json"
+    out.write_text(json.dumps(tl, ensure_ascii=False, indent=1))
+    m, s = divmod(tl["duration"], 60)
+    print(f"{out}: {len(tl['shots'])} shots, {int(m)}:{s:04.1f}" + ("  (narration lengths estimated)" if tl["voice_estimated"] else ""))
+    for c in tl["music"]:
+        print(f"  {c['id']}: {c['t0']:7.2f} -> {c['t1']:7.2f}  ({c['length']} s)")
+
+
+if __name__ == "__main__":
+    main()

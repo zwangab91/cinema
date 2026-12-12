@@ -1,0 +1,627 @@
+"""2.5D motion from a key frame: depth-parallax camera moves plus atmosphere.
+
+A still and its depth map are re-projected for every output frame (inverse
+warp, fixed-point iteration on the depth-dependent displacement), then
+depth-aware fog, light rays, bloom, weather and particles are composited and
+the frame is graded.  Frames are piped straight into ffmpeg.
+
+    python -m studio.motion films/tianmu            # all shots, 4 workers
+    python -m studio.motion films/tianmu --only A05 --preview
+"""
+import argparse
+import math
+import subprocess
+import time
+import zlib
+from concurrent.futures import ProcessPoolExecutor
+
+import cv2
+import numpy as np
+
+from . import load_film, work_dir
+
+W, H = 1920, 1080
+HW, HH = W // 2, H // 2
+
+
+def sstep(a, b, x):
+    t = np.clip((x - a) / (b - a + 1e-9), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def seed_of(*parts):
+    return zlib.crc32("|".join(map(str, parts)).encode()) & 0x7FFFFFFF
+
+
+# ------------------------------------------------------------------ noise
+class Noise:
+    """Tileable fractal noise texture, sampled with scrolling and scaling."""
+
+    def __init__(self, seed, size=512, beta=2.2):
+        rng = np.random.default_rng(seed)
+        f = np.fft.fftfreq(size)
+        fx, fy = np.meshgrid(f, f)
+        r = np.sqrt(fx * fx + fy * fy)
+        r[0, 0] = 1
+        spec = (rng.standard_normal((size, size)) + 1j * rng.standard_normal((size, size))) / r ** (beta / 2)
+        spec[0, 0] = 0
+        x = np.fft.ifft2(spec).real
+        lo, hi = np.percentile(x, [2, 98])
+        self.tex = np.clip((x - lo) / (hi - lo), 0, 1).astype(np.float32)
+        self.size = size
+
+    def sample(self, w, h, scale=1.0, ox=0.0, oy=0.0, aspect=16 / 9):
+        """(h, w) float32; ``scale`` = how many texture tiles span the frame width."""
+        xs = (np.arange(w, dtype=np.float32) / w * scale + ox) * self.size
+        ys = (np.arange(h, dtype=np.float32) / h * scale / aspect + oy) * self.size
+        mx, my = np.meshgrid(xs % self.size, ys % self.size)
+        return cv2.remap(self.tex, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+
+
+# ------------------------------------------------------------------ camera
+def camera(preset, u, rng_t=None):
+    """Camera state at normalised time u in [0, 1]."""
+    c = dict(z=1.0, px=0.0, py=0.0, sx=0.0, sy=0.0, k=0.0, roll=0.0)
+    a = 2 * u - 1  # -1 .. 1
+    if preset == "push":
+        c.update(z=1.02 + 0.075 * u, k=0.07 * u)
+    elif preset == "push_slow":
+        c.update(z=1.02 + 0.04 * u, k=0.04 * u)
+    elif preset == "pull":
+        c.update(z=1.10 - 0.075 * u, k=0.07 * (1 - u))
+    elif preset == "pull_big":
+        c.update(z=1.22 - 0.19 * u, k=0.10 * (1 - u), sy=0.006 * a, py=-0.012 * a)
+    elif preset in ("truck_l", "truck_r"):
+        d = -1 if preset == "truck_l" else 1
+        c.update(z=1.05, sx=-0.016 * a * d, px=0.008 * a * d)
+    elif preset in ("ped_up", "ped_down"):
+        d = -1 if preset == "ped_up" else 1
+        c.update(z=1.07, sy=-0.014 * a * d, py=0.016 * a * d)
+    elif preset == "tilt_up":
+        c.update(z=1.13, py=0.045 * -a, sy=0.008 * a, k=0.02 * u)
+    elif preset in ("arc_l", "arc_r"):
+        d = -1 if preset == "arc_l" else 1
+        c.update(z=1.07, sx=-0.024 * a * d, px=0.004 * a * d, roll=0.25 * a * d)
+    elif preset == "roll_cw":
+        c.update(z=1.12 + 0.02 * u, roll=-0.8 + 3.2 * u, sx=0.008 * a)
+    elif preset == "handheld":
+        c.update(z=1.06 + 0.01 * u, k=0.02 * u)
+    else:  # static
+        c.update(z=1.02 + 0.012 * u)
+    return c
+
+
+def jitter(t, seed, amp, freq):
+    """Smooth pseudo-random 2D jitter (sum of sines) for handheld / shake."""
+    rng = np.random.default_rng(seed)
+    x = y = 0.0
+    for i in range(4):
+        fx, fy = rng.uniform(0.6, 1.6, 2) * freq * (1 + i * 0.7)
+        px, py = rng.uniform(0, 6.28, 2)
+        x += math.sin(2 * math.pi * fx * t + px) / (1 + i)
+        y += math.sin(2 * math.pi * fy * t + py) / (1 + i)
+    return x * amp, y * amp
+
+
+class Warper:
+    def __init__(self, img, depth, masks=None, focus=None):
+        self.img = img  # uint8 BGR, source resolution
+        self.hs, self.ws = img.shape[:2]
+        d = cv2.dilate(depth, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+        self.depth = cv2.GaussianBlur(d, (0, 0), 3.0).astype(np.float32)
+        self.focus = float(np.median(depth)) if focus is None else focus
+        self.masks = masks or {}
+        xs = (np.arange(HW, dtype=np.float32) + 0.5) / HW - 0.5
+        ys = (np.arange(HH, dtype=np.float32) + 0.5) / HH - 0.5
+        self.nx, self.ny = np.meshgrid(xs, ys)
+        self.aspect = W / H
+
+    def maps(self, c):
+        """Half-res source maps (pixels) + warped depth for camera state c."""
+        nx, ny = self.nx, self.ny
+        if c["roll"]:
+            th = math.radians(c["roll"])
+            cs, sn = math.cos(th), math.sin(th)
+            x = nx * self.aspect
+            nx, ny = (x * cs + ny * sn) / self.aspect, -x * sn + ny * cs
+        wx = nx / c["z"] + c["px"]
+        wy = ny / c["z"] + c["py"]
+        ux, uy = wx, wy
+        for _ in range(3):
+            mx = ((ux + 0.5) * self.ws - 0.5).astype(np.float32)
+            my = ((uy + 0.5) * self.hs - 0.5).astype(np.float32)
+            d = cv2.remap(self.depth, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) - self.focus
+            ux = wx - d * (c["sx"] + c["k"] * ux)
+            uy = wy - d * (c["sy"] + c["k"] * uy)
+        mx = ((ux + 0.5) * self.ws - 0.5).astype(np.float32)
+        my = ((uy + 0.5) * self.hs - 0.5).astype(np.float32)
+        return mx, my
+
+    def render(self, c):
+        mx, my = self.maps(c)
+        depth = cv2.remap(self.depth, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        masks = {k: cv2.remap(v, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) for k, v in self.masks.items()}
+        fx = cv2.resize(mx, (W, H), interpolation=cv2.INTER_LINEAR)
+        fy = cv2.resize(my, (W, H), interpolation=cv2.INTER_LINEAR)
+        frame = cv2.remap(self.img, fx, fy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT_101)
+        return frame, depth, masks, (fx, fy)
+
+
+# ------------------------------------------------------------------ grades
+GRADES = {
+    # name: (gain bgr, contrast, saturation, lift, vignette, fog/haze colour bgr 0-1)
+    "neutral": ((1, 1, 1), 1.04, 1.0, 0.0, 0.22, (0.80, 0.80, 0.80)),
+    "cold_gold": ((1.03, 1.0, 0.98), 1.06, 0.92, 0.0, 0.30, (0.86, 0.84, 0.82)),
+    "amber_night": ((0.97, 1.0, 1.04), 1.06, 1.02, 0.0, 0.34, (0.30, 0.38, 0.52)),
+    "sea_night": ((1.04, 1.0, 0.97), 1.05, 0.9, 0.0, 0.36, (0.34, 0.33, 0.30)),
+    "sea_grey": ((1.02, 1.0, 0.98), 1.02, 0.85, 0.01, 0.26, (0.80, 0.79, 0.76)),
+    "warm_gold": ((0.96, 1.0, 1.04), 1.05, 1.04, 0.0, 0.26, (0.70, 0.82, 0.92)),
+    "rose_gold": ((0.98, 0.99, 1.05), 1.05, 1.06, 0.0, 0.26, (0.72, 0.74, 0.95)),
+    "epic_gold": ((1.0, 1.0, 1.02), 1.08, 1.04, 0.0, 0.28, (0.92, 0.90, 0.88)),
+    "moon_blue": ((1.06, 1.0, 0.95), 1.06, 0.92, 0.0, 0.34, (0.62, 0.55, 0.48)),
+    "dawn_jade": ((1.02, 1.02, 0.97), 1.04, 0.96, 0.0, 0.28, (0.80, 0.82, 0.76)),
+    "vermilion": ((0.95, 1.0, 1.06), 1.07, 1.08, 0.0, 0.28, (0.55, 0.72, 1.0)),
+    "storm": ((1.04, 1.02, 0.94), 1.12, 0.82, -0.01, 0.40, (0.36, 0.38, 0.34)),
+    "gold_burst": ((0.94, 1.0, 1.06), 1.08, 1.04, 0.0, 0.34, (0.55, 0.80, 1.0)),
+    "celestial": ((0.99, 1.0, 1.03), 1.02, 1.06, 0.015, 0.18, (0.90, 0.95, 1.0)),
+    "grey_dawn": ((1.03, 1.0, 0.97), 1.0, 0.72, 0.01, 0.30, (0.74, 0.72, 0.70)),
+    "grey_gold": ((1.0, 1.0, 1.01), 1.03, 0.9, 0.0, 0.28, (0.78, 0.82, 0.88)),
+    "clear_gold": ((0.98, 1.0, 1.04), 1.07, 1.06, 0.0, 0.24, (0.86, 0.92, 1.0)),
+    "jade_gold": ((0.98, 1.03, 1.0), 1.06, 1.05, 0.0, 0.26, (0.80, 0.92, 0.90)),
+}
+
+_VIG = {}
+
+
+def vignette(strength):
+    if strength not in _VIG:
+        y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+        r2 = ((x - W / 2) / (W / 2)) ** 2 + ((y - H / 2) / (H / 2)) ** 2
+        _VIG[strength] = (1 - strength * np.clip(r2 / 2, 0, 1) ** 1.3)[..., None].astype(np.float32)
+    return _VIG[strength]
+
+
+def grade(frame, g, dusk=0.0):
+    """frame float32 BGR 0-1 -> graded float32."""
+    gain, con, sat, lift, vig, _ = g
+    f = frame * np.asarray(gain, np.float32)
+    if dusk:
+        f = f * (1 - 0.62 * dusk) * np.asarray((1.0 + 0.25 * dusk, 1.0, 1.0 - 0.22 * dusk), np.float32)
+    f = (f - 0.5) * con + 0.5 + lift
+    if sat != 1.0 or dusk:
+        s = sat * (1 - 0.3 * dusk)
+        l = (f @ np.asarray((0.114, 0.587, 0.299), np.float32))[..., None]
+        f = l + (f - l) * s
+    return f * vignette(vig)
+
+
+# ------------------------------------------------------------------ fx
+class Particles:
+    """Soft sprites drawn on a half-res layer."""
+
+    def __init__(self, seed, n, kind):
+        r = np.random.default_rng(seed)
+        self.kind = kind
+        self.x = r.random(n).astype(np.float32)
+        self.y = r.random(n).astype(np.float32)
+        self.z = r.random(n).astype(np.float32)  # 0 far .. 1 near
+        self.ph = r.random(n).astype(np.float32) * 6.28
+        self.rot = r.random(n).astype(np.float32) * 180
+        self.n = n
+
+    def draw(self, layer, t, wind=(0.02, 0.1), size=2.0, color=(1, 1, 1), sway=0.01, twinkle=0.0, streak=0.0):
+        vx, vy = wind
+        sp = 0.4 + 0.9 * self.z
+        x = (self.x + vx * t * sp + sway * np.sin(t * 1.3 + self.ph)) % 1.0
+        y = (self.y + vy * t * sp + sway * 0.5 * np.cos(t * 0.9 + self.ph)) % 1.0
+        px = (x * (HW + 40) - 20).astype(np.int32)
+        py = (y * (HH + 40) - 20).astype(np.int32)
+        rad = size * (0.5 + 1.4 * self.z)
+        for i in range(self.n):
+            a = 0.35 + 0.65 * self.z[i]
+            if twinkle:
+                a *= max(0.0, math.sin(t * (2 + 3 * self.z[i]) * twinkle + self.ph[i])) ** 3
+                if a < 0.03:
+                    continue
+            col = tuple(float(c * a) for c in color)
+            if streak:
+                L = streak * (0.6 + self.z[i])
+                dx, dy = vx / (abs(vx) + abs(vy) + 1e-6) * L, vy / (abs(vx) + abs(vy) + 1e-6) * L
+                cv2.line(layer, (int(px[i]), int(py[i])), (int(px[i] - dx), int(py[i] - dy)), col, 1, cv2.LINE_AA)
+            elif self.kind == "leaf":
+                ang = self.rot[i] + t * 90 * (0.5 + self.z[i])
+                cv2.ellipse(layer, (int(px[i]), int(py[i])), (max(1, int(rad[i] * 1.6)), max(1, int(rad[i] * 0.7 * abs(math.cos(t * 2 + self.ph[i])) + 1))),
+                            ang, 0, 360, col, -1, cv2.LINE_AA)
+            else:
+                cv2.circle(layer, (int(px[i]), int(py[i])), max(1, int(rad[i])), col, -1, cv2.LINE_AA)
+
+
+def bolt(layer, rng, x0, y0=0, y1=None, width=2):
+    """Draw a branching lightning bolt on a half-res layer."""
+    y1 = HH * 0.75 if y1 is None else y1
+    pts = [(x0, y0)]
+    x, y = x0, y0
+    while y < y1:
+        y += rng.uniform(8, 26)
+        x += rng.normal(0, 14)
+        pts.append((x, y))
+        if rng.random() < 0.18 and width > 1:
+            bolt(layer, rng, x, y, min(y1, y + rng.uniform(60, 160)), 1)
+    cv2.polylines(layer, [np.asarray(pts, np.int32)], False, (1.0, 1.0, 1.0), width, cv2.LINE_AA)
+
+
+class Shot:
+    def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0):
+        self.s = spec
+        self.fx = set(f.split(":")[0] for f in spec["fx"])
+        self.warp = Warper(img, depth, masks)
+        self.warp2 = Warper(img2, depth, masks) if img2 is not None else None
+        self.extra = extra  # another still for ghost / ripple overlays, at W x H
+        self.g = GRADES.get(spec.get("grade", "neutral"), GRADES["neutral"])
+        self.seed = seed_of(spec["id"], seed)
+        self.n1, self.n2, self.n3 = Noise(self.seed), Noise(self.seed + 1, beta=2.6), Noise(self.seed + 2, beta=1.8)
+        rng = np.random.default_rng(self.seed)
+        self.rng = rng
+        self.p = {}
+        F = self.fx
+        if "snow" in F:
+            self.p["snow"] = Particles(self.seed + 3, 420, "dot")
+        if F & {"rain", "rain_light"}:
+            self.p["rain"] = Particles(self.seed + 4, 700 if "rain" in F else 260, "dot")
+        if F & {"leaves", "leaves_fast"}:
+            self.p["leaves"] = Particles(self.seed + 5, 36 if "leaves" in F else 130, "leaf")
+        if F & {"petals", "petals_water"}:
+            self.p["petals"] = Particles(self.seed + 6, 60, "leaf")
+        if "sparkle" in F:
+            self.p["sparkle"] = Particles(self.seed + 7, 150, "dot")
+        if F & {"haze", "haze_warm", "dust"}:
+            self.p["motes"] = Particles(self.seed + 8, 110, "dot")
+        if "stars" in F:
+            self.p["stars"] = Particles(self.seed + 9, 220, "dot")
+        if "spray" in F:
+            self.p["spray"] = Particles(self.seed + 10, 260, "dot")
+        if "wind_streaks" in F:
+            self.p["streaks"] = Particles(self.seed + 11, 70, "dot")
+        if "lightning" in F:
+            dur = spec["dur"]
+            self.flashes = sorted(rng.uniform(0.2, dur - 0.5, max(2, int(dur / 2.6))).tolist() + [0.25])
+            self.bolts = {round(f, 2): rng.integers(0, 1 << 30) for f in self.flashes}
+        if "fracture" in F:
+            pts = rng.random((46, 2)) * (HW, HH)
+            yy, xx = np.mgrid[0:HH, 0:HW].astype(np.float32)
+            d = (xx[..., None] - pts[:, 0]) ** 2 + (yy[..., None] - pts[:, 1]) ** 2
+            self.cells = d.argmin(-1)
+            e = cv2.Laplacian(self.cells.astype(np.float32), cv2.CV_32F)
+            self.cracks = cv2.GaussianBlur((np.abs(e) > 0).astype(np.float32), (0, 0), 0.8)
+            self.cell_off = (rng.normal(0, 1, (46, 2)) * 26).astype(np.float32)
+        self.light = None
+
+    # -- helpers --------------------------------------------------------
+    def _light_pos(self, small):
+        if self.light is None:
+            l = small.max(-1)
+            l = cv2.GaussianBlur(l, (0, 0), 18)
+            _, _, _, loc = cv2.minMaxLoc(l)
+            self.light = loc
+        return self.light
+
+    def frame(self, t, dur):
+        s, F, g = self.s, self.fx, self.g
+        u = t / max(dur, 1e-6)
+        c = camera(s["cam"], u)
+        shake = 0.0
+        if "shake_small" in F:
+            shake = 0.0016
+        if "shake_heavy" in F:
+            shake = 0.0048
+        if s["cam"] == "handheld":
+            jx, jy = jitter(t, self.seed, 0.0022, 0.45)
+            c["px"] += jx
+            c["py"] += jy
+            c["roll"] += jitter(t, self.seed + 5, 0.22, 0.3)[0]
+        if shake:
+            jx, jy = jitter(t, self.seed + 9, shake, 7.0)
+            c["px"] += jx
+            c["py"] += jy
+            c["roll"] += jitter(t, self.seed + 13, shake * 120, 5.0)[0]
+            c["z"] += 0.02
+        frame8, depth, masks, fmap = self.warp.render(c)
+
+        # two-state shots: cross-dissolve to the second still through a glow
+        mix = 0.0
+        if self.warp2 is not None:
+            mix = float(sstep(0.34, 0.62, u))
+            if mix > 0:
+                f2 = self.warp2.render(c)[0]
+                frame8 = cv2.addWeighted(frame8, 1 - mix, f2, mix, 0)
+
+        # flowing clouds / water: displace the picture with scrolling noise
+        flow = None
+        if F & {"clouds_drift", "clouds_fast", "clouds_pulse", "water_shimmer", "fog_swallow"}:
+            amp = 0.0
+            m = np.zeros((HH, HW), np.float32)
+            if F & {"clouds_drift", "clouds_pulse"}:
+                amp, sp = 7.0, 0.012
+            if "clouds_fast" in F:
+                amp, sp = 13.0, 0.04
+            if amp:
+                sky = masks.get("sky")
+                m = np.maximum(m, sstep(0.55, 0.2, depth) * (sky if sky is not None else 1.0))
+                nx = self.n2.sample(HW, HH, 2.2, t * sp, 0.3) - 0.5
+                ny = self.n2.sample(HW, HH, 2.2, 0.7, t * sp * 0.6) - 0.5
+                flow = (nx * amp * m * 2, ny * amp * m)
+            if "water_shimmer" in F and "water" in masks:
+                wm = masks["water"]
+                yy = np.arange(HH, dtype=np.float32)[:, None] / HH
+                rip = np.sin(yy * 260 + t * 3.1 + 5 * self.n1.sample(HW, HH, 3, t * 0.02, 0)) * 1.6 * wm
+                rip2 = np.sin(yy * 120 - t * 2.0) * 1.0 * wm
+                fx_, fy_ = (flow if flow is not None else (0, 0))
+                flow = (fx_ + rip, fy_ + rip2 * 0.5)
+        if flow is not None:
+            dx = cv2.resize(flow[0] * 2, (W, H), interpolation=cv2.INTER_LINEAR)
+            dy = cv2.resize(np.broadcast_to(flow[1] * 2, (HH, HW)).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+            gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+            frame8 = cv2.remap(frame8, gx + dx, gy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+
+        if "fracture" in F:
+            pr = float(sstep(0.05, 0.9, u)) ** 1.6
+            off = self.cell_off[self.cells] * pr * 2.2
+            gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+            ox = cv2.resize(off[..., 0], (W, H), interpolation=cv2.INTER_NEAREST)
+            oy = cv2.resize(off[..., 1], (W, H), interpolation=cv2.INTER_NEAREST)
+            frame8 = cv2.remap(frame8, gx + ox, gy + oy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+
+        frame = frame8.astype(np.float32) / 255.0
+        small = cv2.resize(frame, (HW, HH), interpolation=cv2.INTER_AREA)
+
+        over_c = np.zeros((HH, HW, 3), np.float32)  # premultiplied colour laid over the picture
+        over_t = np.ones((HH, HW), np.float32)       # what is left of the picture underneath
+        add = np.zeros((HH, HW, 3), np.float32)      # light added on top
+        fogc = np.asarray(g[5], np.float32)
+
+        def lay(alpha, col):
+            nonlocal over_c, over_t
+            a = np.clip(alpha, 0, 1)
+            over_c = over_c * (1 - a[..., None]) + col * a[..., None]
+            over_t = over_t * (1 - a)
+
+        far = np.clip(1 - depth, 0, 1)
+        # ---- fog / mist: three drifting layers, each hides what is behind it
+        fog = 0.0
+        if "mist" in F:
+            fog = 0.34
+        if F & {"fog", "fog_rise"}:
+            fog = 0.55
+        if "fog_heavy" in F:
+            fog = 0.72
+        if "dust" in F:
+            fog = max(fog, 0.5)
+            fogc = fogc * 0.6 + np.asarray((0.30, 0.38, 0.46), np.float32) * 0.4
+        if fog:
+            yy = (np.arange(HH, dtype=np.float32) / HH)[:, None]
+            for i, (ld, sc, sp) in enumerate(((0.25, 1.6, 0.010), (0.5, 2.6, 0.018), (0.8, 4.0, 0.03))):
+                n = self.n1.sample(HW, HH, sc, t * sp + i * 0.37 + c["sx"] * ld * 8, i * 0.21 + t * sp * 0.15)
+                n = sstep(0.38, 0.85, n)
+                behind = sstep(ld + 0.08, ld - 0.22, depth)
+                low = 0.55 + 0.45 * sstep(0.2, 0.95, yy) if "fog_rise" not in F else sstep(1.05 - 1.1 * u, 1.3 - 0.9 * u, yy) * 1.3 + 0.2
+                lay(n * behind * low * fog * (0.75 if i == 2 else 1.0), fogc)
+            lay(far ** 1.5 * fog * 0.35, fogc)
+        if "fog_swallow" in F:
+            lay(sstep(0.15, 0.95, u) * sstep(0.35, 0.05, depth) * (0.55 + 0.45 * self.n1.sample(HW, HH, 2.0, t * 0.02, 0.5)), fogc)
+        if F & {"haze", "haze_warm"}:
+            hc = fogc if "haze" in F else np.asarray((0.45, 0.62, 0.85), np.float32)
+            lay(0.035 + 0.10 * self.n2.sample(HW, HH, 1.4, t * 0.008, 0.2) * far, hc)
+        if "spray" in F:
+            lay(0.25 * self.n3.sample(HW, HH, 3.0, 0.1, -t * 0.08) * sstep(0.2, 0.8, depth), np.asarray((0.8, 0.8, 0.78), np.float32))
+
+        # ---- light: bloom and god rays from the brightest part of the picture
+        lum = small.max(-1)
+        if F & {"bloom", "bloom_grow", "glow_seam", "godrays", "flame_to_moon"}:
+            hi = np.clip(lum - 0.72, 0, 1) * 3.2
+            glow = cv2.GaussianBlur(small * hi[..., None], (0, 0), 16)
+            crowd = float(np.clip(0.06 / (float((lum > 0.72).mean()) + 1e-3), 0.2, 1.0))
+            amt = 0.42 * crowd
+            if "bloom_grow" in F:
+                amt = 0.3 + 2.4 * u ** 2
+            if "glow_seam" in F:
+                amt = 0.7 + 0.4 * math.sin(t * 2.2)
+            if "flame_to_moon" in F:
+                amt = 0.45 + 2.2 * math.exp(-((u - 0.48) / 0.1) ** 2)
+            add += glow * amt * (0.9 + 0.1 * math.sin(t * 1.7))
+        if "godrays" in F:
+            lx, ly = self._light_pos(small)
+            src = cv2.resize(np.clip(lum - 0.6, 0, 1) * 2.0, (HW // 2, HH // 2))
+            src *= 0.55 + 0.45 * self.n3.sample(HW // 2, HH // 2, 5.0, t * 0.03, t * 0.011)
+            acc = src.copy()
+            cx, cy = lx / 2, ly / 2
+            for i in range(1, 9):
+                sc = 1 + i * 0.07
+                M = np.float32([[sc, 0, cx * (1 - sc)], [0, sc, cy * (1 - sc)]])
+                acc += cv2.warpAffine(src, M, (HW // 2, HH // 2)) * (0.86 ** i)
+            rays = cv2.resize(cv2.GaussianBlur(acc, (0, 0), 3), (HW, HH)) * 0.06 * float(np.clip(0.10 / (float((lum > 0.6).mean()) + 1e-3), 0.25, 1.0))
+            tint = small.reshape(-1, 3)[lum.reshape(-1) > np.percentile(lum, 97)].mean(0) if lum.max() > 0.3 else np.ones(3, np.float32)
+            add += rays[..., None] * (tint / (tint.max() + 1e-6))
+
+        # ---- weather and particles
+        pl = np.zeros((HH, HW, 3), np.float32)
+        P = self.p
+        if "snow" in P:
+            P["snow"].draw(pl, t, wind=(0.03, 0.09), size=1.5, color=(0.95, 0.95, 0.95), sway=0.012)
+        if "rain" in P:
+            P["rain"].draw(pl, t, wind=(-0.35, 1.9), size=1, color=(0.5, 0.5, 0.48), sway=0, streak=16)
+        if "leaves" in P:
+            fast = "leaves_fast" in F
+            P["leaves"].draw(pl, t, wind=(0.55, 0.12) if fast else (0.04, 0.07), size=2.6, color=(0.10, 0.42, 0.62), sway=0.02)
+        if "petals" in P:
+            if "petals_water" in F:
+                P["petals"].draw(pl, t, wind=(0.05, 0.004), size=2.4, color=(0.75, 0.72, 0.9), sway=0.004)
+                pl *= sstep(0.45, 0.6, np.arange(HH, dtype=np.float32) / HH)[:, None, None]
+            else:
+                P["petals"].draw(pl, t, wind=(0.02, 0.05), size=2.2, color=(0.8, 0.78, 0.95), sway=0.02)
+        if "motes" in P:
+            P["motes"].draw(pl, t, wind=(0.006, -0.004), size=1.2, color=(0.5, 0.55, 0.6), sway=0.01, twinkle=0.35)
+        if "spray" in P:
+            P["spray"].draw(pl, t, wind=(0.05, -0.12), size=1.0, color=(0.5, 0.5, 0.5), sway=0.01)
+        if "streaks" in P:
+            P["streaks"].draw(pl, t, wind=(-1.4, 0.05), size=1, color=(0.16, 0.16, 0.16), sway=0, streak=46)
+        if pl.any():
+            pl = cv2.GaussianBlur(pl, (0, 0), 1.1)
+            a = np.clip(pl.max(-1) * 1.4, 0, 1)
+            over_c = over_c * (1 - a[..., None]) + pl
+            over_t = over_t * (1 - a * 0.85)
+        if "sparkle" in P or "stars" in P:
+            sl = np.zeros((HH, HW, 3), np.float32)
+            if "sparkle" in P:
+                P["sparkle"].draw(sl, t, wind=(0.004, -0.01), size=1.0, color=(0.9, 0.95, 1.0), sway=0.006, twinkle=1.0)
+            if "stars" in P:
+                st = np.zeros((HH, HW, 3), np.float32)
+                P["stars"].draw(st, 0.0, wind=(0, 0), size=0.6, color=(1, 1, 1), sway=0)
+                tw = 0.6 + 0.4 * self.n3.sample(HW, HH, 40, t * 0.2, 0)
+                sky = sstep(0.12, 0.0, depth) * sstep(0.35, 0.1, lum) * sstep(0.7, 0.3, (np.arange(HH, dtype=np.float32) / HH))[:, None]
+                sl += st * (tw * sky)[..., None] * 0.9
+            add += sl + cv2.GaussianBlur(sl, (0, 0), 2.5) * 1.5
+
+        # ---- lightning
+        flash = 0.0
+        if "lightning" in F:
+            for f0 in self.flashes:
+                dt = t - f0
+                if 0 <= dt < 0.5:
+                    fl = math.exp(-dt * 9) * (0.6 + 0.4 * math.cos(dt * 70) ** 2)
+                    flash = max(flash, fl)
+                    if dt < 0.16:
+                        r = np.random.default_rng(self.bolts[round(f0, 2)])
+                        bl = np.zeros((HH, HW, 3), np.float32)
+                        bolt(bl, r, r.uniform(0.2, 0.8) * HW)
+                        add += bl * 1.5 + cv2.GaussianBlur(bl, (0, 0), 6) * 2.5
+
+        # ---- composite
+        if over_t.min() < 0.999:
+            frame = frame * cv2.resize(over_t, (W, H), interpolation=cv2.INTER_LINEAR)[..., None] + cv2.resize(over_c, (W, H), interpolation=cv2.INTER_LINEAR)
+        if add.any():
+            frame = 1 - (1 - np.clip(frame, 0, 1)) * (1 - np.clip(cv2.resize(add, (W, H), interpolation=cv2.INTER_LINEAR), 0, 1))
+        if "haze_warm" in F:
+            fl = 0.5 * math.sin(t * 7.3) + 0.3 * math.sin(t * 12.1 + 1.0) + 0.2 * math.sin(t * 19.7 + 2.0)
+            warm = np.clip(frame[..., 2] - frame[..., 0], 0, 1)[..., None]
+            frame = frame * (1 + 0.05 * fl * (0.3 + 2.0 * warm))
+        if "clouds_pulse" in F:
+            frame *= 0.86 + 0.2 * (0.5 + 0.5 * math.sin(t * 1.15)) * 1.0
+        if flash:
+            frame = frame * (1 + 2.2 * flash) + np.asarray((0.16, 0.14, 0.12), np.float32) * flash
+
+        # ---- overlays from another still
+        if self.extra is not None and "ghost" in F:
+            a = 0.55 * float(sstep(0.0, 0.15, u) * sstep(0.62, 0.25, u))
+            if a > 0:
+                frame = 1 - (1 - np.clip(frame, 0, 1)) * (1 - self.extra * a * self.extra_mask)
+        if self.extra is not None and "ripple_memory" in F:
+            a = 0.62 * float(sstep(0.0, 0.2, u) * sstep(1.0, 0.55, u))
+            gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+            amp = 4 + 26 * u
+            ex = cv2.remap(self.extra, gx + np.sin(gy / 17 + t * 2.4) * amp + t * 26, gy + np.sin(gx / 60 + t * 1.3) * 3, cv2.INTER_LINEAR,
+                           borderMode=cv2.BORDER_REFLECT_101)
+            frame = frame * (1 - a * self.extra_mask) + ex * a * self.extra_mask
+
+        dusk = float(sstep(0.25, 0.95, u)) if "dim_to_dusk" in F else 0.0
+        frame = grade(frame, g, dusk)
+        if "fracture" in F:
+            pr = float(sstep(0.05, 0.9, u))
+            cr = cv2.resize(self.cracks, (W, H), interpolation=cv2.INTER_LINEAR)[..., None]
+            frame = frame * (1 - cr * min(1.0, pr * 2.5)) * (1 - 0.55 * pr)
+        if "white_out" in F:
+            a = float(sstep(dur - 1.6, dur - 0.1, t))
+            frame = frame * (1 - a) + a
+        if "black_out" in F:
+            frame = frame * (1 - float(sstep(dur - 1.3, dur - 0.15, t)))
+        return frame
+
+
+def finish(frame, i=0):
+    """Float BGR -> uint8 RGB.  Highlights roll off softly; grain is added later, in the edit."""
+    hi = np.maximum(frame - 0.82, 0)
+    frame = np.minimum(frame, 0.82) + 0.18 * np.tanh(hi / 0.18)
+    return cv2.cvtColor((np.clip(frame, 0, 1) * 255 + 0.5).astype(np.uint8), cv2.COLOR_BGR2RGB)
+
+
+def encoder(path, fps, crf=13, preset="veryfast"):
+    return subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
+         "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p", "-threads", "2", str(path)],
+        stdin=subprocess.PIPE)
+
+
+def load_assets(wd, spec):
+    sid = spec.get("reuse") or spec["id"]
+    img = cv2.imread(str(wd / "stills" / f"{sid}.png"))
+    aux = np.load(wd / "depth" / f"{sid}.npz")
+    depth = aux["depth"].astype(np.float32)
+    if depth.shape[:2] != img.shape[:2]:
+        depth = cv2.resize(depth, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_CUBIC)
+    masks = {k: cv2.resize(aux[k].astype(np.float32), (img.shape[1], img.shape[0])) for k in ("sky", "water") if k in aux}
+    img2 = None
+    if spec.get("still2"):
+        img2 = cv2.imread(str(wd / "stills" / f"{sid}b.png"))
+    return img, depth, masks, img2
+
+
+def render_shot(film_dir, sid, dur=None, fps=24, preview=False, out=None):
+    cv2.setNumThreads(1)
+    film = load_film(film_dir)
+    wd = work_dir(film.SLUG)
+    spec = next(s for s in film.all_shots() if s["id"] == sid)
+    dur = dur or spec["dur"]
+    img, depth, masks, img2 = load_assets(wd, spec)
+    shot = Shot(dict(spec, dur=dur), img, depth, masks, img2)
+    for f in spec["fx"]:
+        if ":" in f:
+            other = cv2.imread(str(wd / "stills" / f"{f.split(':')[1]}.png"))
+            shot.extra = cv2.resize(other, (W, H), interpolation=cv2.INTER_CUBIC).astype(np.float32) / 255.0
+            yy = (np.arange(H, dtype=np.float32) / H)[:, None, None]
+            shot.extra_mask = sstep(0.75, 0.3, yy) if f.startswith("ghost") else sstep(0.3, 0.6, yy)
+    (wd / "clips").mkdir(exist_ok=True)
+    out = out or wd / "clips" / f"{sid}.mp4"
+    n = int(round(dur * fps))
+    t0 = time.time()
+    if preview:
+        frames = [shot.frame(dur * k, dur) for k in (0.02, 0.5, 0.98)]
+        sheet = np.concatenate([cv2.resize(finish(f, i), (W // 3, H // 3)) for i, f in enumerate(frames)], 1)
+        p = wd / "clips" / f"{sid}_preview.jpg"
+        cv2.imwrite(str(p), cv2.cvtColor(sheet, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
+        return str(p), time.time() - t0
+    enc = encoder(out, fps)
+    for i in range(n):
+        enc.stdin.write(finish(shot.frame(i / fps, dur), i).tobytes())
+    enc.stdin.close()
+    enc.wait()
+    return str(out), time.time() - t0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("film")
+    ap.add_argument("--only", nargs="*")
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--force", action="store_true")
+    a = ap.parse_args(argv)
+    import json
+    film = load_film(a.film)
+    wd = work_dir(film.SLUG)
+    durs = {}
+    if (wd / "timeline.json").exists():
+        durs = {s["id"]: s["head"] + s["dur"] + s["tail"] for s in json.loads((wd / "timeline.json").read_text())["shots"]}
+    todo = [s["id"] for s in film.all_shots() if (not a.only or s["id"] in a.only)]
+    if not a.force and not a.preview:
+        todo = [s for s in todo if not (wd / "clips" / f"{s}.mp4").exists()]
+    with ProcessPoolExecutor(a.workers) as ex:
+        futs = {sid: ex.submit(render_shot, a.film, sid, durs.get(sid), 24, a.preview) for sid in todo}
+        for sid, f in futs.items():
+            try:
+                p, dt = f.result()
+                print(f"{sid}: {p} {dt:.0f}s", flush=True)
+            except Exception as e:  # keep going; report at the end
+                print(f"{sid}: FAILED {type(e).__name__}: {e}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
