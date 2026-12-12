@@ -46,6 +46,9 @@ GRADES = {
 REF_PROMPT = ("Photorealistic character reference portrait for a film. Head-and-shoulders portrait of {who}. "
               "He faces the camera in a three-quarter view with a calm, proud, slightly amused expression. "
               "Soft neutral daylight, plain warm grey studio background, sharp focus, natural skin texture, 85mm lens.")
+POSE_LEAD = ("The same film frame as the first reference image a few seconds later: identical framing, camera, lens, set, background, "
+             "lighting, costume and the same man. Only his pose and expression have changed. ")
+POSE_TAIL = "Photorealistic cinematic film still, fine film grain. No text, no watermark."
 REF_LEAD = "The man in this scene is the same man as in the reference image, with the same face, hair, beard and robe. "
 
 
@@ -68,6 +71,9 @@ def jobs(film):
         if s.get("still2"):
             s2 = dict(s, still=s["still2"], libai=False)
             out.append((s["id"] + "b", prompt_for(film, s2), s2))
+        elif s.get("pose2"):
+            # the same frame again, edited: conditioned on the first frame (and the character reference)
+            out.append((s["id"] + "b", POSE_LEAD + s["pose2"][0][0].upper() + s["pose2"][0][1:] + ". " + POSE_TAIL, dict(s, edit_of=s["id"])))
     return out
 
 
@@ -115,6 +121,13 @@ def render(film, only=None, size=(1536, 864), steps=4, seed=0, force=False, tag=
                 r.thumbnail((ref_size, ref_size))
                 ref = r.crop((0, 0, r.width // 16 * 16, r.height // 16 * 16))
             kw["image"] = [ref]
+        if shot is not None and shot.get("edit_of"):
+            first = wd / f"{shot['edit_of']}.png"
+            if not first.exists():
+                print(f"skip {name}: {first.name} is not rendered yet", flush=True)
+                continue
+            f = Image.open(first).convert("RGB").resize((1024, 576), Image.LANCZOS)
+            kw["image"] = [f] + kw.get("image", [])
         w, h = size if name != "REF_libai" else (1024, 1024)
         t = time.time()
         with torch.inference_mode():

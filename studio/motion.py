@@ -260,6 +260,7 @@ class Shot:
         self.g = GRADES.get(spec.get("grade", "neutral"), GRADES["neutral"])
         self.seed = seed_of(spec["id"], seed)
         self.n1, self.n2, self.n3 = Noise(self.seed), Noise(self.seed + 1, beta=2.6), Noise(self.seed + 2, beta=1.8)
+        self.nf = Noise(self.seed + 20, size=256, beta=3.4)  # soft billows for fog and haze
         rng = np.random.default_rng(self.seed)
         self.rng = rng
         self.p = {}
@@ -287,13 +288,25 @@ class Shot:
             self.flashes = sorted(rng.uniform(0.2, dur - 0.5, max(2, int(dur / 2.6))).tolist() + [0.25])
             self.bolts = {round(f, 2): rng.integers(0, 1 << 30) for f in self.flashes}
         if "fracture" in F:
-            pts = rng.random((46, 2)) * (HW, HH)
-            yy, xx = np.mgrid[0:HH, 0:HW].astype(np.float32)
-            d = (xx[..., None] - pts[:, 0]) ** 2 + (yy[..., None] - pts[:, 1]) ** 2
-            self.cells = d.argmin(-1)
-            e = cv2.Laplacian(self.cells.astype(np.float32), cv2.CV_32F)
-            self.cracks = cv2.GaussianBlur((np.abs(e) > 0).astype(np.float32), (0, 0), 0.8)
-            self.cell_off = (rng.normal(0, 1, (46, 2)) * 26).astype(np.float32)
+            n = 70
+            pts = np.stack([rng.uniform(0, W, n), rng.uniform(0, H, n)], 1)
+            seed_img = np.ones((H, W), np.uint8)
+            px, py = pts[:, 0].astype(int).clip(0, W - 1), pts[:, 1].astype(int).clip(0, H - 1)
+            seed_img[py, px] = 0
+            _, lab = cv2.distanceTransformWithLabels(seed_img, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+            lut = np.zeros(lab.max() + 1, np.int32)
+            lut[lab[py, px]] = np.arange(n)
+            self.cells = lut[lab]
+            edge = cv2.morphologyEx(self.cells.astype(np.float32), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+            self.cracks = cv2.GaussianBlur(edge.astype(np.float32), (0, 0), 1.1)
+            p0 = np.array([0.5 * W, 0.42 * H])
+            d = np.linalg.norm(pts - p0, axis=1)
+            self.cell_d = (d / d.max()).astype(np.float32)
+            self.cell_dir = ((pts - p0) / (d[:, None] + 1e-6)).astype(np.float32)
+            self.cell_r = rng.random(n).astype(np.float32)
+            yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+            self.crack_d = np.hypot(xx - p0[0], yy - p0[1]) / np.hypot(W, H) * 2
+            self.grid = (xx, yy)
         self.light = None
 
     # -- helpers --------------------------------------------------------
@@ -330,7 +343,11 @@ class Shot:
         # two-state shots: cross-dissolve to the second still through a glow
         mix = 0.0
         if self.warp2 is not None:
-            mix = float(sstep(0.34, 0.62, u))
+            if s.get("pose2"):
+                at = s["pose2"][1] + s.get("head", 0.0)
+                mix = float(sstep(at - 0.45, at + 0.45, t))
+            else:
+                mix = float(sstep(0.34, 0.62, u))
             if mix > 0:
                 f2 = self.warp2.render(c)[0]
                 frame8 = cv2.addWeighted(frame8, 1 - mix, f2, mix, 0)
@@ -364,12 +381,14 @@ class Shot:
             frame8 = cv2.remap(frame8, gx + dx, gy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
 
         if "fracture" in F:
-            pr = float(sstep(0.05, 0.9, u)) ** 1.6
-            off = self.cell_off[self.cells] * pr * 2.2
-            gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
-            ox = cv2.resize(off[..., 0], (W, H), interpolation=cv2.INTER_NEAREST)
-            oy = cv2.resize(off[..., 1], (W, H), interpolation=cv2.INTER_NEAREST)
-            frame8 = cv2.remap(frame8, gx + ox, gy + oy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+            # each shard starts to slide a little after the crack reaches it, then drops away
+            k = np.clip((u - (0.12 + 0.38 * self.cell_d + 0.12 * self.cell_r)) / 0.4, 0, 1)
+            pr = float(sstep(0.03, 0.5, u))
+            mv = self.cell_dir * (5 * pr + 34 * k[:, None] ** 2)
+            mv[:, 1] += 150 * k ** 2.5 * (0.4 + self.cell_r)
+            xx, yy = self.grid
+            frame8 = cv2.remap(frame8, xx - mv[:, 0][self.cells], yy - mv[:, 1][self.cells], cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+            self._shard_dark = (1 - k ** 1.3)[self.cells][..., None].astype(np.float32)
 
         frame = frame8.astype(np.float32) / 255.0
         small = cv2.resize(frame, (HW, HH), interpolation=cv2.INTER_AREA)
@@ -397,20 +416,26 @@ class Shot:
         if "dust" in F:
             fog = max(fog, 0.5)
             fogc = fogc * 0.6 + np.asarray((0.30, 0.38, 0.46), np.float32) * 0.4
+        sky = masks.get("sky")
+        keep = 1.0 if sky is None else 1 - 0.8 * np.clip(sky, 0, 1)   # mist belongs to the land, not the open sky
+
+        def billow(scale, ox, oy, lo=0.3, hi=0.9):
+            n = self.nf.sample(HW // 4, HH // 4, scale, ox, oy)
+            return sstep(lo, hi, cv2.resize(n, (HW, HH), interpolation=cv2.INTER_CUBIC))
+
         if fog:
             yy = (np.arange(HH, dtype=np.float32) / HH)[:, None]
-            for i, (ld, sc, sp) in enumerate(((0.25, 1.6, 0.010), (0.5, 2.6, 0.018), (0.8, 4.0, 0.03))):
-                n = self.n1.sample(HW, HH, sc, t * sp + i * 0.37 + c["sx"] * ld * 8, i * 0.21 + t * sp * 0.15)
-                n = sstep(0.38, 0.85, n)
+            low = 0.5 + 0.5 * sstep(0.2, 0.95, yy) if "fog_rise" not in F else sstep(1.05 - 1.1 * u, 1.3 - 0.9 * u, yy) * 1.3 + 0.2
+            for i, (ld, sc, sp) in enumerate(((0.22, 1.0, 0.006), (0.48, 1.5, 0.011), (0.78, 2.1, 0.019))):
+                n = billow(sc, t * sp + i * 0.37 + c["sx"] * ld * 8, i * 0.21 + t * sp * 0.15)
                 behind = sstep(ld + 0.08, ld - 0.22, depth)
-                low = 0.55 + 0.45 * sstep(0.2, 0.95, yy) if "fog_rise" not in F else sstep(1.05 - 1.1 * u, 1.3 - 0.9 * u, yy) * 1.3 + 0.2
-                lay(n * behind * low * fog * (0.75 if i == 2 else 1.0), fogc)
-            lay(far ** 1.5 * fog * 0.35, fogc)
+                lay(n * behind * low * fog * keep * (0.7 if i == 2 else 1.0), fogc)
+            lay(far ** 1.5 * fog * 0.3 * keep, fogc)
         if "fog_swallow" in F:
-            lay(sstep(0.15, 0.95, u) * sstep(0.35, 0.05, depth) * (0.55 + 0.45 * self.n1.sample(HW, HH, 2.0, t * 0.02, 0.5)), fogc)
+            lay(sstep(0.15, 0.95, u) * sstep(0.35, 0.05, depth) * (0.55 + 0.45 * billow(1.6, t * 0.02, 0.5, 0.2, 0.8)), fogc)
         if F & {"haze", "haze_warm"}:
             hc = fogc if "haze" in F else np.asarray((0.45, 0.62, 0.85), np.float32)
-            lay(0.035 + 0.10 * self.n2.sample(HW, HH, 1.4, t * 0.008, 0.2) * far, hc)
+            lay(0.03 + 0.11 * billow(1.4, t * 0.008, 0.2, 0.25, 0.85) * far, hc)
         if "spray" in F:
             lay(0.25 * self.n3.sample(HW, HH, 3.0, 0.1, -t * 0.08) * sstep(0.2, 0.8, depth), np.asarray((0.8, 0.8, 0.78), np.float32))
 
@@ -493,7 +518,8 @@ class Shot:
                         r = np.random.default_rng(self.bolts[round(f0, 2)])
                         bl = np.zeros((HH, HW, 3), np.float32)
                         bolt(bl, r, r.uniform(0.2, 0.8) * HW)
-                        add += bl * 1.5 + cv2.GaussianBlur(bl, (0, 0), 6) * 2.5
+                        bl *= sstep(0.42, 0.16, depth)[..., None]
+                        add += bl * 1.4 + cv2.GaussianBlur(bl, (0, 0), 6) * 2.0
 
         # ---- composite
         if over_t.min() < 0.999:
@@ -507,7 +533,7 @@ class Shot:
         if "clouds_pulse" in F:
             frame *= 0.86 + 0.2 * (0.5 + 0.5 * math.sin(t * 1.15)) * 1.0
         if flash:
-            frame = frame * (1 + 2.2 * flash) + np.asarray((0.16, 0.14, 0.12), np.float32) * flash
+            frame = frame * (1 + 1.0 * flash) + np.asarray((0.20, 0.17, 0.14), np.float32) * flash
 
         # ---- overlays from another still
         if self.extra is not None and "ghost" in F:
@@ -515,19 +541,25 @@ class Shot:
             if a > 0:
                 frame = 1 - (1 - np.clip(frame, 0, 1)) * (1 - self.extra * a * self.extra_mask)
         if self.extra is not None and "ripple_memory" in F:
-            a = 0.62 * float(sstep(0.0, 0.2, u) * sstep(1.0, 0.55, u))
+            a = 0.5 * float(sstep(0.04, 0.3, u) * sstep(0.95, 0.5, u))
             gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
-            amp = 4 + 26 * u
-            ex = cv2.remap(self.extra, gx + np.sin(gy / 17 + t * 2.4) * amp + t * 26, gy + np.sin(gx / 60 + t * 1.3) * 3, cv2.INTER_LINEAR,
-                           borderMode=cv2.BORDER_REFLECT_101)
-            frame = frame * (1 - a * self.extra_mask) + ex * a * self.extra_mask
+            amp = 3 + 16 * u
+            ex = cv2.remap(self.extra, gx + np.sin(gy / 9 + t * 2.6) * amp + np.sin(gy / 31 - t * 1.1) * amp * 0.6 + u * 120,
+                           gy + np.sin(gx / 70 + t * 1.3) * 3, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+            m = self.extra_mask
+            if "water" in masks and float(masks["water"].mean()) > 0.08:
+                m = cv2.resize(np.clip(masks["water"], 0, 1), (W, H), interpolation=cv2.INTER_LINEAR)[..., None]
+            lumw = frame.mean(-1, keepdims=True)
+            frame = frame * (1 - a * m) + (ex * (0.45 + 0.9 * lumw)) * a * m
 
         dusk = float(sstep(0.25, 0.95, u)) if "dim_to_dusk" in F else 0.0
         frame = grade(frame, g, dusk)
         if "fracture" in F:
-            pr = float(sstep(0.05, 0.9, u))
-            cr = cv2.resize(self.cracks, (W, H), interpolation=cv2.INTER_LINEAR)[..., None]
-            frame = frame * (1 - cr * min(1.0, pr * 2.5)) * (1 - 0.55 * pr)
+            reach = float(sstep(0.02, 0.45, u)) * 1.25
+            cr = (self.cracks * sstep(self.crack_d - 0.03, self.crack_d + 0.04, reach))[..., None]
+            flash = max(0.0, 1 - u / 0.3)
+            frame = frame * self._shard_dark * (1 - 0.35 * float(sstep(0.3, 0.9, u)))
+            frame = frame * (1 - cr * 0.9) + cr * flash * np.asarray((1.0, 0.97, 0.9), np.float32) * 0.9
         if "white_out" in F:
             a = float(sstep(dur - 1.6, dur - 0.1, t))
             frame = frame * (1 - a) + a
@@ -559,19 +591,21 @@ def load_assets(wd, spec):
         depth = cv2.resize(depth, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_CUBIC)
     masks = {k: cv2.resize(aux[k].astype(np.float32), (img.shape[1], img.shape[0])) for k in ("sky", "water") if k in aux}
     img2 = None
-    if spec.get("still2"):
-        img2 = cv2.imread(str(wd / "stills" / f"{sid}b.png"))
+    if spec.get("still2") or spec.get("pose2"):
+        img2 = cv2.imread(str(wd / "stills" / f"{sid}b.png"))  # None when the second frame was not made
+        if img2 is not None and img2.shape != img.shape:
+            img2 = cv2.resize(img2, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_CUBIC)
     return img, depth, masks, img2
 
 
-def render_shot(film_dir, sid, dur=None, fps=24, preview=False, out=None):
+def render_shot(film_dir, sid, dur=None, fps=24, preview=False, out=None, head=0.0):
     cv2.setNumThreads(1)
     film = load_film(film_dir)
     wd = work_dir(film.SLUG)
     spec = next(s for s in film.all_shots() if s["id"] == sid)
     dur = dur or spec["dur"]
     img, depth, masks, img2 = load_assets(wd, spec)
-    shot = Shot(dict(spec, dur=dur), img, depth, masks, img2)
+    shot = Shot(dict(spec, dur=dur, head=head), img, depth, masks, img2)
     for f in spec["fx"]:
         if ":" in f:
             other = cv2.imread(str(wd / "stills" / f"{f.split(':')[1]}.png"))
@@ -607,14 +641,16 @@ def main(argv=None):
     import json
     film = load_film(a.film)
     wd = work_dir(film.SLUG)
-    durs = {}
+    durs, heads = {}, {}
     if (wd / "timeline.json").exists():
-        durs = {s["id"]: s["head"] + s["dur"] + s["tail"] for s in json.loads((wd / "timeline.json").read_text())["shots"]}
+        tl = json.loads((wd / "timeline.json").read_text())["shots"]
+        durs = {s["id"]: s["head"] + s["dur"] + s["tail"] for s in tl}
+        heads = {s["id"]: s["head"] for s in tl}
     todo = [s["id"] for s in film.all_shots() if (not a.only or s["id"] in a.only)]
     if not a.force and not a.preview:
         todo = [s for s in todo if not (wd / "clips" / f"{s}.mp4").exists()]
     with ProcessPoolExecutor(a.workers) as ex:
-        futs = {sid: ex.submit(render_shot, a.film, sid, durs.get(sid), 24, a.preview) for sid in todo}
+        futs = {sid: ex.submit(render_shot, a.film, sid, durs.get(sid), 24, a.preview, None, heads.get(sid, 0.0)) for sid in todo}
         for sid, f in futs.items():
             try:
                 p, dt = f.result()

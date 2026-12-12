@@ -193,7 +193,7 @@ CUES = [
 # --------------------------------------------------------------------------
 def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(), vo=None, vo_at=2.0,
       card=None, gloss=None, trans="cut", motion="", sound="", libai=False, say=None, reuse=None,
-      still2=None, cut_on_pause=False):
+      still2=None, cut_on_pause=False, pose2=None):
     """One shot.
 
     still   – prompt for the photoreal key frame (SDXL-class models, ~60 words)
@@ -204,10 +204,13 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
     amb/sfx – ambience beds and spot effects: (name, at_seconds, gain_db)
     vo      – poem part id ("5b") or dialogue key spoken over this shot, starting at vo_at
     say     – on-camera spoken line for lip-synced generation (H3 spokenLine)
+    still2  – a different second picture the shot dissolves into (flame -> moon)
+    pose2   – (what changes, at_seconds): the same picture re-made with the actor in a new pose;
+              the 2.5D renderer dissolves to it at that moment so the performance moves on
     """
     return dict(id=id, dur=dur, still=still, video=video, cam=cam, fx=list(fx), grade=grade, amb=list(amb),
                 sfx=list(sfx), vo=vo, vo_at=vo_at, card=card, gloss=gloss, trans=trans, motion=motion,
-                sound=sound, libai=libai, say=say, reuse=reuse, still2=still2, cut_on_pause=cut_on_pause)
+                sound=sound, libai=libai, say=say, reuse=reuse, still2=still2, cut_on_pause=cut_on_pause, pose2=pose2)
 
 
 ACTS = [
@@ -300,6 +303,7 @@ SHOTS = {
           "Warm lantern light on his face, deep blue night behind.",
           cam="push_slow", fx=["haze_warm"], grade="amber_night", amb=["night_insects", "room_warm"], libai=True,
           vo="libai_intro", vo_at=2.2, say=("libai", "诸君，且听我一梦。"),
+          pose2=("he has lifted his eyes from the cup and looks straight ahead at his friends, lips parted in mid-sentence, speaking with a slow warm smile", 2.0),
           motion="He looks down into the cup, then up at his friends, and speaks with a slow smile; the moon trembles in the wine.",
           sound="Crickets, a quiet room, wine swirling in a cup."),
     ],
@@ -394,6 +398,7 @@ SHOTS = {
           "an empty cup and a guttering candle before him, friends asleep in soft focus behind.",
           cam="push_slow", fx=["haze_warm"], grade="amber_night", amb=["night_insects", "room_warm"], libai=True,
           vo="5a", vo_at=2.5, trans="dissolve_long",
+          pose2=("his eyes are now fully closed, he has fallen asleep with his head sunk onto his folded arm on the table, face peaceful", 6.6),
           motion="His eyelids sink; the candle flame leans and steadies; moonlight slides across the table.",
           sound="Crickets, slow breathing, the faint hiss of a candle."),
         S("B02", 9,
@@ -666,6 +671,7 @@ SHOTS = {
           "Grey dawn in a dim wooden room. Li Bai jolts awake on a bamboo mat, half sits up with wide startled eyes, a hand on his chest — "
           "then his shoulders sink and he lets out a long sigh.",
           cam="handheld", fx=["haze"], grade="grey_dawn", amb=["room_cold", "birds_dawn_sparse"], libai=True, vo="18b", vo_at=3.0,
+          pose2=("his shoulders have sunk, his eyes are lowered and half closed, his hand has dropped to the mat, he exhales a long weary sigh, breath misting in the cold air", 5.4),
           trans="fade_in_fast",
           motion="He starts up, gasping, looks around the empty room, and exhales a long breath that shows in the cold air.",
           sound="A gasp, cloth and bamboo creaking, then a long sigh in a silent room."),
@@ -749,6 +755,7 @@ SHOTS = {
           "proud and defiant — then breaks into free, ringing laughter.",
           cam="push_slow", fx=["godrays", "bloom"], grade="clear_gold", amb=["wind_high"], libai=True, vo="22b", vo_at=2.5,
           say=("libai", "使我不得开心颜！"), trans="cut",
+          pose2=("he has thrown his head back in free, ringing laughter, eyes closed, mouth wide open laughing", 6.8),
           motion="He speaks the line to the sky, then laughs, hair and sleeves streaming in the wind.",
           sound="Wind on the summit, his voice ringing out, then laughter."),
         S("F06", 14,

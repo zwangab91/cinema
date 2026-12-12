@@ -26,8 +26,13 @@ HAN = re.compile(r"[一-鿿]")
 
 # ------------------------------------------------------------ pronunciation
 def readings(ch):
+    """All toneless readings of a character; -in/-ing and -en/-eng count as the same
+    (recognisers, like many speakers, do not tell them apart reliably)."""
     from pypinyin import Style, pinyin
-    return set(pinyin(ch, style=Style.NORMAL, heteronym=True)[0])
+    out = set()
+    for r in pinyin(ch, style=Style.NORMAL, heteronym=True)[0]:
+        out.add(r[:-1] if r.endswith(("ing", "eng")) else r)
+    return out
 
 
 def syllable_errors(expected, heard):

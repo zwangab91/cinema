@@ -1,0 +1,1856 @@
+{
+ "title": "梦游天姥吟留别",
+ "title_en": "Dream Journey to Mount Tianmu",
+ "fps": 24,
+ "size": [
+  1920,
+  1080
+ ],
+ "seconds": 691.0833333333334,
+ "shots": [
+  {
+   "id": "P01",
+   "act": "prologue",
+   "start": 0.0,
+   "seconds": 9.0,
+   "transition": "fade_in",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": [
+    "唐 · 天宝三载　长安",
+    "Chang'an, capital of Tang China — 744 AD"
+   ],
+   "still_prompt": "aerial view of the Tang dynasty capital Chang'an at winter dawn, a vast grid city of walled wards and grey tiled roofs, the Daming Palace on a high terrace with grand timber halls and vermilion columns, light snow on the roofs, cold mist in the avenues, low golden sun, distant Qinling mountains",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. A slow aerial approach over the Tang capital Chang'an at winter dawn: a vast grid of walled wards and grey tiled roofs dusted with snow, the Daming Palace rising on its terrace, mist lying in the avenues, low golden sunlight raking across the city. Mist drifts between the wards, snow falls lightly, flocks of birds cross the palace roofs. Camera: Push In at slow speed. Sound: Cold wind over rooftops, a distant deep drum announcing the dawn, a temple bell.",
+   "camera": "push",
+   "atmosphere": [
+    "mist",
+    "snow",
+    "godrays"
+   ],
+   "ambience": [
+    "wind_cold"
+   ],
+   "effects": [
+    [
+     "drum_deep",
+     0.8,
+     -6
+    ],
+    [
+     "drum_deep",
+     3.6,
+     -9
+    ],
+    [
+     "bell_temple",
+     5.5,
+     -10
+    ]
+   ]
+  },
+  {
+   "id": "P02",
+   "act": "prologue",
+   "start": 9.0,
+   "seconds": 9.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "interior of a vast Tang dynasty imperial throne hall seen from high behind, hundreds of court officials in crimson and purple robes and black futou hats kneeling and bowing low in perfect rows on a polished stone floor, giant vermilion columns, shafts of cold light through tall lattice doors, incense smoke, one man in a pale robe standing upright at the back",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Inside the vast imperial audience hall, hundreds of officials in crimson and purple robes kneel in perfect rows and bow until their foreheads touch the polished stone floor. At the back, one man in a pale robe remains standing. The rows of officials bow in a slow wave; incense smoke curls through shafts of light. Camera: Pedestal Down at slow speed. Sound: Hushed hall ambience, the rustle of hundreds of silk robes, a stone chime struck once.",
+   "camera": "ped_down",
+   "atmosphere": [
+    "haze",
+    "godrays"
+   ],
+   "ambience": [
+    "room_hall"
+   ],
+   "effects": [
+    [
+     "chime_stone",
+     1.0,
+     -8
+    ],
+    [
+     "cloth_rustle",
+     2.2,
+     -10
+    ],
+    [
+     "chime_stone",
+     6.0,
+     -12
+    ]
+   ]
+  },
+  {
+   "id": "P03",
+   "act": "prologue",
+   "start": 18.0,
+   "seconds": 9.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": [
+    "李白，供奉翰林，不肯向权贵低头。",
+    "Li Bai, poet of the Hanlin Academy, would not bow to the powerful."
+   ],
+   "still_prompt": "medium close-up of Li Bai, a lean 45-year-old Chinese man of the Tang dynasty with high cheekbones and bright, lively eyes, black hair tied in a topknot with a wooden hairpin and a few loose strands, a thin mustache and a long, thin, wispy black goatee reaching his chest, wearing a layered Tang dynasty scholar's robe of off-white silk with a crossed collar, very wide flowing sleeves and a pale grey-blue sash, standing straight among bowing officials in a dim palace hall, proud weary gaze, soft cold side light from lattice windows, crimson-robed officials blurred around him bent low, shallow depth of field",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Medium close-up of Li Bai standing straight while crimson-robed officials around him are bent low and out of focus. His gaze toward the throne is proud and weary; cold window light falls across one side of his face. He slowly lifts his chin; dust motes drift in the light. Camera: Push In with small amplitude at slow speed. Sound: Hushed hall ambience, faint fabric movement.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "haze"
+   ],
+   "ambience": [
+    "room_hall"
+   ],
+   "effects": []
+  },
+  {
+   "id": "P04",
+   "act": "prologue",
+   "start": 27.0,
+   "seconds": 9.0,
+   "transition": "cut",
+   "line_zh": "圣上有旨——赐金，放还。",
+   "line_en": "By imperial decree: a gift of gold — and leave to go home.",
+   "line_at": 1.2,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "close-up of a red lacquer tray heaped with gold ingots held out by the hands of an old palace eunuch in a dark green silk robe, palace corridor with vermilion columns, cold window light glinting on the gold, shallow depth of field, a poet in a pale robe blurred in the background",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Close-up of a red lacquer tray heaped with gold ingots, held out by an old palace eunuch in dark green silk. Behind it, out of focus, Li Bai looks at the gold without reaching for it. The eunuch extends the tray; light glints across the ingots; Li Bai gives a faint ironic smile. Camera: Push In with small amplitude at slow speed. Sound: Quiet corridor ambience, the soft knock of gold shifting on lacquer.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "haze"
+   ],
+   "ambience": [
+    "room_hall"
+   ],
+   "effects": [
+    [
+     "chime_stone",
+     0.3,
+     -12
+    ]
+   ]
+  },
+  {
+   "id": "P05",
+   "act": "prologue",
+   "start": 36.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": [
+    "赐金放还 —— 他离开了长安。",
+    "Paid off in gold and dismissed, he walked out of the capital."
+   ],
+   "still_prompt": "seen from behind, a lone poet in a flowing off-white robe walking out through a colossal vermilion palace gate with bronze studs into blinding winter daylight, his long shadow on the stone paving, palace guards with halberds at both sides, drifting snow, silhouette, symmetrical composition, epic scale",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. From behind, Li Bai walks alone out through a colossal vermilion palace gate into blinding winter daylight. Guards with halberds stand motionless on both sides; snow drifts across the stone paving; he does not look back. His robe and sash stream in the wind as he walks into the light; snow blows across the frame. Camera: Push In at slow speed. Sound: Wind through the gateway, steady footsteps on stone, the heavy gate booming shut behind him.",
+   "camera": "push",
+   "atmosphere": [
+    "snow",
+    "bloom"
+   ],
+   "ambience": [
+    "wind_cold"
+   ],
+   "effects": [
+    [
+     "gate_boom",
+     6.5,
+     -8
+    ]
+   ]
+  },
+  {
+   "id": "P06",
+   "act": "prologue",
+   "start": 46.0,
+   "seconds": 9.0,
+   "transition": "dissolve",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": [
+    "次年秋　东鲁",
+    "The following autumn — Donglu, in the east"
+   ],
+   "still_prompt": "autumn dusk over a wide calm lake in the Shandong countryside, a wooden waterside pavilion with glowing paper lanterns, golden ginkgo and red maple trees, reeds, distant low hills, first stars and a rising full moon, warm lantern light reflected in the water, small figures gathered inside the pavilion",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Autumn dusk over a wide calm lake: a wooden waterside pavilion glows with paper lanterns under ginkgo and maple trees, a full moon rising over low hills, small figures gathered inside. Lantern reflections tremble on the water; leaves fall; mist slides over the lake. Camera: Push In at slow speed. Sound: Crickets, water lapping against the pavilion posts, faint laughter and the clink of cups.",
+   "camera": "push",
+   "atmosphere": [
+    "mist",
+    "leaves"
+   ],
+   "ambience": [
+    "night_insects",
+    "water_lap"
+   ],
+   "effects": []
+  },
+  {
+   "id": "P07",
+   "act": "prologue",
+   "start": 55.0,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "太白兄，此去吴越，山高水远，何日再会？",
+   "line_en": "Taibai, my friend — Wu and Yue lie beyond far mountains and rivers. When shall we meet again?",
+   "line_at": 1.6,
+   "spoken_on_camera": [
+    "friend",
+    "太白兄，此去吴越，山高水远，何日再会？"
+   ],
+   "caption": null,
+   "still_prompt": "inside a lantern-lit lakeside pavilion at night, a farewell banquet of Tang dynasty scholars in silk robes seated on mats around low tables with wine vessels and dishes, raising their cups toward a poet in an off-white robe seated at the centre, warm amber lantern light, deep blue night and moonlit lake behind them",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Inside the lantern-lit pavilion, scholars in silk robes sit on mats around low tables of wine and food. They raise their cups toward Li Bai, seated at the centre; one friend leans forward to speak to him. Cups are raised; lantern light flickers on faces; sleeves move as the friend gestures toward the south. Camera: Truck Right at slow speed. Sound: Crickets outside, low warm murmur of the company, cups set down on wood.",
+   "camera": "truck_r",
+   "atmosphere": [
+    "haze_warm"
+   ],
+   "ambience": [
+    "night_insects",
+    "room_warm"
+   ],
+   "effects": [
+    [
+     "cup_clink",
+     0.6,
+     -10
+    ]
+   ]
+  },
+  {
+   "id": "P08",
+   "act": "prologue",
+   "start": 66.0,
+   "seconds": 9.0,
+   "transition": "cut",
+   "line_zh": "诸君，且听我一梦。",
+   "line_en": "Friends — hear a dream of mine.",
+   "line_at": 2.2,
+   "spoken_on_camera": [
+    "libai",
+    "诸君，且听我一梦。"
+   ],
+   "caption": null,
+   "still_prompt": "close-up of Li Bai, a lean 45-year-old Chinese man of the Tang dynasty with high cheekbones and bright, lively eyes, black hair tied in a topknot with a wooden hairpin and a few loose strands, a thin mustache and a long, thin, wispy black goatee reaching his chest, wearing a layered Tang dynasty scholar's robe of off-white silk with a crossed collar, very wide flowing sleeves and a pale grey-blue sash, smiling, holding a small celadon wine cup, the full moon reflected in the wine, warm lantern light on his face, deep blue night behind him, shallow depth of field",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Close-up of Li Bai smiling, a small celadon cup in his hand with the full moon reflected in the wine. Warm lantern light on his face, deep blue night behind. He looks down into the cup, then up at his friends, and speaks with a slow smile; the moon trembles in the wine. Camera: Push In with small amplitude at slow speed. Sound: Crickets, a quiet room, wine swirling in a cup.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "haze_warm"
+   ],
+   "ambience": [
+    "night_insects",
+    "room_warm"
+   ],
+   "effects": []
+  },
+  {
+   "id": "TITLE",
+   "act": "title",
+   "start": 75.0,
+   "seconds": 11.0,
+   "transition": "dissolve_long",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a sea of clouds at night under a huge full moon, distant dark mountain silhouettes rising through the clouds, silver-blue light, minimal composition with empty sky, Chinese ink wash mood",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. A sea of clouds under a huge full moon, dark mountain silhouettes rising through it, silver-blue light, wide empty sky. Clouds drift slowly past the peaks. Camera: Push In with small amplitude at slow speed. Sound: High soft wind.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "mist",
+    "stars"
+   ],
+   "ambience": [
+    "wind_soft"
+   ],
+   "effects": [
+    [
+     "bell_bronze",
+     0.6,
+     -8
+    ]
+   ]
+  },
+  {
+   "id": "A01",
+   "act": "act1",
+   "start": 86.0,
+   "seconds": 10.0,
+   "transition": "dissolve",
+   "line_zh": "海客谈瀛洲，",
+   "line_en": "Seafarers speak of Yingzhou, the isle of immortals —",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "night at a Tang dynasty harbour, weathered sailors and sea merchants sitting on the deck of a moored wooden junk around a lantern, an old sailor with a white beard pointing out toward the dark misty sea as he tells a tale, coiled ropes and nets, lantern glow on their faces, fog over black water, moonlight",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Night on the deck of a moored wooden junk: weathered sailors and sea merchants sit around a lantern while an old white-bearded sailor points out toward the dark, misty sea, telling a tale. The lantern sways; the old sailor's hand sweeps toward the horizon; fog rolls over the water. Camera: Truck Left at slow speed. Sound: Water slapping the hull, creaking timber and rope, low voices.",
+   "camera": "truck_l",
+   "atmosphere": [
+    "fog",
+    "haze_warm"
+   ],
+   "ambience": [
+    "sea_calm",
+    "wood_creak"
+   ],
+   "effects": []
+  },
+  {
+   "id": "A02",
+   "act": "act1",
+   "start": 96.0,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "烟涛微茫信难求；",
+   "line_en": "lost in mist and surging waves, truly hard to find.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "vast open ocean under heavy fog, rolling grey swells, far on the horizon a mirage of a fairy island with golden pavilions and pine trees half dissolved in mist, a tiny wooden junk with a single sail in the foreground, pale mysterious light breaking through the clouds",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Open ocean under heavy fog. Far off, a fairy island with golden pavilions and pines shimmers like a mirage, then thins and vanishes into the mist. A tiny junk rides the swells in the foreground. Grey swells roll; the island flickers and dissolves into fog; the junk rises and falls. Camera: Push In with small amplitude at slow speed. Sound: Deep ocean swell, wind, a distant gull.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "fog_heavy",
+    "fog_swallow"
+   ],
+   "ambience": [
+    "sea_swell",
+    "wind_soft"
+   ],
+   "effects": []
+  },
+  {
+   "id": "A03",
+   "act": "act1",
+   "start": 107.0,
+   "seconds": 10.0,
+   "transition": "dissolve",
+   "line_zh": "越人语天姥，",
+   "line_en": "But men of Yue tell of Tianmu:",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "terraced tea hills of Yue in southern China at golden hour, an old woodcutter carrying firewood and a fisherman in a straw hat talking on an arched stone bridge over a river, one of them pointing toward distant blue mountains in rosy haze, bamboo groves, a whitewashed village, warm light",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Golden hour in the land of Yue: on an arched stone bridge among tea terraces and bamboo, an old woodcutter and a fisherman in a straw hat talk, one pointing toward distant blue mountains in rosy haze. The woodcutter raises his arm toward the mountains; bamboo sways; the river slides under the bridge. Camera: Truck Right at slow speed. Sound: A river under the bridge, birdsong, bamboo leaves in the breeze.",
+   "camera": "truck_r",
+   "atmosphere": [
+    "mist",
+    "godrays"
+   ],
+   "ambience": [
+    "stream",
+    "birds_day"
+   ],
+   "effects": []
+  },
+  {
+   "id": "A04",
+   "act": "act1",
+   "start": 117.0,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "云霞明灭或可睹。",
+   "line_en": "through clouds and rosy haze, now bright, now dim, it may yet be seen.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a majestic distant mountain summit glimpsed through gaps in glowing rose and gold sunset clouds, the peak half hidden by drifting cloud, layers of blue ridges receding below, telephoto compression, atmospheric perspective",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Through glowing rose and gold clouds a distant summit appears, vanishes, and appears again as the clouds drift; blue ridges recede in layers beneath it. Clouds open and close over the summit, light brightening and dimming. Camera: Push In with small amplitude at slow speed. Sound: High, soft wind.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "clouds_pulse",
+    "mist"
+   ],
+   "ambience": [
+    "wind_soft"
+   ],
+   "effects": []
+  },
+  {
+   "id": "A05",
+   "act": "act1",
+   "start": 128.0,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "天姥连天向天横，",
+   "line_en": "Tianmu joins the sky and sprawls across the heavens;",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "the colossal Mount Tianmu rising from a sea of clouds, its long jagged ridge stretching across the whole sky like a wall joined to heaven, sheer granite cliffs with clinging pines and thread-like waterfalls, a tiny temple for scale, low angle looking up, dramatic morning light, epic scale",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Mount Tianmu revealed: a colossal ridge rising from a sea of clouds and stretching across the entire sky like a wall joined to heaven. Sheer granite faces, clinging pines, thread-like waterfalls, a tiny temple for scale. The camera rises along the cliffs as clouds pour over the ridge line; birds wheel far below. Camera: Tilt Up at slow speed. Sound: Wind across a great height, the far roar of waterfalls.",
+   "camera": "tilt_up",
+   "atmosphere": [
+    "mist",
+    "godrays",
+    "clouds_drift"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": [
+    [
+     "drum_deep",
+     0.2,
+     -4
+    ],
+    [
+     "gong",
+     0.25,
+     -10
+    ]
+   ]
+  },
+  {
+   "id": "A06",
+   "act": "act1",
+   "start": 140.0,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "势拔五岳掩赤城。",
+   "line_en": "it towers over the Five Peaks and overshadows Red Wall.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "aerial view above the clouds, one gigantic mountain towering over five smaller sacred peaks, beside it a long cliff of red sandstone like a crimson city wall lying in its shadow, sunbeams through cloud, vast scale",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. From above the clouds: one gigantic mountain towers over five lesser sacred peaks; a long red sandstone cliff, like a crimson city wall, lies in its shadow. The camera arcs around the great peak; its shadow slides across the red cliff; clouds stream past. Camera: Arc Shot to the right with small amplitude. Sound: Strong high-altitude wind.",
+   "camera": "arc_r",
+   "atmosphere": [
+    "clouds_drift",
+    "godrays"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": []
+  },
+  {
+   "id": "A07",
+   "act": "act1",
+   "start": 151.0,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "天台四万八千丈，",
+   "line_en": "Tiantai, forty-eight thousand fathoms high,",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "Mount Tiantai, an immensely tall sacred mountain with tiered Buddhist temples and pagodas on its slopes, a great waterfall pouring beneath a natural stone bridge, clouds wrapped around its waist, its summit lost in the sky, morning light",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Mount Tiantai: immensely tall, tiered temples and pagodas on its slopes, a great waterfall pouring beneath a natural stone bridge, clouds around its waist, the summit lost in the sky. The camera climbs past temples and the waterfall toward the hidden summit; mist rises from the falls. Camera: Pedestal Up at slow speed. Sound: A distant waterfall, wind, one temple bell.",
+   "camera": "ped_up",
+   "atmosphere": [
+    "mist",
+    "clouds_drift"
+   ],
+   "ambience": [
+    "waterfall_far",
+    "wind_high"
+   ],
+   "effects": []
+  },
+  {
+   "id": "A08",
+   "act": "act1",
+   "start": 162.0,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "对此欲倒东南倾。",
+   "line_en": "seems to bow before it and topple to the southeast.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "two giant mountains facing each other across a sea of clouds, the nearer one seeming to lean and bow toward the far taller peak in the southeast, clouds streaming sideways, dramatic low sun, epic wide shot",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Two giant mountains across a sea of clouds: the nearer one seems to lean and bow toward the far taller peak in the southeast, clouds streaming sideways as if the whole range were tilting. The horizon slowly tilts; clouds race past the leaning mountain. Camera: Roll clockwise with small amplitude. Sound: Rushing wind and a deep, low rumble.",
+   "camera": "roll_cw",
+   "atmosphere": [
+    "clouds_fast",
+    "godrays"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": [
+    [
+     "rumble_low",
+     4.0,
+     -14
+    ]
+   ]
+  },
+  {
+   "id": "B01",
+   "act": "act2",
+   "start": 173.0,
+   "seconds": 10.0,
+   "transition": "dissolve_long",
+   "line_zh": "我欲因之梦吴越，",
+   "line_en": "Longing for it, I dreamed of Wu and Yue —",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "late night in a lantern-lit pavilion, Li Bai, a lean 45-year-old Chinese man of the Tang dynasty with high cheekbones and bright, lively eyes, black hair tied in a topknot with a wooden hairpin and a few loose strands, a thin mustache and a long, thin, wispy black goatee reaching his chest, wearing a layered Tang dynasty scholar's robe of off-white silk with a crossed collar, very wide flowing sleeves and a pale grey-blue sash, leaning on a low table with his cheek on his hand, eyes half closed in a drunken reverie, an empty wine cup and a guttering candle before him, friends asleep in soft focus behind, warm candlelight and blue moonlight from the lake",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Late night in the pavilion. Li Bai leans on the low table, cheek on his hand, eyes closing in a drunken reverie; an empty cup and a guttering candle before him, friends asleep in soft focus behind. His eyelids sink; the candle flame leans and steadies; moonlight slides across the table. Camera: Push In with small amplitude at slow speed. Sound: Crickets, slow breathing, the faint hiss of a candle.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "haze_warm"
+   ],
+   "ambience": [
+    "night_insects",
+    "room_warm"
+   ],
+   "effects": []
+  },
+  {
+   "id": "B02",
+   "act": "act2",
+   "start": 183.0,
+   "seconds": 9.0,
+   "transition": "dissolve",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "extreme close-up of a single candle flame in darkness, a soft golden halo, bokeh",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Extreme close-up of the candle flame in darkness. The flame swells, pales, and becomes an enormous full moon over a still lake. The flame brightens to white and resolves into the moon; the lake appears beneath it. Camera: Push In at slow speed. Sound: The candle's hiss fades into a soft wind and a single bronze bell.",
+   "camera": "push",
+   "atmosphere": [
+    "flame_to_moon"
+   ],
+   "ambience": [
+    "wind_soft"
+   ],
+   "effects": [
+    [
+     "bell_bronze",
+     3.8,
+     -10
+    ],
+    [
+     "whoosh_soft",
+     3.2,
+     -12
+    ]
+   ]
+  },
+  {
+   "id": "B03",
+   "act": "act2",
+   "start": 192.0,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "一夜飞度镜湖月。",
+   "line_en": "in a single night I flew across the moon of Mirror Lake.",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a poet in flowing white robes flying through the night sky above a vast mirror-still lake, arms spread, long sleeves and sash streaming behind him, an enormous luminous full moon, moonlight glittering on the water, distant dark hills, seen from behind, small figure, dreamlike silver-blue",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Li Bai flies through the night sky above a vast mirror-still lake, arms spread, sleeves and sash streaming behind him, toward an enormous luminous moon. Seen from behind, small against the sky. He glides forward and banks gently; his robes ripple; moonlight glitters across the water below. Camera: Push In at slow speed. Sound: Rushing air, fabric fluttering, far below the faint lap of water.",
+   "camera": "push",
+   "atmosphere": [
+    "stars",
+    "mist",
+    "wind_streaks"
+   ],
+   "ambience": [
+    "wind_flight"
+   ],
+   "effects": []
+  },
+  {
+   "id": "B04",
+   "act": "act2",
+   "start": 204.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "湖月照我影，",
+   "line_en": "The lake moon cast my shadow on the water",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "high angle view of a poet in white robes gliding low over a calm moonlit lake, his dark shadow and reflection on the silver water, the full moon reflected beside him, concentric ripples of light, minimalist composition",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. High angle: Li Bai glides low over the calm moonlit lake, his shadow and reflection skimming the silver water beside the reflected moon. Shadow and moon-reflection travel together across the water; ripples spread where his sleeve brushes the surface. Camera: Truck Right at slow speed. Sound: Soft wind and the hush of water passing below.",
+   "camera": "truck_r",
+   "atmosphere": [
+    "water_shimmer",
+    "mist"
+   ],
+   "ambience": [
+    "wind_flight",
+    "water_lap"
+   ],
+   "effects": []
+  },
+  {
+   "id": "B05",
+   "act": "act2",
+   "start": 214.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "送我至剡溪。",
+   "line_en": "and saw me all the way to Shan Stream.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a winding river between steep forested hills at night under a full moon, the moon reflected along the stream, mist lying in the valley, a small figure in white robes drifting above the water following the stream, ancient Zhejiang landscape, silver-blue",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. A winding stream between steep forested hills under the full moon; mist lies in the valley. A small white-robed figure drifts above the water, following the stream as the moon follows him. The camera follows him down the valley; the moon's reflection runs along the stream. Camera: Push In at slow speed. Sound: A stream running over stones, night insects, soft wind.",
+   "camera": "push",
+   "atmosphere": [
+    "mist",
+    "water_shimmer"
+   ],
+   "ambience": [
+    "stream",
+    "night_insects"
+   ],
+   "effects": []
+  },
+  {
+   "id": "B06",
+   "act": "act2",
+   "start": 224.0,
+   "seconds": 11.0,
+   "transition": "dissolve",
+   "line_zh": "谢公宿处今尚在，",
+   "line_en": "The lodge where Lord Xie once stayed still stands;",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "an ancient abandoned wooden lodge with a mossy tiled roof among bamboo and old pines beside a clear stream, moss-covered stone steps, a weathered wooden plaque over the door, pre-dawn blue light and mist, a poet in a white robe standing before the gate seen from behind",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Pre-dawn blue light. An ancient wooden lodge with a mossy tiled roof stands among bamboo and old pines beside a clear stream. Li Bai, seen from behind, alights before its gate and looks up at the weathered plaque. He touches down softly on the steps; mist threads through the bamboo; a drop falls from the eaves. Camera: Push In with small amplitude at slow speed. Sound: A stream, dripping water, the first birds before dawn.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "mist",
+    "haze"
+   ],
+   "ambience": [
+    "stream",
+    "birds_dawn"
+   ],
+   "effects": []
+  },
+  {
+   "id": "B07",
+   "act": "act2",
+   "start": 235.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "渌水荡漾清猿啼。",
+   "line_en": "clear waters ripple, and gibbons cry.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "crystal clear green water rippling over pebbles in a mountain stream at dawn, overhanging branches, across the stream gibbons with long arms sitting in the trees calling, soft mist, emerald tones",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Crystal clear green water ripples over pebbles. Across the stream, long-armed gibbons sit in the misty trees and call. Light ripples over the stream bed; a gibbon swings from one branch to another and calls. Camera: Truck Left at slow speed. Sound: Running water and the long rising calls of gibbons echoing in the valley.",
+   "camera": "truck_l",
+   "atmosphere": [
+    "water_shimmer",
+    "mist"
+   ],
+   "ambience": [
+    "stream",
+    "birds_dawn"
+   ],
+   "effects": [
+    [
+     "gibbon",
+     0.8,
+     -9
+    ],
+    [
+     "gibbon",
+     6.5,
+     -12
+    ]
+   ]
+  },
+  {
+   "id": "B08",
+   "act": "act2",
+   "start": 245.0,
+   "seconds": 9.0,
+   "transition": "cut",
+   "line_zh": "脚著谢公屐，",
+   "line_en": "On my feet, Lord Xie's climbing clogs;",
+   "line_at": 2.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "close-up of a pair of ancient Chinese wooden clogs with two wooden teeth under each sole on a mossy wooden porch, a man's hand in a white sleeve reaching down to put them on, dew, morning light, shallow depth of field",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Close-up on a mossy wooden porch: a pair of old wooden climbing clogs with two teeth under each sole. A hand in a white sleeve reaches down, and Li Bai steps into them. He slides his feet into the clogs and tightens the cords; the wooden teeth knock on the boards. Camera: Push In with small amplitude at slow speed. Sound: Wood knocking on wood, cloth, birdsong.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "haze"
+   ],
+   "ambience": [
+    "stream",
+    "birds_dawn"
+   ],
+   "effects": [
+    [
+     "wood_knock",
+     5.6,
+     -10
+    ],
+    [
+     "wood_knock",
+     6.3,
+     -12
+    ]
+   ]
+  },
+  {
+   "id": "B09",
+   "act": "act2",
+   "start": 254.0,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "身登青云梯。",
+   "line_en": "I mounted the ladder of blue clouds.",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "an impossibly steep stone stairway carved along a knife-edge mountain ridge climbing straight up into luminous blue clouds, a small figure in white robes climbing, twisted pines, sheer drops on both sides, morning light, low angle, vertigo, epic scale",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. An impossibly steep stone stairway climbs a knife-edge ridge straight up into luminous blue clouds. A small white-robed figure climbs steadily, sheer drops on both sides. He climbs; clouds part above him to show the stairway continuing; pine branches toss in the wind. Camera: Tilt Up at slow speed. Sound: Wind on the ridge, clogs striking stone, his breath.",
+   "camera": "tilt_up",
+   "atmosphere": [
+    "clouds_drift",
+    "mist",
+    "godrays"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": [
+    [
+     "wood_knock",
+     0.8,
+     -14
+    ],
+    [
+     "wood_knock",
+     1.5,
+     -15
+    ],
+    [
+     "wood_knock",
+     2.2,
+     -16
+    ]
+   ]
+  },
+  {
+   "id": "B10",
+   "act": "act2",
+   "start": 266.0,
+   "seconds": 12.0,
+   "transition": "dissolve",
+   "line_zh": "半壁见海日，",
+   "line_en": "Halfway up the cliff I saw the sun rise from the sea;",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "halfway up a sheer cliff, a poet in white robes standing on a narrow ledge watching a huge red sun rise out of the sea beyond a sea of clouds, the whole sky vermilion and gold, long rays of light, the cliff face glowing, seen from behind",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Halfway up a sheer cliff, Li Bai stands on a narrow ledge, seen from behind, as a huge red sun rises out of the sea beyond the clouds and floods the sky vermilion and gold. The sun lifts clear of the horizon; light races across the cloud sea and up the cliff; he raises a hand to shade his eyes. Camera: Pull Out at slow speed. Sound: Open wind, far below the hush of the sea.",
+   "camera": "pull",
+   "atmosphere": [
+    "godrays",
+    "bloom",
+    "clouds_drift"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": [
+    [
+     "gong",
+     0.4,
+     -12
+    ]
+   ]
+  },
+  {
+   "id": "B11",
+   "act": "act2",
+   "start": 278.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "空中闻天鸡。",
+   "line_en": "in the air I heard the Cock of Heaven crow.",
+   "line_at": 4.2,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a magnificent golden rooster with long shimmering tail feathers perched at the top of a gigantic ancient tree on a mountain summit, crowing toward the rising sun, sunrise clouds, backlit rim light, mythic",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. At the top of a gigantic ancient tree on a summit, a magnificent golden rooster with long shimmering tail feathers stretches up and crows toward the rising sun. The rooster beats its wings, throws back its head and crows; its tail feathers blaze in the backlight. Camera: Push In at slow speed. Sound: A great ringing cockcrow rolling across the sky, answered faintly from far away.",
+   "camera": "push",
+   "atmosphere": [
+    "godrays",
+    "bloom"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": [
+    [
+     "rooster",
+     0.6,
+     -5
+    ],
+    [
+     "rooster_far",
+     7.6,
+     -14
+    ]
+   ]
+  },
+  {
+   "id": "B12",
+   "act": "act2",
+   "start": 288.0,
+   "seconds": 8.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "Li Bai, a lean 45-year-old Chinese man of the Tang dynasty with high cheekbones and bright, lively eyes, black hair tied in a topknot with a wooden hairpin and a few loose strands, a thin mustache and a long, thin, wispy black goatee reaching his chest, wearing a layered Tang dynasty scholar's robe of off-white silk with a crossed collar, very wide flowing sleeves and a pale grey-blue sash, standing on a mountain ridge at sunrise, arms open, head thrown back laughing with joy, wind blowing his robes and hair, a sea of clouds below, golden backlight, medium shot",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Medium shot: Li Bai on the ridge at sunrise, arms open, head thrown back, laughing with joy as the wind tears at his robes and hair. He spreads his arms and laughs; sleeves and hair whip in the wind; clouds flow below. Camera: Arc Shot to the left with small amplitude. Sound: Wind and his open laughter echoing.",
+   "camera": "arc_l",
+   "atmosphere": [
+    "godrays",
+    "bloom"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": []
+  },
+  {
+   "id": "C01",
+   "act": "act3",
+   "start": 296.0,
+   "seconds": 11.0,
+   "transition": "dissolve",
+   "line_zh": "千岩万转路不定，",
+   "line_en": "A thousand crags, ten thousand turns — no path was certain;",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "aerial view of a labyrinth of countless jagged rock pinnacles and winding mountain paths, stone steps twisting between cliffs, strange twisted pines, drifting mist, a small figure in white robes walking, late afternoon light",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. From above: a labyrinth of countless jagged pinnacles, stone steps twisting and doubling back between cliffs, mist drifting through. A small white-robed figure walks, turns, and turns again. He follows a path that bends back on itself; mist closes one way and opens another. Camera: Arc Shot to the right with small amplitude. Sound: Wind among rocks, a few birds, footsteps on stone.",
+   "camera": "arc_r",
+   "atmosphere": [
+    "mist",
+    "clouds_drift"
+   ],
+   "ambience": [
+    "wind_soft",
+    "birds_day"
+   ],
+   "effects": []
+  },
+  {
+   "id": "C02",
+   "act": "act3",
+   "start": 307.0,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "迷花倚石忽已暝。",
+   "line_en": "dazed by flowers, leaning on a rock, I found night had fallen.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a poet in white robes leaning against a mossy boulder, gazing at strange luminous mountain flowers, azaleas and orchids glowing in the last light, behind him the valley already sinking into deep blue dusk, dreamlike",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Li Bai leans against a mossy boulder, lost in gazing at strange luminous flowers. Behind him the light drains from the valley; when he looks up it is already dusk. Petals drift; the warm light fades to blue; he lifts his head and realises night has fallen. Camera: Push In with small amplitude at slow speed. Sound: Soft wind; birdsong thins out and night insects begin.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "dim_to_dusk",
+    "petals"
+   ],
+   "ambience": [
+    "wind_soft",
+    "night_insects"
+   ],
+   "effects": []
+  },
+  {
+   "id": "C03",
+   "act": "act3",
+   "start": 318.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "熊咆龙吟殷岩泉，",
+   "line_en": "Bears roared and dragons moaned, shaking the rocks and springs;",
+   "line_at": 3.2,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "night in a mountain ravine, a huge black bear standing on a rock roaring beside a thundering waterfall, in the dark pool below the coils of a Chinese dragon stirring under the water with glowing eyes, spray, cold blue-black, terrifying",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Night in a ravine. A huge black bear rears on a rock and roars beside a thundering waterfall; in the black pool below, the coils of a dragon stir beneath the surface, eyes glowing. The bear roars, spray flying; the water bulges as the dragon turns; pebbles jump on the rocks. Camera: Push In at slow speed. Sound: A bear's roar, the waterfall, then a long deep moan from under the water that shakes the stones.",
+   "camera": "push",
+   "atmosphere": [
+    "mist",
+    "shake_small",
+    "spray"
+   ],
+   "ambience": [
+    "waterfall_near",
+    "wind_strong"
+   ],
+   "effects": [
+    [
+     "bear_roar",
+     0.5,
+     -4
+    ],
+    [
+     "dragon_moan",
+     5.8,
+     -5
+    ]
+   ]
+  },
+  {
+   "id": "C04",
+   "act": "act3",
+   "start": 328.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "栗深林兮惊层巅。",
+   "line_en": "the deep woods shuddered, the layered peaks trembled.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a dark ancient forest shuddering in a violent wind, birds bursting from the treetops, leaves flying, towering layered peaks above with falling rocks, a poet in white robes looking up in alarm, stormy dusk light",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. The deep forest shudders in a violent wind: birds burst from the treetops, leaves fly, rocks fall from the layered peaks above. Li Bai looks up in alarm. Trees thrash; a flock of birds erupts; he staggers and looks up as stones clatter down. Camera: Handheld, with small-amplitude Shake. Sound: Roaring wind in the trees, wings, falling stones.",
+   "camera": "handheld",
+   "atmosphere": [
+    "leaves_fast",
+    "shake_small"
+   ],
+   "ambience": [
+    "wind_strong",
+    "forest_roar"
+   ],
+   "effects": [
+    [
+     "rockfall",
+     5.5,
+     -10
+    ]
+   ]
+  },
+  {
+   "id": "C05",
+   "act": "act3",
+   "start": 338.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "云青青兮欲雨，",
+   "line_en": "Dark, dark the clouds, heavy with rain;",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "towering black-blue storm clouds piling up over dark mountains, heavy with rain, strange dark teal light, curtains of rain beginning in the distance, ominous wide shot",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Black-blue storm clouds pile up over the dark mountains, heavy with rain; curtains of rain begin to fall in the distance. Clouds boil and thicken; the light sinks to dark teal; rain veils the far ridges. Camera: Push In with small amplitude at slow speed. Sound: Rising wind, the first rain, distant thunder.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "clouds_fast",
+    "rain_light"
+   ],
+   "ambience": [
+    "wind_strong",
+    "rain_light"
+   ],
+   "effects": [
+    [
+     "thunder_far",
+     6.5,
+     -8
+    ]
+   ]
+  },
+  {
+   "id": "C06",
+   "act": "act3",
+   "start": 348.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "水澹澹兮生烟。",
+   "line_en": "the waters heaved and breathed out mist.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a dark mountain lake with heaving restless water, white mist and vapour rising from the surface, black cliffs all around, eerie dim light, low angle close to the water",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Low over a dark mountain lake: the water heaves restlessly and white mist rises from its surface between black cliffs. Slow black swells; vapour lifts and thickens until it veils the cliffs. Camera: Truck Left at slow speed. Sound: Heavy water moving, rain on the surface, low thunder.",
+   "camera": "truck_l",
+   "atmosphere": [
+    "fog_rise",
+    "water_shimmer",
+    "rain_light"
+   ],
+   "ambience": [
+    "water_heavy",
+    "rain_light"
+   ],
+   "effects": []
+  },
+  {
+   "id": "C07",
+   "act": "act3",
+   "start": 358.0,
+   "seconds": 9.0,
+   "transition": "flash",
+   "line_zh": "列缺霹雳，",
+   "line_en": "Lightning split the sky — thunder —",
+   "line_at": 1.8,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a gigantic bolt of lightning splitting a black sky above jagged mountain peaks, blinding white light illuminating storm clouds and rain, a tiny figure in white robes on a ridge, dramatic",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. A gigantic bolt of lightning splits the black sky above jagged peaks, blinding white, lighting the storm clouds from within. A tiny white-robed figure stands on a ridge. Lightning forks again and again; rain drives sideways; each flash freezes the mountains in white. Camera: Handheld, with small-amplitude Shake. Sound: An ear-splitting crack of thunder, driving rain.",
+   "camera": "handheld",
+   "atmosphere": [
+    "lightning",
+    "rain",
+    "shake_small"
+   ],
+   "ambience": [
+    "rain_heavy",
+    "wind_strong"
+   ],
+   "effects": [
+    [
+     "thunder_crack",
+     0.3,
+     -1
+    ],
+    [
+     "thunder_crack",
+     5.2,
+     -4
+    ]
+   ]
+  },
+  {
+   "id": "C08",
+   "act": "act3",
+   "start": 367.0,
+   "seconds": 10.0,
+   "transition": "cut",
+   "line_zh": "丘峦崩摧。",
+   "line_en": "and the hills came crashing down.",
+   "line_at": 2.2,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "mountain peaks collapsing in a storm, huge cliffs breaking apart, an avalanche of boulders and dust plunging into a gorge, lightning-lit rain, a poet in white robes shielding himself with his sleeve on a ledge, cataclysm",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. The mountains give way: cliffs split and slide, an avalanche of boulders and dust plunges into the gorge in lightning-lit rain. On a ledge, Li Bai shields his face with his sleeve. A whole cliff face shears off and falls; dust boils up; the ground shakes. Camera: Handheld, with small-amplitude Shake. Sound: The roar of collapsing rock, thunder, wind.",
+   "camera": "handheld",
+   "atmosphere": [
+    "shake_heavy",
+    "dust",
+    "rain",
+    "lightning"
+   ],
+   "ambience": [
+    "rain_heavy",
+    "wind_strong"
+   ],
+   "effects": [
+    [
+     "rockfall",
+     0.2,
+     -2
+    ],
+    [
+     "rumble_low",
+     0.0,
+     -3
+    ],
+    [
+     "thunder_crack",
+     6.0,
+     -6
+    ]
+   ]
+  },
+  {
+   "id": "C09",
+   "act": "act3",
+   "start": 377.0,
+   "seconds": 12.0,
+   "transition": "dissolve",
+   "line_zh": "洞天石扉，",
+   "line_en": "The stone gates of the grotto-heaven",
+   "line_at": 4.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "through settling dust and mist, a colossal pair of ancient stone doors set into a sheer cliff face, hundreds of feet tall, carved with dragons and cloud patterns, a thin line of golden light glowing in the crack between them, a tiny man in white robes standing before them, dark storm light, awe",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. As dust and mist settle, a colossal pair of stone doors stands revealed in the cliff, hundreds of feet tall, carved with dragons and clouds. A thin line of golden light glows in the crack between them. Li Bai stands tiny before them. Dust clears from the carvings; the seam of light pulses; small stones trickle down the doors. Camera: Tilt Up at slow speed. Sound: Settling rubble, a deep sub-bass hum from behind the stone.",
+   "camera": "tilt_up",
+   "atmosphere": [
+    "dust",
+    "mist",
+    "glow_seam"
+   ],
+   "ambience": [
+    "wind_soft",
+    "rumble_bed"
+   ],
+   "effects": []
+  },
+  {
+   "id": "C10",
+   "act": "act3",
+   "start": 389.0,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "訇然中开。",
+   "line_en": "burst open with a roar.",
+   "line_at": 2.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "colossal stone doors in a cliff swinging open, blinding golden light and luminous clouds pouring out through the widening gap, rays of light cutting through dust, a tiny silhouette of a man in robes before the gate, epic and awe-inspiring",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. The colossal stone doors crack apart and swing open with a boom; blinding golden light and luminous cloud pour through the widening gap, rays cutting through the dust. Li Bai is a tiny silhouette before it. The doors grind open; light floods out and swallows the frame; his robes blow back in the radiant wind. Camera: Push In at slow speed. Sound: Stone grinding on stone, a huge resonant boom, then a rising shimmer.",
+   "camera": "push",
+   "atmosphere": [
+    "bloom_grow",
+    "dust",
+    "godrays",
+    "shake_small",
+    "white_out"
+   ],
+   "ambience": [
+    "rumble_bed"
+   ],
+   "effects": [
+    [
+     "stone_boom",
+     3.6,
+     0
+    ],
+    [
+     "rumble_low",
+     3.6,
+     -4
+    ],
+    [
+     "bell_bronze",
+     8.5,
+     -8
+    ]
+   ]
+  },
+  {
+   "id": "D01",
+   "act": "act4",
+   "start": 401.0,
+   "seconds": 12.0,
+   "transition": "white_in",
+   "line_zh": "青冥浩荡不见底，",
+   "line_en": "A blue void, boundless and bottomless;",
+   "line_at": 3.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a boundless azure void beyond a stone threshold, endless luminous blue sky above and below with no ground, drifting clouds far beneath, a poet in white robes standing at the edge of a cliff looking into infinity, celestial light, vast emptiness",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Beyond the gate: a boundless azure void, luminous sky above and below with no ground, clouds drifting far beneath. Li Bai stands at the stone threshold looking into infinity. He steps to the edge; clouds drift far below his feet; light breathes through the blue. Camera: Push In at slow speed. Sound: A vast, soft, airy stillness with a faint shimmering tone.",
+   "camera": "push",
+   "atmosphere": [
+    "clouds_drift",
+    "bloom"
+   ],
+   "ambience": [
+    "air_celestial"
+   ],
+   "effects": []
+  },
+  {
+   "id": "D02",
+   "act": "act4",
+   "start": 413.0,
+   "seconds": 13.0,
+   "transition": "cut",
+   "line_zh": "日月照耀金银台。",
+   "line_en": "sun and moon together blazed on terraces of silver and gold.",
+   "line_at": 3.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "floating celestial palaces and terraces of gold and silver standing on islands of cloud, the sun and the crescent moon both shining in the same sky, radiant light, rainbow halos, waterfalls of light, a Chinese Daoist heaven, epic wide shot",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Palaces and terraces of gold and silver float on islands of cloud. The sun and the moon shine together in the same sky, ringed with rainbow halos; waterfalls of light pour between the terraces. The camera arcs past the terraces; sun and moon glint on gold and silver; cloud islands drift. Camera: Arc Shot to the right with small amplitude. Sound: Soft celestial air, distant bronze bells.",
+   "camera": "arc_r",
+   "atmosphere": [
+    "bloom",
+    "godrays",
+    "sparkle",
+    "clouds_drift"
+   ],
+   "ambience": [
+    "air_celestial"
+   ],
+   "effects": [
+    [
+     "bell_bronze",
+     0.5,
+     -8
+    ],
+    [
+     "bell_bronze",
+     2.0,
+     -11
+    ]
+   ]
+  },
+  {
+   "id": "D03",
+   "act": "act4",
+   "start": 426.0,
+   "seconds": 8.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "Li Bai, a lean 45-year-old Chinese man of the Tang dynasty with high cheekbones and bright, lively eyes, black hair tied in a topknot with a wooden hairpin and a few loose strands, a thin mustache and a long, thin, wispy black goatee reaching his chest, wearing a layered Tang dynasty scholar's robe of off-white silk with a crossed collar, very wide flowing sleeves and a pale grey-blue sash, walking across a bridge of light and cloud toward golden palaces, his face lit with wonder, golden rim light, medium shot",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Medium shot: Li Bai walks across a bridge of light and cloud toward the golden palaces, his face open with wonder. He walks slowly, looking up and around; light moves across his face; cloud curls around his feet. Camera: Truck Right at slow speed. Sound: Soft celestial air, his footsteps silent.",
+   "camera": "truck_r",
+   "atmosphere": [
+    "bloom",
+    "sparkle"
+   ],
+   "ambience": [
+    "air_celestial"
+   ],
+   "effects": []
+  },
+  {
+   "id": "D04",
+   "act": "act4",
+   "start": 434.0,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "霓为衣兮风为马，",
+   "line_en": "Clad in rainbows, riding the wind,",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "Chinese celestial deities, the lords of the clouds, wearing flowing robes woven of rainbow light, riding the wind through the sky with long ribbons streaming, graceful and luminous among bright clouds",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. The lords of the clouds appear: celestial figures in flowing robes woven of rainbow light ride the wind itself across the sky, ribbons streaming behind them. They sweep past on the wind, robes and ribbons rippling with shifting colour. Camera: Truck Left at slow speed. Sound: A rushing, musical wind and the flutter of silk.",
+   "camera": "truck_l",
+   "atmosphere": [
+    "bloom",
+    "sparkle",
+    "wind_streaks"
+   ],
+   "ambience": [
+    "air_celestial",
+    "wind_soft"
+   ],
+   "effects": []
+  },
+  {
+   "id": "D05",
+   "act": "act4",
+   "start": 446.0,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "云之君兮纷纷而来下。",
+   "line_en": "the lords of the clouds came streaming down.",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a great procession of hundreds of celestial beings in flowing bright robes descending from the upper sky in a spiral through golden clouds, banners and ribbons, seen from below, rays of light",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Seen from below: hundreds of celestial beings in bright flowing robes descend from the upper sky in a great spiral through golden clouds, banners and ribbons trailing. The procession spirals down toward the camera, figure after figure emerging from the light. Camera: Pedestal Down at slow speed. Sound: Silk in the wind, faint chimes.",
+   "camera": "ped_down",
+   "atmosphere": [
+    "bloom",
+    "godrays",
+    "sparkle"
+   ],
+   "ambience": [
+    "air_celestial"
+   ],
+   "effects": []
+  },
+  {
+   "id": "D06",
+   "act": "act4",
+   "start": 458.0,
+   "seconds": 6.083333333333333,
+   "transition": "cut",
+   "line_zh": "虎鼓瑟兮鸾回车，",
+   "line_en": "Tigers plucked the zithers, phoenixes wheeled the chariots;",
+   "line_at": 4.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a majestic white tiger sitting on a cloud terrace plucking the strings of a long ancient Chinese zither with its paw, a celestial palace behind, golden light, mythic, detailed fur",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. On a cloud terrace a majestic white tiger sits before a long ancient zither and plucks its strings with one great paw. The tiger's paw draws across the strings; its tail curls; the strings shimmer. Camera: Push In with small amplitude at slow speed. Sound: Deep resonant zither notes plucked one by one.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "bloom",
+    "sparkle"
+   ],
+   "ambience": [
+    "air_celestial"
+   ],
+   "effects": [
+    [
+     "zither_pluck",
+     0.8,
+     -8
+    ],
+    [
+     "zither_pluck",
+     2.2,
+     -10
+    ],
+    [
+     "zither_pluck",
+     3.2,
+     -12
+    ]
+   ]
+  },
+  {
+   "id": "D07",
+   "act": "act4",
+   "start": 464.0833333333333,
+   "seconds": 9.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "luan phoenixes with long iridescent tail feathers pulling a jade and gold chariot wheeling through luminous clouds, celestial riders, streaming ribbons, radiant light",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Luan phoenixes with long iridescent tails draw a chariot of jade and gold, wheeling it round through luminous cloud. The phoenixes bank and the chariot swings round in a wide arc, feathers flashing. Camera: Arc Shot to the left with small amplitude. Sound: Great wings beating, a high clear phoenix cry, chariot bells.",
+   "camera": "arc_l",
+   "atmosphere": [
+    "bloom",
+    "sparkle",
+    "wind_streaks"
+   ],
+   "ambience": [
+    "air_celestial",
+    "wind_soft"
+   ],
+   "effects": [
+    [
+     "phoenix_cry",
+     1.5,
+     -10
+    ]
+   ]
+  },
+  {
+   "id": "D08",
+   "act": "act4",
+   "start": 473.0833333333333,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "仙之人兮列如麻。",
+   "line_en": "the immortals stood in ranks, thick as hemp.",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "countless immortals in flowing robes standing in endless ranks on tiers of cloud terraces and golden stairways, thousands of figures receding into radiant haze, banners, a vast celestial court, epic wide shot from above",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. A vast celestial court: countless immortals stand in endless ranks on tiers of cloud terraces and golden stairways, thousands of figures receding into radiant haze. The camera pulls back to reveal rank upon rank; all of them turn toward Li Bai. Camera: Pull Out at slow speed. Sound: A vast soft presence, bells, the murmur of a multitude.",
+   "camera": "pull",
+   "atmosphere": [
+    "bloom",
+    "godrays",
+    "sparkle"
+   ],
+   "ambience": [
+    "air_celestial"
+   ],
+   "effects": [
+    [
+     "bell_bronze",
+     0.4,
+     -9
+    ],
+    [
+     "gong",
+     6.0,
+     -14
+    ]
+   ]
+  },
+  {
+   "id": "D09",
+   "act": "act4",
+   "start": 485.0833333333333,
+   "seconds": 9.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "Li Bai, a lean 45-year-old Chinese man of the Tang dynasty with high cheekbones and bright, lively eyes, black hair tied in a topknot with a wooden hairpin and a few loose strands, a thin mustache and a long, thin, wispy black goatee reaching his chest, wearing a layered Tang dynasty scholar's robe of off-white silk with a crossed collar, very wide flowing sleeves and a pale grey-blue sash, laughing with pure joy, raising a jade cup among smiling celestial beings in rainbow robes, golden light, petals of light falling, close-up",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Close-up: Li Bai, laughing with pure joy, raises a jade cup among smiling celestial beings in rainbow robes as petals of light fall. He lifts the cup in a toast and laughs; petals of light fall around him. Camera: Push In with small amplitude at slow speed. Sound: Laughter, soft bells — the happiest moment of the dream.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "bloom",
+    "sparkle",
+    "petals"
+   ],
+   "ambience": [
+    "air_celestial"
+   ],
+   "effects": []
+  },
+  {
+   "id": "E01",
+   "act": "act5",
+   "start": 494.0833333333333,
+   "seconds": 8.0,
+   "transition": "cut",
+   "line_zh": "忽魂悸以魄动，",
+   "line_en": "Suddenly my soul shuddered, my spirit shook —",
+   "line_at": 1.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": null,
+   "reuses_still": "D09",
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. The radiant vision shudders and fractures like a reflection in broken water: cracks of darkness spread across the golden clouds, the jade cup falls from Li Bai's hand, and the light drains away. The image splinters and collapses into darkness. Camera: Handheld, with small-amplitude Shake. Sound: A sharp crystalline shatter, two heavy heartbeats, silence.",
+   "camera": "handheld",
+   "atmosphere": [
+    "fracture",
+    "shake_small",
+    "black_out"
+   ],
+   "ambience": [
+    "rumble_bed"
+   ],
+   "effects": [
+    [
+     "shatter",
+     0.6,
+     -3
+    ],
+    [
+     "heartbeat",
+     0.2,
+     -6
+    ],
+    [
+     "heartbeat",
+     1.6,
+     -6
+    ],
+    [
+     "heartbeat",
+     3.0,
+     -8
+    ]
+   ]
+  },
+  {
+   "id": "E02",
+   "act": "act5",
+   "start": 502.0833333333333,
+   "seconds": 10.0,
+   "transition": "fade_in_fast",
+   "line_zh": "恍惊起而长嗟。",
+   "line_en": "I started up, and heaved a long sigh.",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "Li Bai, a lean 45-year-old Chinese man of the Tang dynasty with high cheekbones and bright, lively eyes, black hair tied in a topknot with a wooden hairpin and a few loose strands, a thin mustache and a long, thin, wispy black goatee reaching his chest, wearing a layered Tang dynasty scholar's robe of off-white silk with a crossed collar, very wide flowing sleeves and a pale grey-blue sash, jolting awake on a bamboo mat in a dim wooden room at grey dawn, half sitting up, startled wide eyes, one hand on his chest, cold blue-grey light from a paper window, a burnt-out candle",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Grey dawn in a dim wooden room. Li Bai jolts awake on a bamboo mat, half sits up with wide startled eyes, a hand on his chest — then his shoulders sink and he lets out a long sigh. He starts up, gasping, looks around the empty room, and exhales a long breath that shows in the cold air. Camera: Handheld, with small-amplitude Shake. Sound: A gasp, cloth and bamboo creaking, then a long sigh in a silent room.",
+   "camera": "handheld",
+   "atmosphere": [
+    "haze"
+   ],
+   "ambience": [
+    "room_cold",
+    "birds_dawn_sparse"
+   ],
+   "effects": []
+  },
+  {
+   "id": "E03",
+   "act": "act5",
+   "start": 512.0833333333334,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "惟觉时之枕席，",
+   "line_en": "Waking, there was only my pillow and mat;",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "close-up of a simple wooden pillow and a woven bamboo sleeping mat in cold grey dawn light, a man's hand resting on the mat, a burnt-out candle stub and an overturned wine cup beside it, muted colours, stillness",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Close-up in cold grey light: a wooden pillow, a woven bamboo mat, his hand resting on it; beside it a burnt-out candle stub and an overturned wine cup. His fingers press the mat as if to make sure it is real; a last thread of smoke rises from the candle. Camera: Truck Right at slow speed. Sound: Near silence; one distant bird.",
+   "camera": "truck_r",
+   "atmosphere": [
+    "haze"
+   ],
+   "ambience": [
+    "room_cold"
+   ],
+   "effects": []
+  },
+  {
+   "id": "E04",
+   "act": "act5",
+   "start": 523.0833333333334,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": "失向来之烟霞。",
+   "line_en": "the mist and rose-clouds of a moment past were gone.",
+   "line_at": 2.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "view through an open wooden lattice window onto a grey misty lake at dawn, plain and empty, a poet in a pale robe seen from behind looking out, muted desaturated colours, melancholy",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Through an open lattice window: a plain grey lake in morning mist. Li Bai, seen from behind, looks out. For a moment the rose-gold clouds of the dream shimmer over the water, then fade to grey. The ghost of rose-gold cloud appears over the lake and dissolves; only mist remains. Camera: Push In with small amplitude at slow speed. Sound: Water lapping, a faint breeze through the window.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "mist",
+    "ghost:A04"
+   ],
+   "ambience": [
+    "room_cold",
+    "water_lap"
+   ],
+   "effects": []
+  },
+  {
+   "id": "E05",
+   "act": "act5",
+   "start": 534.0833333333334,
+   "seconds": 12.0,
+   "transition": "dissolve",
+   "line_zh": "世间行乐亦如此，",
+   "line_en": "So it is with every joy of this world:",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a poet in a pale robe walking alone along a riverbank at dawn, tall reeds, a lantern pavilion behind him, thin mist, pale gold light just touching the horizon, wide shot",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Wide shot at dawn: Li Bai walks alone along the riverbank through tall reeds, the pavilion where his friends still sleep behind him, pale gold light just touching the horizon. He walks slowly; reeds bend in the breeze; the first light spreads along the water. Camera: Truck Left at slow speed. Sound: A broad river moving, reeds, dawn birds.",
+   "camera": "truck_l",
+   "atmosphere": [
+    "mist",
+    "godrays"
+   ],
+   "ambience": [
+    "river",
+    "birds_dawn"
+   ],
+   "effects": []
+  },
+  {
+   "id": "E06",
+   "act": "act5",
+   "start": 546.0833333333334,
+   "seconds": 13.0,
+   "transition": "cut",
+   "line_zh": "古来万事东流水。",
+   "line_en": "since ancient times, all things flow east like water.",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a great river flowing east toward the rising sun, broad shining water stretching to the horizon, fallen flower petals and leaves drifting on the current, distant sails, golden light on the water, low angle",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Low over a great river flowing east toward the rising sun: broad shining water to the horizon, fallen petals and leaves carried away on the current, distant sails. The current carries petals past the camera toward the sun; light breaks on the ripples. Camera: Push In at slow speed. Sound: The steady rush of a great river.",
+   "camera": "push",
+   "atmosphere": [
+    "water_shimmer",
+    "petals_water",
+    "godrays"
+   ],
+   "ambience": [
+    "river"
+   ],
+   "effects": []
+  },
+  {
+   "id": "E07",
+   "act": "act5",
+   "start": 559.0833333333334,
+   "seconds": 8.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": null,
+   "reuses_still": "E06",
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. On the surface of the river the memory of the throne hall appears — the rows of bowing officials rippling in the water — and is carried away downstream. The reflection of the court wavers, breaks apart and flows away. Camera: Push In with small amplitude at slow speed. Sound: The river; a single distant stone chime.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "ripple_memory:P02",
+    "water_shimmer"
+   ],
+   "ambience": [
+    "river"
+   ],
+   "effects": [
+    [
+     "chime_stone",
+     2.0,
+     -12
+    ]
+   ]
+  },
+  {
+   "id": "F01",
+   "act": "act6",
+   "start": 567.0833333333334,
+   "seconds": 12.0,
+   "transition": "dissolve",
+   "line_zh": "别君去兮何时还？",
+   "line_en": "I leave you now — who knows when I'll return?",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "morning on a country road beside a lake, a poet in an off-white robe with a sword at his hip and a travelling bundle on his back bowing with clasped hands in farewell to a group of scholar friends in silk robes, willow trees, golden morning light, long shadows",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Morning on the lakeside road under willows. Li Bai, sword at his hip and a bundle on his back, clasps his hands and bows in farewell to his friends, who bow in return. They bow to one another; a friend grips his forearm; willow branches sway in the light. Camera: Truck Right at slow speed. Sound: Birdsong, wind in the willows, the rustle of robes.",
+   "camera": "truck_r",
+   "atmosphere": [
+    "godrays",
+    "leaves"
+   ],
+   "ambience": [
+    "birds_day",
+    "wind_soft"
+   ],
+   "effects": []
+  },
+  {
+   "id": "F02",
+   "act": "act6",
+   "start": 579.0833333333334,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "且放白鹿青崖间，",
+   "line_en": "Let me loose a white deer among the green cliffs,",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a pure white deer with antlers standing on a ledge among towering green cliffs and waterfalls, mist, lush moss and pines, sunbeams, mythical and serene, the deer lifting its head",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Among towering green cliffs and waterfalls, a pure white deer with antlers stands on a mossy ledge in a shaft of sun and lifts its head. The deer raises its head and looks toward the camera; mist drifts across the cliffs. Camera: Push In with small amplitude at slow speed. Sound: A far waterfall, birds, a soft hoof on stone.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "mist",
+    "godrays",
+    "sparkle"
+   ],
+   "ambience": [
+    "waterfall_far",
+    "birds_day"
+   ],
+   "effects": []
+  },
+  {
+   "id": "F03",
+   "act": "act6",
+   "start": 591.0833333333334,
+   "seconds": 13.0,
+   "transition": "cut",
+   "line_zh": "须行即骑访名山。",
+   "line_en": "and ride it, when I must go, to the great mountains.",
+   "line_at": 3.0,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a poet in white robes riding a white deer along a high mountain trail toward great misty peaks, seen from behind, pines, a sea of clouds, golden light, epic journey",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Seen from behind: Li Bai rides the white deer along a high mountain trail toward great misty peaks, pines on either side, a sea of clouds below, golden light ahead. The deer steps lightly along the trail; his robes sway; the peaks ahead emerge from cloud. Camera: Push In at slow speed. Sound: Hooves on a stone path, wind, birds.",
+   "camera": "push",
+   "atmosphere": [
+    "mist",
+    "godrays",
+    "clouds_drift"
+   ],
+   "ambience": [
+    "wind_high",
+    "birds_day"
+   ],
+   "effects": []
+  },
+  {
+   "id": "F04",
+   "act": "act6",
+   "start": 604.0833333333334,
+   "seconds": 10.0,
+   "transition": "dissolve",
+   "line_zh": "安能摧眉折腰事权贵，",
+   "line_en": "How could I lower my brow and bend my waist to serve the high and mighty —",
+   "line_at": 1.5,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "in a vast Tang dynasty imperial hall, court officials in crimson robes bowing low to the floor on both sides, one man in a pale robe walking away from the throne down the centre toward bright open doors, his back to the court, shafts of light",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Memory of the throne hall: officials in crimson bow low on both sides while Li Bai, alone, turns his back on the throne and walks down the centre toward the bright open doors. He walks steadily away from the throne; no one else lifts his head. Camera: Pull Out at slow speed. Sound: Echoing footsteps in a silent hall.",
+   "camera": "pull",
+   "atmosphere": [
+    "haze",
+    "godrays"
+   ],
+   "ambience": [
+    "room_hall"
+   ],
+   "effects": []
+  },
+  {
+   "id": "F05",
+   "act": "act6",
+   "start": 614.0833333333334,
+   "seconds": 12.0,
+   "transition": "cut",
+   "line_zh": "使我不得开心颜！",
+   "line_en": "and never again wear an open, joyful face!",
+   "line_at": 2.5,
+   "spoken_on_camera": [
+    "libai",
+    "使我不得开心颜！"
+   ],
+   "caption": null,
+   "still_prompt": "close-up of Li Bai, a lean 45-year-old Chinese man of the Tang dynasty with high cheekbones and bright, lively eyes, black hair tied in a topknot with a wooden hairpin and a few loose strands, a thin mustache and a long, thin, wispy black goatee reaching his chest, wearing a layered Tang dynasty scholar's robe of off-white silk with a crossed collar, very wide flowing sleeves and a pale grey-blue sash, on a mountain summit, wind blowing his hair and beard, proud defiant radiant face lifted to the sky, laughing, golden hour sunlight, clouds behind him, shallow depth of field",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Close-up on a mountain summit: wind in his hair and beard, Li Bai lifts his face to the sky and declares the last line, proud and defiant — then breaks into free, ringing laughter. He speaks the line to the sky, then laughs, hair and sleeves streaming in the wind. Camera: Push In with small amplitude at slow speed. Sound: Wind on the summit, his voice ringing out, then laughter.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "godrays",
+    "bloom"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": []
+  },
+  {
+   "id": "F06",
+   "act": "act6",
+   "start": 626.0833333333334,
+   "seconds": 14.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "aerial wide shot, a tiny poet in white robes standing with a white deer on a mountain summit above an endless sea of clouds and countless peaks under a golden sun, epic scale, majestic",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. The camera pulls back and up: Li Bai, tiny beside the white deer on the summit, above an endless sea of clouds and countless peaks under a golden sun. A sweeping aerial pull-back; clouds roll between the peaks; his laughter echoes away. Camera: Pull Out with large amplitude, rising. Sound: Great open wind; his laughter fading into the distance.",
+   "camera": "pull_big",
+   "atmosphere": [
+    "clouds_drift",
+    "godrays",
+    "bloom"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": [
+    [
+     "drum_deep",
+     0.3,
+     -6
+    ],
+    [
+     "gong",
+     0.35,
+     -10
+    ]
+   ]
+  },
+  {
+   "id": "F07",
+   "act": "act6",
+   "start": 640.0833333333334,
+   "seconds": 11.0,
+   "transition": "cut",
+   "line_zh": null,
+   "line_en": null,
+   "line_at": null,
+   "spoken_on_camera": null,
+   "caption": null,
+   "still_prompt": "a poet in white robes walking away along a mountain ridge into golden light with a white deer beside him, drinking from a wine gourd, sleeves blowing, silhouette, clouds",
+   "reuses_still": null,
+   "video_prompt": "Live-action, cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Li Bai walks away along the ridge into the golden light, the white deer beside him. He drinks from his gourd, tosses his sleeve, and goes on without looking back. Man and deer grow smaller along the ridge until the light takes them. Camera: Push In with small amplitude at slow speed. Sound: Wind, fading.",
+   "camera": "push_slow",
+   "atmosphere": [
+    "bloom",
+    "godrays",
+    "mist"
+   ],
+   "ambience": [
+    "wind_high"
+   ],
+   "effects": []
+  }
+ ]
+}

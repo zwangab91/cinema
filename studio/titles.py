@@ -75,16 +75,18 @@ def stack(lines, gap=10, align="center"):
     return out
 
 
-def backed(img, shadow=0.8, blur=7, outline=0.55, pad=28):
-    """Add a soft shadow and a thin dark edge so the text reads on any picture."""
+def backed(img, shadow=0.8, blur=7, outline=0.6, pad=28, scrim=0.34):
+    """Add a soft shadow, a thin dark edge and a faint dark haze so the text reads on any picture."""
     w, h = img.size
     canvas = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
     a = Image.new("L", canvas.size, 0)
     a.paste(img.getchannel("A"), (pad, pad))
     sh = a.filter(ImageFilter.GaussianBlur(blur)).point(lambda v: min(255, int(v * 1.8 * shadow)))
     ol = a.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.2)).point(lambda v: int(v * outline))
+    # the haze follows the shape of the lines rather than drawing a box
+    hz = a.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(pad * 0.42)).point(lambda v: min(255, int(v * 2.6 * scrim)))
     dark = Image.new("RGBA", canvas.size, (8, 6, 4, 0))
-    dark.putalpha(Image.fromarray(np.maximum(np.asarray(sh), np.asarray(ol))))
+    dark.putalpha(Image.fromarray(np.maximum(np.maximum(np.asarray(sh), np.asarray(ol)), np.asarray(hz))))
     canvas.alpha_composite(dark, (0, 2))
     canvas.alpha_composite(img, (pad, pad))
     return canvas
@@ -114,7 +116,7 @@ def subtitle(zh, en):
     """A line of the poem (or dialogue) with its translation, bottom centre."""
     rows = [line(zh, "zh_b", 56, IVORY, tracking=8, max_width=1640)]
     if en:
-        rows.append(line(en, "en_i", 37, PAPER, tracking=0.6, max_width=1700))
+        rows.append(line(en, "en_i", 38, PAPER, tracking=0.6, max_width=1700))
     img = backed(stack(rows, gap=6))
     return layer(img, (W - img.width) // 2, H - 58 - img.height + 28)
 
@@ -122,7 +124,7 @@ def subtitle(zh, en):
 def card(zh, en):
     """A caption that sets time and place, lower centre, a little larger than a subtitle."""
     z = line(zh, "zh", 52, IVORY, tracking=14, max_width=1640)
-    e = line(en, "en", 33, PAPER, tracking=2.2, max_width=1640)
+    e = line(en, "en_m", 35, PAPER, tracking=2.0, max_width=1640)
     rule = Image.new("RGBA", (150, 2), GOLD + (230,))
     img = backed(stack([z, rule, e], gap=14))
     return layer(img, (W - img.width) // 2, H - 70 - img.height + 28)
