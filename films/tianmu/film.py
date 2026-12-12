@@ -225,9 +225,10 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
     vo      – poem part id ("5b") or dialogue key spoken over this shot, starting at vo_at
     say     – on-camera spoken line for lip-synced generation (H3 spokenLine)
     still2  – a different second picture the shot dissolves into (flame -> moon)
-    pose2   – (what changes, at_seconds[, seconds the move takes[, at_seconds it is undone]]): the same
-              picture re-made with one thing changed (an actor's pose, an animal, a door); the 2.5D
-              renderer morphs to it at that moment, so that the move is seen to happen
+    pose2   – (what changes, at_seconds[, seconds the move takes[, at_seconds it is undone[, rocking]]]): the
+              same picture re-made with one thing changed (an actor's pose, an animal, a door); the 2.5D
+              renderer morphs to it at that moment, so that the move is seen to happen.  rocking = times
+              per second the pose rocks part of the way back while it is held (laughter)
     pre2    – (what was different before, at_seconds, seconds the change takes): the same picture re-made
               as it was earlier (another light, a door still shut); the shot starts on it and changes
               into the picture at that moment
@@ -281,7 +282,8 @@ SHOTS = {
           "His gaze toward the throne is proud and weary; cold window light falls across one side of his face.",
           cam="push_slow", fx=["haze"], grade="cold_gold", amb=["room_hall"], libai=True,
           card=("李白，供奉翰林，不肯向权贵低头。", "Li Bai, poet of the Hanlin Academy, would not bow to the powerful."),
-          pose2=("he has lifted his chin and his eyes have shifted to look past the camera into the distance, his mouth set in a faint defiant smile", 5.2, 1.8),
+          pose2=("he has lifted his chin a little and one corner of his closed mouth has risen in a faint, ironic half-smile; his eyes still look "
+                 "straight ahead, and his face, his moustache and his beard are exactly the same", 5.2, 0.9),
           motion="He slowly lifts his chin; dust motes drift in the light.",
           sound="Hushed hall ambience, faint fabric movement."),
         S("P04", 9,
@@ -302,6 +304,8 @@ SHOTS = {
           cam="push", fx=["snow", "bloom"], grade="cold_gold", amb=["wind_cold"],
           sfx=[("gate_boom", 6.5, -8)],
           card=("赐金放还 —— 他离开了长安。", "Paid off in gold and dismissed, he walked out of the capital."),
+          pose2=("the man in the off-white robe has walked on through the gate and is now a much smaller figure far away in the bright light "
+                 "beyond it, about to vanish into the glare; the guards and the gate are unchanged", 5.6, 4.0),
           motion="His robe and sash stream in the wind as he walks into the light; snow blows across the frame.",
           sound="Wind through the gateway, steady footsteps on stone, the heavy gate booming shut behind him."),
         S("P06", 9,
@@ -483,8 +487,9 @@ SHOTS = {
           motion="Light ripples over the stream bed; a gibbon swings from one branch to another and calls.",
           sound="Running water and the long rising calls of gibbons echoing in the valley."),
         S("B08", 9,
-          "close-up of a pair of ancient Chinese wooden clogs with two wooden teeth under each sole on a mossy wooden porch, a man's hand "
-          "in a white sleeve reaching down to put them on, dew, morning light, shallow depth of field",
+          "close-up of a pair of ancient Chinese wooden clog sandals standing on a mossy wooden porch: each is a flat thick wooden board with a plain cloth thong strap, "
+          "raised on two upright rectangular wooden slats set crosswise under the sole, a man's hand in a white sleeve reaching down to them, "
+          "dew, morning light, shallow depth of field",
           "Close-up on a mossy wooden porch: a pair of old wooden climbing clogs with two teeth under each sole. "
           "A hand in a white sleeve reaches down, and Li Bai steps into them.",
           cam="push_slow", fx=["haze"], grade="dawn_jade", amb=["stream", "birds_dawn"], vo="8a", vo_at=2.0, gloss="xiegongji",
@@ -498,6 +503,7 @@ SHOTS = {
           "A small white-robed figure climbs steadily, sheer drops on both sides.",
           cam="tilt_up", fx=["clouds_drift", "mist", "godrays"], grade="dawn_jade", amb=["wind_high"], vo="8b", vo_at=3.0,
           sfx=[("wood_knock", 0.8, -14), ("wood_knock", 1.5, -15), ("wood_knock", 2.2, -16)],
+          pose2=("the small figure in white robes has climbed much higher and is now far up the stairway near its top, smaller in the distance", 6.0, 4.5),
           motion="He climbs; clouds part above him to show the stairway continuing; pine branches toss in the wind.",
           sound="Wind on the ridge, clogs striking stone, his breath."),
         S("B10", 12,
@@ -507,6 +513,9 @@ SHOTS = {
           "beyond the clouds and floods the sky vermilion and gold.",
           cam="pull", fx=["godrays", "bloom", "clouds_drift"], grade="vermilion", amb=["wind_high"], vo="9a", vo_at=3.0,
           sfx=[("gong", 0.4, -12)], trans="dissolve",
+          pre2=("it is the moment before sunrise: the sun has not risen, there is no sun disc and there are no rays of light anywhere; the sky is dark violet "
+                "and deep red with only a thin band of orange glow along the horizon, and the cliffs, the man and the sea of clouds are dim and blue-grey "
+                "in the half-dark", 4.4, 5.0),
           motion="The sun lifts clear of the horizon; light races across the cloud sea and up the cliff; he raises a hand to shade his eyes.",
           sound="Open wind, far below the hush of the sea."),
         S("B11", 10,
@@ -515,7 +524,8 @@ SHOTS = {
           "At the top of a gigantic ancient tree on a summit, a magnificent golden rooster with long shimmering tail feathers "
           "stretches up and crows toward the rising sun.",
           cam="push", fx=["godrays", "bloom"], grade="vermilion", amb=["wind_high"], vo="9b", vo_at=4.2, gloss="tianji",
-          pose2=("the rooster has stretched its neck straight up and thrown its head back with its beak wide open, crowing, its chest swollen", 0.9, 0.7, 3.1),
+          pose2=("the rooster stands in exactly the same side-on position on the branch with the same long tail; only its neck is stretched upward "
+                 "and its head is thrown back with the beak wide open, crowing", 0.9, 0.6, 3.1),
           sfx=[("rooster", 0.6, -5), ("rooster_far", 7.6, -14)],
           motion="The rooster beats its wings, throws back its head and crows; its tail feathers blaze in the backlight.",
           sound="A great ringing cockcrow rolling across the sky, answered faintly from far away."),
@@ -524,7 +534,7 @@ SHOTS = {
           "wind blowing his robes and hair, a sea of clouds below, golden backlight, medium shot",
           "Medium shot: Li Bai on the ridge at sunrise, arms open, head thrown back, laughing with joy as the wind tears at his robes and hair.",
           cam="arc_l", fx=["godrays", "bloom"], grade="vermilion", amb=["wind_high"], libai=True,
-          pose2=("he has thrown his head further back with his eyes shut, laughing at the sky; his arms stay spread exactly as before", 3.4, 1.6, 6.4),
+          pose2=("he has thrown his head further back with his eyes shut, laughing at the sky; his arms stay spread exactly as before", 2.2, 0.7, 6.6, 2.3),
           motion="He spreads his arms and laughs; sleeves and hair whip in the wind; clouds flow below.",
           sound="Wind and his open laughter echoing."),
     ],
@@ -554,6 +564,7 @@ SHOTS = {
           "the coils of a dragon stir beneath the surface, eyes glowing.",
           cam="push", fx=["mist", "shake_small", "spray", "falls"], grade="storm", amb=["waterfall_near", "wind_strong"], vo="11a", vo_at=3.2,
           sfx=[("bear_roar", 0.5, -4), ("dragon_moan", 5.8, -5)], trans="cut",
+          pre2=("both bears have their mouths shut and their heads lowered, silent; everything else is unchanged", 0.7, 0.5),
           motion="The bear roars, spray flying; the water bulges as the dragon turns; pebbles jump on the rocks.",
           sound="A bear's roar, the waterfall, then a long deep moan from under the water that shakes the stones."),
         S("C04", 10,
@@ -699,7 +710,7 @@ SHOTS = {
           "petals of light falling, close-up",
           "Close-up: Li Bai, laughing with pure joy, raises a jade cup among smiling celestial beings in rainbow robes as petals of light fall.",
           cam="push_slow", fx=["bloom", "sparkle", "petals"], grade="celestial", amb=["air_celestial"], libai=True,
-          pose2=("he has lifted the jade cup high in a toast and tilted his head back, laughing with his eyes closed", 4.6, 1.6),
+          pose2=("he has lifted the jade cup high in a toast and tilted his head back, laughing with his eyes closed", 4.2, 1.2),
           motion="He lifts the cup in a toast and laughs; petals of light fall around him.",
           sound="Laughter, soft bells — the happiest moment of the dream."),
     ],
@@ -728,6 +739,7 @@ SHOTS = {
           "Close-up in cold grey light: a wooden pillow, a woven bamboo mat, his hand resting on it; beside it a burnt-out candle stub "
           "and an overturned wine cup.",
           cam="truck_r", fx=["haze"], grade="grey_dawn", amb=["room_cold"], vo="19a", vo_at=2.5,
+          pose2=("the candle has just gone out: there is no flame, the wick is black and a thin thread of grey smoke rises from it", 6.2, 1.6),
           motion="His fingers press the mat as if to make sure it is real; a last thread of smoke rises from the candle.",
           sound="Near silence; one distant bird."),
         S("E04", 11,
@@ -804,7 +816,7 @@ SHOTS = {
           "proud and defiant — then breaks into free, ringing laughter.",
           cam="push_slow", fx=["godrays", "bloom"], grade="clear_gold", amb=["wind_high"], libai=True, vo="22b", vo_at=2.5,
           say=("libai", "使我不得开心颜！"), trans="cut",
-          pose2=("he has thrown his head back in free, ringing laughter, eyes closed, mouth wide open laughing", 6.8),
+          pose2=("he has thrown his head back in free, ringing laughter, eyes closed, mouth wide open laughing", 6.8, 0.8, None, 2.2),
           motion="He speaks the line to the sky, then laughs, hair and sleeves streaming in the wind.",
           sound="Wind on the summit, his voice ringing out, then laughter."),
         S("F06", 14,
@@ -823,6 +835,8 @@ SHOTS = {
           "Li Bai walks away along the ridge into the golden light, the white deer beside him. He drinks from his gourd, "
           "tosses his sleeve, and goes on without looking back.",
           cam="push_slow", fx=["bloom", "godrays", "mist"], grade="clear_gold", amb=["wind_high"],
+          pose2=("the man and the white stag have walked much further away along the ridge path and are now two small figures in the distance, "
+                 "close to the low sun", 5.5, 5.0),
           motion="Man and deer grow smaller along the ridge until the light takes them.",
           sound="Wind, fading."),
     ],

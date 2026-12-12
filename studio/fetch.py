@@ -24,6 +24,11 @@ MODELS = {
     "clap-music": ("laion/larger_clap_music_and_speech", ["*.json", "*.txt", "pytorch_model.bin"]),
 }
 
+# single files that are not on the Hugging Face hub: name -> (url, file name)
+FILES = {
+    "raft": ("https://download.pytorch.org/models/raft_large_C_T_SKHT_V2-ff5fadd5.pth", "raft_large.pth"),
+}
+
 # Google Fonts family -> {weight/style: file name}; all SIL Open Font License
 FONTS = {
     "Noto Serif SC:wght@400;700": {"400": "NotoSerifSC-Regular.ttf", "700": "NotoSerifSC-Bold.ttf"},
@@ -53,13 +58,20 @@ def fonts():
 def models(names):
     from huggingface_hub import snapshot_download
     for name in names:
+        if name in FILES:
+            url, fname = FILES[name]
+            (models_dir() / name).mkdir(parents=True, exist_ok=True)
+            if not (models_dir() / name / fname).exists():
+                urllib.request.urlretrieve(url, models_dir() / name / fname)
+            print("model", name, "<-", url, flush=True)
+            continue
         repo, patterns = MODELS[name]
         snapshot_download(repo, local_dir=models_dir() / name, allow_patterns=patterns, max_workers=8)
         print("model", name, "<-", repo, flush=True)
 
 
 def main(argv=None):
-    want = (argv if argv is not None else sys.argv[1:]) or ["fonts", "samples", *MODELS]
+    want = (argv if argv is not None else sys.argv[1:]) or ["fonts", "samples", *MODELS, *FILES]
     if "fonts" in want:
         fonts()
     if "samples" in want:

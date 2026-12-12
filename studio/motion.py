@@ -253,8 +253,9 @@ def bolt(layer, rng, x0, y0=0, y1=None, width=2):
 def pose_flow(a, b):
     """Dense motion from still a to still b (same framing, the actor has moved): b(x + f(x)) ~ a(x).
 
-    Smoothed, and faded to zero where forward and backward estimates disagree or the jump is too
-    large to be a movement, so that those places fall back to a plain dissolve."""
+    The rough stand-in for studio.flow, used when a shot has no flow file.  Smoothed, and faded to zero
+    where forward and backward estimates disagree or the jump is too large to be a movement, so that
+    those places fall back to a plain dissolve."""
     h, w = a.shape[:2]
     k = 0.5
     ga = cv2.cvtColor(cv2.resize(a, None, fx=k, fy=k, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
@@ -271,7 +272,7 @@ def pose_flow(a, b):
 
 
 class Shot:
-    def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0):
+    def __init__(self, spec, img, depth, masks=None, img2=None, extra=None, seed=0, pflow=None):
         self.s = spec
         self.fx = set(f.split(":")[0] for f in spec["fx"])
         self.warp = Warper(img, depth, masks)
@@ -347,7 +348,7 @@ class Shot:
         self.gx, self.gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
         self.pflow = None
         if img2 is not None and (spec.get("pose2") or spec.get("pre2")):
-            self.pflow = pose_flow(img, img2)
+            self.pflow = pflow if pflow is not None else pose_flow(img, img2)
             hs, ws = img.shape[:2]
             self.sx, self.sy = np.meshgrid(np.arange(ws, dtype=np.float32), np.arange(hs, dtype=np.float32))
 
@@ -386,14 +387,20 @@ class Shot:
         if self.warp2 is not None:
             p2 = s.get("pose2") or s.get("pre2")
             if p2:
-                # (what changes, at, seconds the move takes, when it is undone again)
+                # (what changes, at, seconds the move takes, when it is undone again, rocking per second while it holds)
                 head = s.get("head", 0.0)
                 half = (p2[2] if len(p2) > 2 and p2[2] else 1.4) / 2
                 mix = float(sstep(p2[1] + head - half, p2[1] + head + half, t))
                 if s.get("pre2"):
                     mix = 1 - mix           # the shot starts on the re-made frame and becomes the picture
-                elif len(p2) > 3 and p2[3]:
-                    mix *= 1 - float(sstep(p2[3] + head - half, p2[3] + head + half, t))
+                else:
+                    if len(p2) > 3 and p2[3]:
+                        mix *= 1 - float(sstep(p2[3] + head - half, p2[3] + head + half, t))
+                    if len(p2) > 4 and p2[4]:
+                        # laughter: the pose rocks part of the way back and forth, a little unevenly
+                        tau = max(0.0, t - (p2[1] + head + half))
+                        ph = 2 * math.pi * (p2[4] * tau + 0.18 * math.sin(2 * math.pi * 0.41 * tau))
+                        mix *= 1 - 0.62 * (0.5 - 0.5 * math.cos(ph))
                 if mix >= 1:
                     src = self.warp2.img
                 elif mix > 0:
@@ -709,6 +716,19 @@ def load_assets(wd, spec):
     return img, depth, masks, img2
 
 
+def load_flow(wd, spec, shape):
+    """The motion between a shot's two key frames from studio.flow, or None if it is missing or older than they are."""
+    sid = spec["id"]
+    p = wd / "flow" / f"{sid}.npy"
+    if not (spec.get("pose2") or spec.get("pre2")) or spec.get("reuse") or not p.exists():
+        return None
+    stills = [wd / "stills" / f"{sid}.png", wd / "stills" / f"{sid}b.png"]
+    if any(not q.exists() or q.stat().st_mtime > p.stat().st_mtime for q in stills):
+        return None
+    f = np.load(p).astype(np.float32)
+    return f if f.shape[:2] == tuple(shape[:2]) else None
+
+
 def render_shot(film_dir, sid, dur=None, fps=24, preview=False, out=None, head=0.0):
     cv2.setNumThreads(1)
     film = load_film(film_dir)
@@ -718,7 +738,7 @@ def render_shot(film_dir, sid, dur=None, fps=24, preview=False, out=None, head=0
     if spec.get("reuse") and next(s for s in film.all_shots() if s["id"] == spec["reuse"]).get("pose2"):
         spec = dict(spec, reuse_last=True)
     img, depth, masks, img2 = load_assets(wd, spec)
-    shot = Shot(dict(spec, dur=dur, head=head), img, depth, masks, img2)
+    shot = Shot(dict(spec, dur=dur, head=head), img, depth, masks, img2, pflow=load_flow(wd, spec, img.shape))
     for f in spec["fx"]:
         if ":" in f:
             other = cv2.imread(str(wd / "stills" / f"{f.split(':')[1]}.png"))
