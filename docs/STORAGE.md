@@ -129,7 +129,23 @@ gcloud storage cp gs://gen-lang-client-0687362599-cinema/renders/films/tianmu/ou
 **Built** (tests: `tests/test_store.py`, offline against `tests/gcs_fake.py`): `studio/gcs.py`, `studio/store.py`
 (`python -m studio.store --help`), `scripts/setup_storage.sh`.
 
-**In the bucket:** nothing yet. The first save follows the owner's run of `scripts/setup_storage.sh`.
+**In the bucket** (saved and checked on 13 December 2026: 436 objects, 6.04 GB):
+
+| What | Version | Holds |
+|---|---|---|
+| `films/tianmu` | 1: the first cut (code at `ab18088`) | 9 records; 383 files, 2.24 GB (key frames and their earlier takes, depth, flow, voice takes and parts, score takes and cues, the 62 clips); its master kept beside the latest render, `renders/films/tianmu/out/tianmu.02ceec20.mp4` (0.79 GB) |
+| `films/tianmu` | 2: the second cut, the face acts in five shots (code at `cd14207`) | 9 records; 398 files, 3.04 GB (377 of them are version 1's objects; new: the six re-rendered clips and the acted faces); 8 renders, 2.11 GB: the master `out/tianmu.mp4`, the 1080p and 720p delivery copies, the mix and its four stems |
+| `experiments/tianmu_ltx_video` | 1: a local video model tried for real motion, rejected | 7 records (notes, prompts, settings, the scripts); 20 files, 12 MB (the five clips, contact sheets, run logs) |
+
+How it was checked: the size and MD5 of every object in the bucket's listing against hashes taken from the files on
+disk before the upload (433 objects, plus the 3 version records); every byte of all three versions read back and
+its SHA-256 compared (`verify --download`); the trial and both cuts' records restored with `pull` and compared with
+the originals. The same commands had first been run full-size against `tests/gcs_fake.py`, including a restore of
+the whole first cut.
+
+Not in the bucket, by the rules above: prompt-embedding caches, previews, check images and contact sheets of the
+work folder, rough cuts, the edit's parts, the first cut's delivery re-encodes (its master is kept), model weights
+and the CC0 sound library (both re-downloadable with `studio.fetch`).
 
 **Differs from storyvid's convention:** its own bucket; no site, so no drafts, locks, previews or signed links; no
 deletion rule; a version is an exact snapshot (storyvid carries a deleted file's entry forward); large files go up
