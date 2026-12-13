@@ -5,7 +5,10 @@
 #
 # The list follows the catalog of zwangab91/cinema-astra's docs/PIPELINE_DESIGN.md (commit bb2b78f), without its
 # ChatGPT image route. Request patterns and the first estimates come from zwangab91/storyvid (commit 109ee66c,
-# 2026-12-09); endpoints, limits and list prices were read again from the providers' own pages on 2026-12-13.
+# 2026-12-09). On 2026-12-13 they were compared with the providers' own pages: Google's guides, model list and
+# price list for the Gemini routes, and fal's published endpoint descriptions for the fal routes (fal's prices
+# are still StoryVid's estimates). Each entry's evidence_source says what its numbers rest on; docs/MODELS.md
+# ("Status") says where a request differs from what Google's guide shows.
 # An entry is something the studio knows how to ask for - not a claim that an account has access, that a request
 # was tried, or that the result is good. No route here has been run against a live account from this repository.
 #
@@ -166,7 +169,7 @@ unit = "gemini_usd"
 base = 0.03
 credit = "Gemini 3.8 Flash TTS"
 evidence_date = "2026-12-13"
-evidence_source = "StoryVid estimate per line; Google's price list: $0.50/M input and $9/M output until 2026-12-31, $1 and $18 from 2027-01-01"
+evidence_source = "StoryVid estimate per line; Google's price list: $0.50/M input and $9/M output until 2026-12-31, $1 and $18 from 2027-01-01. The voice is named as StoryVid and the guide's two-speaker example name it (prebuiltVoiceConfig.voiceName); the guide's one-speaker example writes voiceConfig.voice"
 transport = { prices = { input = 0.50, output = 9.00 } }
 
 [routes."runway:gemini-3.8-flash-tts"]
@@ -207,7 +210,7 @@ max_seconds = 30
 base = 0.04
 credit = "Lyria 3 Clip"
 evidence_date = "2026-12-13"
-evidence_source = "StoryVid's streamed request; Google's price list: $0.04 a clip of 30 seconds"
+evidence_source = "StoryVid's streamed request (Google's guide shows the same body sent to generateContent in one answer); Google's price list: $0.04 a clip of 30 seconds"
 transport = { surface = "stream", prompt_tail = "Instrumental only, no vocals." }
 
 # cinema-astra lists the next route as a handoff until its direct transport and price are checked. Google's pages
@@ -221,6 +224,20 @@ base = 0.08
 credit = "Lyria 3 Pro"
 evidence_date = "2026-12-13"
 evidence_source = "Google's Interactions API model list and price list ($0.08 a song); the length is the model's own (a couple of minutes, steered by the prompt) and is measured before a take is accepted"
+transport = { surface = "interactions", prompt_tail = "Instrumental only, no vocals.", length_in_prompt = true }
+
+# Not in cinema-astra's catalog. Google's pages (2026-12-13) call the two Lyria 3 models legacy and name this one as
+# the replacement for lyria-3-pro-preview (which has no shutdown date announced), so it is offered beside it and
+# asked for the same way; no request has been tried.
+[routes."gemini:lyria-3.5"]
+capability = "music"
+execution = "api"
+native_model = "lyria-3.5"
+unit = "gemini_usd"
+base = 0.08
+credit = "Lyria 3.5"
+evidence_date = "2026-12-13"
+evidence_source = "Google's music guide, Interactions API model list, deprecations page (the replacement named for lyria-3-pro-preview) and price list ($0.08 a song); the length is the model's own (a couple of minutes, steered by the prompt) and is measured before a take is accepted"
 transport = { surface = "interactions", prompt_tail = "Instrumental only, no vocals.", length_in_prompt = true }
 
 [routes."runway:lyria-3-clip"]

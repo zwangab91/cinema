@@ -2,9 +2,10 @@
 
 The request shapes are those of zwangab91/cinema-astra (commit bb2b78f), which took them from zwangab91/storyvid:
 Gemini pictures and voices through generateContent, Lyria clips as a stream, Omni video through the Interactions
-API; fal through its queue. Lyria's full-length model is asked for the way Google's guide shows it (Interactions).
-They are exercised here against recorded answers only (tests/test_models.py): no request has been sent to a live
-account from this repository.
+API; fal through its queue. Lyria's full-length models are asked for the way Google's guide shows it (Interactions).
+They were compared with Google's guides and fal's published endpoint descriptions on 2026-12-13 (docs/MODELS.md,
+"Status", lists the two places where Google's examples are written differently), and are exercised here against
+recorded answers only (tests/test_models.py): no request has been sent to a live account from this repository.
 
 Runway has no adapter: its routes are made by a connected tool from an exported request (studio.produce run).
 
@@ -215,8 +216,11 @@ class Fal:
 
 # ------------------------------------------------------------------------------------------------ answers
 def inline_parts(response: dict) -> list:
-    return [p.get("inlineData") or p.get("inline_data") for c in response.get("candidates", [])
-            for p in c.get("content", {}).get("parts", []) if p.get("inlineData") or p.get("inline_data")]
+    """The generated media in an answer. What a model marks as its own thinking is not a result: a picture model
+    may send sketches it made on the way, and Google's guide reads past every part with "thought" set."""
+    return [p.get("inlineData") or p.get("inline_data") for c in response.get("candidates") or []
+            for p in (c.get("content") or {}).get("parts") or []
+            if not p.get("thought") and (p.get("inlineData") or p.get("inline_data"))]
 
 
 def _why(chunks: list) -> str:
@@ -225,7 +229,7 @@ def _why(chunks: list) -> str:
         if not isinstance(chunk, dict):
             continue
         blocked = (chunk.get("promptFeedback") or {}).get("blockReason")
-        finish = [c.get("finishReason") for c in chunk.get("candidates", []) if c.get("finishReason") not in (None, "STOP")]
+        finish = [c.get("finishReason") for c in chunk.get("candidates") or [] if c.get("finishReason") not in (None, "STOP")]
         if blocked or finish:
             return f" ({blocked or finish[0]})"
     return ""

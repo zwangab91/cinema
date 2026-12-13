@@ -36,7 +36,7 @@ repository.** Everything below was exercised against recorded answers and real m
 | | `runway:gemini-3.8-flash-tts` | agent | | Runway credits, none known |
 | Score | `local:ace-step-1.5-xl-turbo`, `local:ace-step-1.5-turbo` | `studio.score gen` | | CPU time |
 | | `gemini:lyria-3-clip-preview` | api | cues of at most 30 s | $0.04 a clip |
-| | `gemini:lyria-3-pro-preview` | api | a length asked for in words; the take is measured | $0.08 a song |
+| | `gemini:lyria-3-pro-preview`, `gemini:lyria-3.5` | api | a length asked for in words; the take is measured | $0.08 a song |
 | | `runway:lyria-3-clip`, `runway:lyria-3-pro` | agent | 30 s; the provider's own length | Runway credits, none known |
 
 An entry is something the studio knows how to ask for. It is not a claim that an account has access, that the
@@ -304,12 +304,12 @@ path has not been tried yet.
 
 ## Status (December 2026)
 
-**Built**: `studio/models.toml` (19 routes), `studio/routes.py` (the catalog), `studio/plan.py` (the film as
+**Built**: `studio/models.toml` (20 routes), `studio/routes.py` (the catalog), `studio/plan.py` (the film as
 requests), `studio/journal.py` (attempts, spending, accepted files), `studio/providers.py` (Gemini and fal),
 `studio/produce.py` (the commands). The steps `stills`, `voice`, `score`, `face` and `motion` leave other routes'
 work alone; the end credits follow the routes; the store keeps the journal.
 
-**Checked, offline** (`python -m unittest tests.test_models`: 61 tests against recorded provider answers and real
+**Checked, offline** (`python -m unittest tests.test_models`: 63 tests against recorded provider answers and real
 pictures, sound and video made with ffmpeg, on a six-shot film in `tests/demo_film.py`): refusal of a wrong
 capability, too many references and a wrong duration before anything is sent; silent shots, a speaking close-up
 and a shot with an off-camera speaker; the selected recording required, timed and checked; export to and import
@@ -319,11 +319,33 @@ cut; a changed frame, recording or cue remaking only what depends on it; and a c
 of three makers (the local step, fal, a connected tool). Building the plan of 《梦游天姥吟留别》 loads no model library
 and opens no connection.
 
+**Checked against fal's published API descriptions** (read on 13 December 2026): the bodies the studio builds
+for the test film's requests to all six fal endpoints in the catalog (a clip from a start frame, from a first and
+a last frame, by reference with a voice guide; a picture from text and from a reference, on both picture routes)
+were validated field by field against each endpoint's input schema: no unknown field, no required one missing,
+every value of an allowed kind. The answers the studio reads (`images[].url`, `video.url`, the queue's three
+statuses) are the ones those descriptions give.
+
+**Compared with Google's guides** (read on 13 December 2026, in both of their forms, `generateContent` and the
+Interactions API; by reading, since Google publishes no machine-readable description to validate against):
+
+| Request | Against the guide |
+|---|---|
+| a picture | as its REST examples: `models/<model>:generateContent`, the key in `x-goog-api-key`, reference pictures as inline parts of the same message as the prompt, `responseModalities`, `imageConfig.aspectRatio` and `imageSize` (the studio asks for `1K`). The guide's examples read past parts marked `thought`; so does the studio (it did not before this comparison) |
+| a voice take | as its examples: the line in `text`, how it is said in the part's `speechMetadata.style` (spelled `speech_metadata` in the guide's REST example and `speechMetadata` in its JavaScript one), `responseModalities: ["AUDIO"]`; the answer is a 24 kHz mono WAV. **Written differently**: the guide's one-speaker example names the voice as `voiceConfig.voice`; the studio writes `voiceConfig.prebuiltVoiceConfig.voiceName`, as the reference code and the guide's own two-speaker example do |
+| a Lyria clip | **Asked differently**: the guide sends the body to `generateContent` and gets one answer; the studio sends the same body to `streamGenerateContent?alt=sse` and joins the pieces, which is the design's "streamed music request" and what the reference code does |
+| a full-length song | as its Interactions example (`POST /v1beta/interactions`, `Api-Revision: 2026-05-20`, `model` and `input`; the audio is a block of the answer's steps). The guide's examples name `lyria-3.5` and the clip model; Google's list of models on that API also has `lyria-3-pro-preview` |
+| an Omni clip | as its REST examples: `input` as a picture and a text, `response_format` with `type`, `aspect_ratio`, `duration` (`"6s"`) and `resolution`; the video is a block of the answer's steps, and asking after the interaction by its id returns it inline. The guide's examples put the key in the address; the studio sends it in the header, as the other guides do |
+
+Where the studio's request is written differently from the guide's example, a live call may be refused. A refusal
+(HTTP 400 or 404) costs nothing, leaves the request `rejected`, and is put right in `studio/providers.py`.
+
 **Checked with the studio's own models, in a scratch work folder**: one key frame of the film (`B08`) given to
-`gemini:gemini-nano-banana-3` and answered by a stand-in for what that route returns (the film's own frame as a
-1376 × 768 JPEG), through `run --handoff` and `import`; then `studio.depth` and `studio.motion` on the imported
-frame. The clip came out at the film's size and length (1920 × 1080, 216 frames), looks like the film's own, and
-was adopted as `video:B08` made from a frame of the Gemini route. No provider was involved.
+`gemini:gemini-nano-banana-3` and answered by a stand-in for what such a route returns (the film's own frame as a
+1376 × 768 JPEG, the size Google's table gives Nano Banana 2.1 at 1K; Nano Banana 3 is listed at 1344 × 756),
+through `run --handoff` and `import`; then `studio.depth` and `studio.motion` on the imported frame. The clip came
+out at the film's size and length (1920 × 1080, 216 frames), looks like the film's own, and was adopted as
+`video:B08` made from a frame of the Gemini route. No provider was involved.
 
 **The film**: 《梦游天姥吟留别》 chooses the four local routes. Its existing work folder was adopted: 219 requests
 (84 key frames, 50 voice takes, 23 score takes, 62 clips), all `accepted`, every clip and cue measured against the
@@ -338,14 +360,14 @@ nothing was ordered):
 |---|---|---|
 | key frames by `gemini:gemini-nano-banana-3` | 84 | $4.20 |
 | voices by `gemini:gemini-3.8-flash-tts` | 50 takes | $1.50 |
-| score by `gemini:lyria-3-pro-preview` | 23 takes | $1.84 |
+| score by `gemini:lyria-3-pro-preview` or `gemini:lyria-3.5` | 23 takes | $1.84 |
 | clips by `gemini:gemini-omni-1.2-flash`, the three speaking shots local | 59 clips, 681 s asked | $47.33 |
 | clips by `fal:seedance-2.5`, the three speaking shots local | 59 clips, 681 s asked | $322.11 |
 
 `gemini:lyria-3-clip-preview` cannot score this film: every cue runs longer than its 30 seconds.
 
 **Not checked**: every route against a live account. Until one request of each kind has gone through, treat the
-request shapes as read from the providers' pages and the reference code, not as tried: model names and endpoints,
+request shapes as compared with the providers' pages and the reference code, not as tried: model names and endpoints,
 whether an account has access, what a request really costs, how long results stay fetchable, and above all what
 the pictures, voices, music and motion are like. Human review decides that; passing tests does not.
 
@@ -358,8 +380,11 @@ the pictures, voices, music and motion are like. Human review decides that; pass
   behind a handoff. Two more are registered than the design lists: `local:studio-2.5d` (the 2.5D clips) and the
   two ACE-Step checkpoints for music.
 - **`gemini:lyria-3-pro-preview` is an `api` route.** The design keeps it a handoff until its transport and price
-  are checked; Google's pages now document the model on the Interactions API with a list price, so the studio asks
-  for it there. Google also lists a newer `lyria-3.5`, which is not registered.
+  are checked; Google's pages now list the model on the Interactions API with a price, so the studio asks for it
+  there.
+- **`gemini:lyria-3.5` is added.** It is not in the design's catalog. Google's pages (13 December 2026) call the
+  Lyria 3 models legacy and name `lyria-3.5` as the replacement for `lyria-3-pro-preview`, at the same price; no
+  shutdown date is announced for either Lyria 3 model. It is asked for the same way.
 - **`gemini:gemini-omni-1.2-flash`**: 3 to 15 seconds (Google's guide; the reference catalog says 2) and one
   starting picture.
 - **`fal:seedance-2.5`** also sends the shot's second key frame as the last frame (`end_image_url` in fal's

@@ -254,7 +254,7 @@ class Studio(unittest.TestCase):
 class Catalog(unittest.TestCase):
     def test_the_routes(self):
         cat = routes.catalog()
-        self.assertEqual(len(cat), 19)
+        self.assertEqual(len(cat), 20)
         self.assertFalse([n for n in cat if n.startswith("chatgpt")])
         for capability, name in routes.DEFAULTS.items():
             self.assertTrue(cat[name].local and cat[name].capability == capability)
@@ -683,6 +683,21 @@ class GeminiRoutes(Studio):
             self.assertEqual((im.format, im.size), ("PNG", (1024, 576)))
         self.assertEqual(self.saved("accepted.json")["image:A01"]["written"], {"as": "png", "size": [1024, 576], "cropped": True})
 
+    def test_what_the_model_drew_while_thinking_is_not_the_picture(self):
+        self.choose(image_model="gemini:gemini-nano-banana-3")
+        self.allow(budgets={"gemini_usd": 5})
+        sketch, final = picture("a first try", (1344, 756)), picture("the picture", (1344, 756))
+        self.http.on("POST", ":generateContent$", ok({"candidates": [{"finishReason": "STOP", "content": {"parts": [
+            {"text": "Composing the shot.", "thought": True},
+            {"inlineData": {"mimeType": "image/png", "data": b64(sketch)}, "thought": True},
+            {"text": "Here it is."},
+            {"inlineData": {"mimeType": "image/png", "data": b64(final)}, "thoughtSignature": "c2ln"}]}}],
+            "usageMetadata": IMAGE_USAGE}))
+        row = self.run_("image:A01")["image:A01"]
+        self.assertEqual(row["state"], "succeeded")
+        self.assertEqual((self.work / row["original"]).read_bytes(), final)
+        self.assertEqual(len(list((self.work / "journal/media").glob("image-A01.*"))), 1)
+
     def test_an_answer_that_is_no_picture_is_not_asked_for_again(self):
         self.choose(image_model="gemini:gemini-nano-banana-3")
         self.allow(budgets={"gemini_usd": 5})
@@ -807,6 +822,22 @@ class GeminiRoutes(Studio):
         self.assertEqual(row["state"], "failed")
         self.assertIn("ended without a result: failed (blocked)", row["error"])
         self.assertEqual(len(self.http.sent("POST")), 2)
+
+    def test_the_song_model_google_names_now_is_asked_for_the_same_way(self):
+        self.choose(music_model="gemini:lyria-3.5")
+        self.allow(budgets={"gemini_usd": 5})
+        mp3 = tone(40, 44100, 2, "mp3").read_bytes()
+        self.http.on("POST", "/v1beta/interactions$", ok({"id": "int-5", "status": "completed", "model": "lyria-3.5", "steps": [
+            {"type": "model_output", "content": [{"type": "text", "text": "[Intro]"},
+                                                 {"type": "audio", "mime_type": "audio/mpeg", "data": b64(mp3)}]}]}))
+        self.assertEqual(self.run_("music:M1_s1")["music:M1_s1"]["state"], "succeeded")
+        call = self.http.calls[0]
+        self.assertEqual((call["url"], call["headers"]["Api-Revision"], call["payload"]["model"]),
+                         (f"{GEMINI}/v1beta/interactions", "2026-05-20", "lyria-3.5"))
+        record = self.saved("accepted.json")["music:M1_s1"]
+        self.assertEqual((record["requested_route"], record["reported_model"]), ("gemini:lyria-3.5", "lyria-3.5"))
+        self.assertEqual(self.spend()["music:M1_s1"]["amount"], 0.08)
+        self.assertEqual(planning.credit_rows(self.film)[2], "Lyria 3.5")
 
     def test_a_clip_from_one_starting_picture(self):
         self.choose(clip_model="gemini:gemini-omni-1.2-flash", overrides={"video:A03": LOCAL["video"], "video:A06": LOCAL["video"]})
@@ -1354,7 +1385,7 @@ class CommandLine(Studio):
 
     def test_reading_commands(self):
         code, listed, _ = self.call("routes")
-        self.assertEqual((code, len(listed)), (0, 19))
+        self.assertEqual((code, len(listed)), (0, 20))
         self.assertEqual({r["capability"] for r in listed}, set(routes.CAPABILITIES))
         code, plan, _ = self.call("plan", self.film_dir, "--items")
         self.assertEqual((code, plan["requests"], len(plan["items"]), plan["totals"]), (0, 20, 20, {}))
