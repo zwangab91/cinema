@@ -6,7 +6,9 @@ Cue lengths come from the timeline, so run ``studio.timeline`` first.
     python -m studio.score pick films/tianmu       # rank the takes by ear-proxy (CLAP) and copy the winners
 
 ``gen`` writes score/takes/<cue>_s<seed>.wav; ``pick`` writes score/<cue>.wav
-and score/score.json with the numbers behind each choice.
+and score/score.json with the numbers behind each choice. ``gen`` makes the takes of the film's ``local:`` music
+route with that route's checkpoint, and leaves alone the takes another route makes (studio.produce); ``pick``
+ranks whatever takes are there, whoever made them.
 """
 import argparse
 import json
@@ -34,23 +36,43 @@ def cues(film):
     return [dict(c, seconds=length[c["id"]]) for c in film.CUES]
 
 
-def gen(film, only=None, seeds=(1,), model="acestep-xl-turbo", steps=8, force=False, threads=4):
+def takes(film, only=None, seeds=(1,), model=None, force=False):
+    """[(cue, seed, checkpoint)] for the takes this step is to make: not those another route makes."""
+    from . import plan
+    out = work_dir(film.SLUG) / "score" / "takes"
+    chosen = plan.production(film)
+    todo = []
+    for c in cues(film):
+        for s in seeds:
+            if (only and c["id"] not in only) or (not force and (out / f"{c['id']}_s{s}.wav").exists()):
+                continue
+            route = plan.route_for(film, f"music:{c['id']}_s{s}", chosen)
+            if not route.local:
+                print(f"skip {c['id']}_s{s}: made by {route.name} (python -m studio.produce)", flush=True)
+                continue
+            todo.append((c, s, model or route.transport["model"]))
+    return todo
+
+
+def gen(film, only=None, seeds=(1,), model=None, steps=8, force=False, threads=4):
+    todo = takes(film, only, seeds, model, force)
+    if not todo:
+        return
     import torch
     from diffusers import AceStepPipeline
 
     torch.set_num_threads(threads)
     out = work_dir(film.SLUG) / "score" / "takes"
     out.mkdir(parents=True, exist_ok=True)
-    todo = [(c, s) for c in cues(film) if not only or c["id"] in only for s in seeds
-            if force or not (out / f"{c['id']}_s{s}.wav").exists()]
-    if not todo:
-        return
-    pipe = AceStepPipeline.from_pretrained(models_dir() / model, torch_dtype=torch.bfloat16)
-    try:
-        pipe.vae.enable_tiling()
-    except Exception:
-        pass
-    for c, seed in todo:
+    pipe, loaded = None, None
+    for c, seed, checkpoint in sorted(todo, key=lambda x: x[2]):
+        if checkpoint != loaded:
+            pipe = AceStepPipeline.from_pretrained(models_dir() / checkpoint, torch_dtype=torch.bfloat16)
+            loaded = checkpoint
+            try:
+                pipe.vae.enable_tiling()
+            except Exception:
+                pass
         t = time.time()
         with torch.inference_mode():
             r = pipe(prompt=c["prompt"], lyrics="[Instrumental]", vocal_language="unknown", audio_duration=float(c["seconds"]),
@@ -145,7 +167,7 @@ def main(argv=None):
     ap.add_argument("film")
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--seeds", nargs="*", type=int, default=[1])
-    ap.add_argument("--model", default="acestep-xl-turbo")
+    ap.add_argument("--model", help="a checkpoint folder under the models directory; default: the music route's")
     ap.add_argument("--steps", type=int, default=8)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--force", action="store_true")

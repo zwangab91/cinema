@@ -1,0 +1,360 @@
+# Choosing the models a film is made with
+
+Asked for by the owner in December 2026: let a film choose which model makes its key frames, its clips, its voices
+and its music, following [cinema-astra's docs/PIPELINE_DESIGN.md](https://github.com/zwangab91/cinema-astra/blob/codex/tianmu-film-pipeline/docs/PIPELINE_DESIGN.md)
+(commit `bb2b78f`). This file says how that design is applied here and where it differs. "Status" at the end says
+what is built and what has been checked, and what has not: **no request has been sent to a live provider from this
+repository.** Everything below was exercised against recorded answers and real media files, offline.
+
+## In short
+
+- Four jobs: `image` (key frames), `video` (clips), `speech` (the recitation and the spoken lines), `music` (the score).
+- A **route** is `provider:model`. The catalog is `studio/models.toml`; `python -m studio.produce routes` prints it.
+- The studio's own steps are the `local:` routes and the default: a film that chooses nothing is made exactly as before.
+- A route is carried out in one of three ways: `local` (a step of the studio, on this machine), `api` (the studio
+  sends the request itself: Gemini, fal) or `agent` (a connected tool or a person makes it from a request the
+  studio writes out, and the result is imported: Runway).
+- The rules: a provider or model is never swapped for another; what a route cannot take is refused before anything
+  is sent; nothing is sent twice by itself; nothing is sent without the maker's word, a price and a budget; what
+  comes back is kept as it came, and measured before the film uses it.
+
+## The routes
+
+| Job | Route | Carried out | Takes | Estimate |
+|---|---|---|---|---|
+| Key frames | `local:flux-2-klein-4b` | `studio.stills` | the lead's portrait, or the frame it edits | CPU time |
+| | `gemini:gemini-nano-banana-2.1`, `gemini:gemini-nano-banana-3` | api | up to 4 reference pictures | $0.05 a picture |
+| | `fal:gpt-image-2.6` | api | up to 16 | $0.06 + $0.008 a reference |
+| | `fal:flux-3.1` | api | up to 10 | $0.03 |
+| Clips | `local:studio-2.5d` | `studio.depth`, `flow`, `face`, `motion` | the shot's key frames; a close-up that speaks follows the selected recording | CPU time |
+| | `gemini:gemini-omni-1.2-flash` | api | one starting picture; 3 to 15 s; no voice recording | $0.0695 a second (720p) |
+| | `fal:seedance-2.5` | api | a first frame and, where the shot has one, a last frame; 4 to 30 s; no voice recording | $0.473 a second (720p) |
+| | `fal:seedance-2.5-reference` | api | reference pictures and a timed voice guide; 4 to 30 s | none known: quote one |
+| | `runway:seedance-2.5` | agent | reference pictures and reference audio; 4 to 30 s | Runway credits, none known |
+| Voices | `local:qwen3-tts-customvoice` | `studio.voice` | | CPU time |
+| | `gemini:gemini-3.8-flash-tts` | api | a voice of the provider's for each speaker | $0.03 a line |
+| | `runway:gemini-3.8-flash-tts` | agent | | Runway credits, none known |
+| Score | `local:ace-step-1.5-xl-turbo`, `local:ace-step-1.5-turbo` | `studio.score gen` | | CPU time |
+| | `gemini:lyria-3-clip-preview` | api | cues of at most 30 s | $0.04 a clip |
+| | `gemini:lyria-3-pro-preview` | api | a length asked for in words; the take is measured | $0.08 a song |
+| | `runway:lyria-3-clip`, `runway:lyria-3-pro` | agent | 30 s; the provider's own length | Runway credits, none known |
+
+An entry is something the studio knows how to ask for. It is not a claim that an account has access, that the
+request was tried, or that the result is good. Each entry in `models.toml` says where its limits and price were read
+and when; a price is an estimate in the route's own unit, and a missing price is unknown, never zero.
+
+## Choosing
+
+In the film script, beside the shots:
+
+```python
+PRODUCTION = dict(
+    image_model="local:flux-2-klein-4b",         # key frames
+    clip_model="fal:seedance-2.5",               # clips
+    speech_model="local:qwen3-tts-customvoice",  # voices
+    music_model="local:ace-step-1.5-xl-turbo",   # score
+    overrides={"video:P08": "local:studio-2.5d", # one request elsewhere ...
+               "music:M3": "gemini:lyria-3-pro-preview"},   # ... or all takes of one line or cue
+    voices={"libai": "Charon", "friend": "Fenrir", "eunuch": "Orus"},   # for a speech route that is not local
+    speech_takes=2,                              # takes of every line, for studio.voicecheck to choose from
+    music_takes={"default": 1, "M6": 3},         # takes of a cue, for studio.score pick
+    takes={"video:A05": 2},                      # make this request again; the earlier attempt is kept
+)
+```
+
+What the film leaves out is local. Whether money may be spent is not the film's to say but its maker's: approval,
+budgets and price quotes go in `production.json` in the film's work folder, which is laid over `PRODUCTION` (its
+dicts key by key) and is never committed:
+
+```json
+{"production_approved": true,
+ "budgets": {"fal_usd": 40, "gemini_usd": 5},
+ "budget_usd": 45,
+ "prices": {"fal:seedance-2.5-reference": {"per_second": 0.5, "source": "fal's price page", "checked_at": "2026-12-13"}},
+ "execution_mode": "agent-assisted"}
+```
+
+## Requests
+
+Every picture, take and clip is one request, named after the file it fills in the work folder:
+
+| Request | File | Made from |
+|---|---|---|
+| `image:<name>` | `stills/<name>.png` | the frame's prompt; the lead's portrait (`REF_libai`) where he is in the shot; for a second key frame (`<shot>b`) or a correction (`<shot>_fix`), the frame it edits |
+| `speech:<line>_t<k>` | `voice/raw/<line>_t<k>.wav` | the line as the engine is given it (rare characters swapped for homophones), how it is to be said, the speaker's voice |
+| `music:<cue>_s<k>` | `score/takes/<cue>_s<k>.wav` | the cue's prompt; for another route than the local one also its tempo and key, "Instrumental only, no vocals", and its length where the route takes that in words |
+| `video:<shot>` | `clips/<shot>.mp4` | local: the shot's camera, effects and key frames. Another route: the shot's video prompt (the one in `shots.json`), its key frames as the route takes them, and the selected recording where someone speaks on camera |
+
+A video route is given the shot's pictures in one of three ways: the first key frame as the start (`start_frame`),
+the first and the last (`first_last`, where the shot has a second key frame and the route takes one), or as
+references of the scene and the lead (`reference`, the routes that also take a voice recording). It is asked for
+whole seconds: what the cut needs plus a short handle, within the route's limits.
+
+A request is known by its **fingerprint**: its route, prompt, settings and the content (SHA-256) of every file it
+is made from. So a changed key frame asks for its clip again and nothing else; a new recording of a line asks again
+only for the clip in which it is spoken; a new take is a new request. How long a clip or cue has to run is *not*
+part of it: a cue can move and a shot can be trimmed without anything being made again. Instead every take is
+measured against the cut when it is accepted and whenever its state is looked at (`unfit` when it no longer covers
+its place).
+
+## Commands
+
+```bash
+python -m studio.produce routes                       # the catalog
+python -m studio.produce plan films/tianmu [--items]  # what the film asks of which route, and the expected cost
+python -m studio.produce status films/tianmu          # where every request stands, and what would move it on
+python -m studio.produce adopt films/tianmu           # take what the studio's own steps wrote as their requests' answers
+python -m studio.produce run films/tianmu --only video:A05 [--max-new-jobs N] [--handoff]
+python -m studio.produce resume films/tianmu --job ATTEMPT       # ask after one job
+python -m studio.produce import films/tianmu --job ATTEMPT --file FILE [--receipt FILE]
+python -m studio.produce reconcile films/tianmu --job ATTEMPT (--ticket FILE | --failed) [--charged AMOUNT]
+python -m studio.produce install films/tianmu --job ATTEMPT      # put a finished attempt's file (back) in its place
+python -m studio.produce prepare films/tianmu         # the open requests, written to journal/requests.json
+```
+
+`routes` and `plan` read the film script and the timeline only: no network, no key, no model library. All of them
+print JSON; a refusal goes to stderr in plain words, with exit code 2. `--only` takes request ids (`video:A05`),
+the takes of a line or cue (`speech:u05`, `music:M3`) or a whole job (`image`, `video`, `speech`, `music`).
+
+`run` goes through the chosen requests in the order they can be made. It asks after the jobs it already knows,
+puts finished results in place, and starts **one** new request unless `--max-new-jobs` says more. Run it again to
+ask after what is still being made. Giving one shot to a video model looks like this:
+
+```bash
+# in film.py:  PRODUCTION["overrides"] = {"video:A05": "fal:seedance-2.5"}
+python -m studio.produce plan films/tianmu                  # the estimate, or what the route cannot do
+echo '{"production_approved": true, "budgets": {"fal_usd": 5}}' > "$CINEMA_WORK/tianmu/production.json"
+python -m studio.produce run films/tianmu --only video:A05  # sent once: "running"
+python -m studio.produce run films/tianmu --only video:A05  # asked after; when it is done: clips/A05.mp4
+python -m studio.edit films/tianmu                          # the cut, with the new clip
+```
+
+## What stops a request before it is sent
+
+The plan as a whole is refused, listing every problem, when a route is not registered for its job; a request needs
+more reference pictures than its route takes; a shot is longer than a video route makes, or a cue longer than a
+music route makes; someone speaks on camera in a shot whose route cannot be made to follow a recording (the
+message names the routes that can); a speech route that is not local has no voice for a speaker; or `overrides`,
+`takes` or `prices` name something the film does not have.
+
+A single request is then not sent while: `production_approved` is not true; no price is known for its route (give
+a dated quote in `prices`); its unit has no budget, or the request would take the unit past it, or dollars past
+`budget_usd`; the provider's key is missing; the shot lengths are still estimates (clips are not ordered before
+the recitation is measured); or an earlier attempt at it is unsettled. With `"execution_mode": "unattended"`, `run`
+refuses outright, before anything is sent, if any chosen request still needs a person, a connected tool or one of
+the studio's own steps.
+
+## Where a request stands
+
+`status` gives one of these for every request, and with it the command that would move it on:
+
+| State | Means |
+|---|---|
+| `accepted` | the file in place answers the request as the film has it |
+| `unfit` | ... but no longer covers its place in the cut: render it again (local) or ask for a new take |
+| `found` | a file is in place that the journal knows nothing of: `adopt` |
+| `stale` | the file in place answers an earlier form of the request (local): make it again, then `adopt` |
+| `changed`, `lost` | the accepted file was replaced by another, or is gone: `adopt` (local), `install`, or `studio.store pull` |
+| `missing` | nothing yet |
+| `blocked` | something it is made from is not accepted yet |
+| `running` | sent; the provider's job is on record and is asked after by `run` or `resume` |
+| `made` | its result is saved but not in place: `install` (`run` does it) |
+| `waiting_for_asset` | written out for a connected tool or a person: `import` |
+| `review` | a clip someone speaks in came back: look at it, then `import` it with its receipt |
+| `outcome_unknown` | it was sent and no answer came back: `reconcile` |
+| `failed` | the job failed, or its result cannot be used: only a new take asks again |
+| `rejected` | refused outright, or never sent: nothing was started, it may be sent again |
+
+## Sent once
+
+Before a request is sent, its intent is written to `journal/attempts.json` and its estimate set aside in
+`journal/spend.json`; a provider's job id is saved before the job is asked about. From there:
+
+- **No answer, or one the studio can make nothing of** (a timeout, a broken connection, a 5xx, a 200 without the
+  picture that was asked for): `outcome_unknown`. The studio does not know what became of the request or whether
+  it was charged, so it does not send it again. Look at the provider's own record, then
+  `reconcile --job ATTEMPT --ticket FILE` (the job exists: `{"provider": "fal", "id": ..., "status_url": ...,
+  "response_url": ...}` or `{"provider": "gemini", "id": ...}`) or `--failed`, with `--charged AMOUNT` when the
+  record shows what was charged.
+- **Refused outright** (HTTP 400, 401, 403, 404, 405, 413, 415, 422, 429), or the request could not even be put
+  together: `rejected`. Nothing was started, what was set aside is released, and it may be sent again.
+- **The job failed** at the provider, or what it returned is not usable media or is too short for the cut:
+  `failed`. The returned file is kept. Asking again takes a deliberate new take (`takes={"video:A05": 2}`).
+- **A status the studio cannot read**, or a result that cannot be fetched just now: the job stays `running` and
+  the row carries the error; the other requests go on.
+- **The command ends after an answer was saved** (a crash, a full disk): the next `run` or `resume` takes the
+  saved answer in. It is not asked for again.
+
+There are no automatic retries and no falling back to another route.
+
+## Where results go
+
+Everything is under `journal/` in the film's work folder:
+
+```text
+attempts.json            every request that was started: state, the provider's job, what it was made from
+spend.json               what was set aside and what was charged, per unit
+accepted.json            which file answers which request: route asked for, model reported, hashes, measurements
+receipts/<attempt>.json  what a provider's answer was saved as, with the usage it reported
+handoffs/<attempt>.json  a request written out for a connected tool or a person
+media/<request>.<hash16>.<ext>       every file a provider returned or a person imported, as it came
+conditioning/<attempt>.mp3 + .json   the timed voice guide a speaking clip was made to, and its recipe
+```
+
+A provider's file stays in `media/` untouched and is written into the request's place in the form the studio's
+steps read: a PNG (cut to the film's shape from the middle if it came in another), a 24 kHz mono voice take, a WAV
+cue, a clip at the film's size and frame rate without sound (the film's sound is the mix's). A different file that
+was in the place is moved to `old/` beside it as `<name>.<k>.<ext>`; nothing is deleted or overwritten. The
+requested route and what the provider reported about itself are recorded apart; a model name or revision that was
+not reported stays unknown.
+
+## Someone speaks on camera
+
+A clip in which a line is seen being spoken (`say` on a shot that carries the line's recording) has the selected
+recording in its fingerprint, and only a route with `reference_audio` may make it: the local step (the lips follow
+the recording), `fal:seedance-2.5-reference` or `runway:seedance-2.5`.
+
+For the fal route the studio lays the recording at its place in the clip, as one MP3 of the clip's own length with
+silence around the line, and sends it as the audio reference with the shot's frame and the lead's portrait. The MP3
+is only a guide for the video model; the mix uses the recording itself.
+
+That a provider took a recording is no proof of a mouth that moves with the words. So such a clip is not accepted
+when it comes back: it waits as `review`, kept in `journal/media/`. After it has been looked at against the
+recording, it is taken in with a receipt that names the recording it follows:
+
+```bash
+python -m studio.produce import films/tianmu --job ATTEMPT --file "$CINEMA_WORK/tianmu/journal/media/video-P08.<hash>.mp4" --receipt receipt.json
+# receipt.json: {"synced_audio_hashes": {"part:libai_intro": "<sha-256 of voice/parts/libai_intro.wav>"}}
+```
+
+If the clip was worked on first (a lip-sync pass, a replaced sound track), the receipt's `processing` lists each
+step with its input and output files in the work folder and their SHA-256, from the kept file to the imported one.
+The studio checks the chain and records it; it does not run such a pass itself. If the clip is no good, settle the
+attempt with `reconcile --failed` and ask for a new take.
+
+## A connected tool or a person
+
+`agent` routes, and any `api` route run with `--handoff`, are not sent by the studio. `run` writes
+`journal/handoffs/<attempt>.json`: the prompt, the files it is made from in order with their hashes, the settings,
+the place the result belongs, and, for fal routes, the provider's own request. Whoever makes it imports the file
+the tool returned:
+
+```bash
+python -m studio.produce import films/tianmu --job ATTEMPT --file FILE --receipt receipt.json
+```
+
+A receipt may hold `reported_model`, `reported_revision`, `source_job_id` (only what the tool itself reported),
+`amount` with `confirmed` (true only for what was actually charged; the amount is what the attempt came to in the
+route's unit), `synced_audio_hashes` and `processing`. The file has to be the kind of media the request makes and
+long enough for the cut, and an attempt takes one result: a different file needs a new take. `--handoff` changes
+who sends a request, not what is asked: the fingerprint is the same. An abandoned handoff is settled with
+`reconcile --job ATTEMPT --failed --charged 0`, which frees what was set aside.
+
+## The studio's own steps
+
+`studio.stills`, `voice`, `score gen`, `face` and `motion` make what the film's `local:` routes ask for and skip,
+with a line saying so, whatever another route makes. `studio.voicecheck`, `score pick`, `timeline`, `mix` and
+`edit` work on the files in place, whoever made them, as before. `status` names the step to run for each local
+request that is open, and `adopt` takes what the steps wrote into the journal:
+
+```bash
+python -m studio.produce status films/tianmu
+python -m studio.produce adopt films/tianmu
+```
+
+`adopt` refuses a file the studio's own records speak against (a frame encoded from another prompt than the film
+has now, a file already taken for an earlier form of its request). `--force --only <id>` takes it all the same and
+writes what spoke against it into the record (`taken_despite`). A correction taken over with `studio.stills accept`
+is the same request's frame with its correction on record. The end credits name the models the film chose.
+
+## Money
+
+Budgets are kept per unit and never added across units: `gemini_usd`, `fal_usd`, `runway_credits`
+(`local_compute_seconds` is not counted). `budget_usd` is one more ceiling over the two dollar units together. A
+request's estimate is set aside before it is sent; from then on that, or what the request is later known to have
+come to, counts against the budget. Gemini reports the tokens a request used; the studio works out dollars from
+them at the catalog's list prices, which is still an estimate. Only an amount given as `confirmed` (from a provider's bill or a tool's own report)
+is recorded as charged. `plan` adds up the requests; it does not cover finishing passes, review or storage.
+
+## Keys
+
+`api` routes read `GEMINI_API_KEY` and `FAL_KEY` from the environment. A key goes only to its own provider's host
+(`generativelanguage.googleapis.com`, `queue.fal.run`), in a header, over HTTPS, and no redirect is followed with
+it; it is never written to the journal or anywhere else. A result that lies on another host is fetched without
+the key.
+
+In a Claude Code cloud session a key is better not put in a variable at all: save it as a network secret of the
+environment for that host (Gemini: header `x-goog-api-key`; fal: header `Authorization` with the prefix `Key`),
+and give the variable a placeholder so that the studio's own check passes; the session's proxy puts the real key
+on the request. The hosts fal serves results from have to be allowed in the environment's network settings. This
+path has not been tried yet.
+
+## In the bucket
+
+`studio.store` (docs/STORAGE.md) keeps the journal with the film: `production.json`, `journal/attempts.json`,
+`spend.json` and `accepted.json` as records of each version; `journal/media/`, `receipts/`, `handoffs/`,
+`conditioning/` and the `old/` folders as files that are never overwritten. `journal/hashes.json` and
+`journal/requests.json` are rebuilt and not saved.
+
+## Status (December 2026)
+
+**Built**: `studio/models.toml` (19 routes), `studio/routes.py` (the catalog), `studio/plan.py` (the film as
+requests), `studio/journal.py` (attempts, spending, accepted files), `studio/providers.py` (Gemini and fal),
+`studio/produce.py` (the commands). The steps `stills`, `voice`, `score`, `face` and `motion` leave other routes'
+work alone; the end credits follow the routes; the store keeps the journal.
+
+**Checked, offline** (`python -m unittest tests.test_models`: 61 tests against recorded provider answers and real
+pictures, sound and video made with ffmpeg, on a six-shot film in `tests/demo_film.py`): refusal of a wrong
+capability, too many references and a wrong duration before anything is sent; silent shots, a speaking close-up
+and a shot with an off-camera speaker; the selected recording required, timed and checked; export to and import
+from a connected tool, and refusal in unattended mode; a job taken up again without being sent again; an
+unanswered submission never repeated; separate budget units and the dollar ceiling; takes measured against the
+cut; a changed frame, recording or cue remaking only what depends on it; and a cut assembled by ffmpeg from clips
+of three makers (the local step, fal, a connected tool). Building the plan of 《梦游天姥吟留别》 loads no model library
+and opens no connection.
+
+**The film**: 《梦游天姥吟留别》 chooses the four local routes. Its existing work folder was adopted: 219 requests
+(84 key frames, 50 voice takes, 23 score takes, 62 clips), all `accepted`, every clip and cue measured against the
+cut; the timeline built from the routes is the same as before. One frame, `C02`, was taken with `--force`: its
+prompt gained a word of grading after it was rendered (the grade is applied by the renderer, the frame was kept on
+purpose), and its record says so.
+
+What the catalog's estimates come to for this film, from `plan` (list prices read on the dates in `models.toml`;
+nothing was ordered):
+
+| Change | Requests | Estimate |
+|---|---|---|
+| key frames by `gemini:gemini-nano-banana-3` | 84 | $4.20 |
+| voices by `gemini:gemini-3.8-flash-tts` | 50 takes | $1.50 |
+| score by `gemini:lyria-3-pro-preview` | 23 takes | $1.84 |
+| clips by `gemini:gemini-omni-1.2-flash`, the three speaking shots local | 59 clips, 681 s asked | $47.33 |
+| clips by `fal:seedance-2.5`, the three speaking shots local | 59 clips, 681 s asked | $322.11 |
+
+`gemini:lyria-3-clip-preview` cannot score this film: every cue runs longer than its 30 seconds.
+
+**Not checked**: every route against a live account. Until one request of each kind has gone through, treat the
+request shapes as read from the providers' pages and the reference code, not as tried: model names and endpoints,
+whether an account has access, what a request really costs, how long results stay fetchable, and above all what
+the pictures, voices, music and motion are like. Human review decides that; passing tests does not.
+
+## Differs from cinema-astra's design
+
+- **No `chatgpt:built-in-image`** (the owner's choice: these films are not made in a ChatGPT session).
+- **Not a new plan format.** cinema-astra has its own scene plan; here the film script (`film.py`) stays the
+  source and requests are derived from it, so the existing film, its steps and its files are unchanged.
+- **Local routes are the studio's steps**, run as before and taken into the journal with `adopt`, not workers
+  behind a handoff. Two more are registered than the design lists: `local:studio-2.5d` (the 2.5D clips) and the
+  two ACE-Step checkpoints for music.
+- **`gemini:lyria-3-pro-preview` is an `api` route.** The design keeps it a handoff until its transport and price
+  are checked; Google's pages now document the model on the Interactions API with a list price, so the studio asks
+  for it there. Google also lists a newer `lyria-3.5`, which is not registered.
+- **`gemini:gemini-omni-1.2-flash`**: 3 to 15 seconds (Google's guide; the reference catalog says 2) and one
+  starting picture.
+- **`fal:seedance-2.5`** also sends the shot's second key frame as the last frame (`end_image_url` in fal's
+  published schema).
+- **A `rejected` state** beside `failed`, for a request the provider refused outright or that was never sent: it
+  owes nothing and may be sent again without a new take.
+- **`review`** is shown as a state of its own (the design's `waiting_for_asset` for an API clip someone speaks in).
+- **Lengths are not in the fingerprint**; fit is measured (above). The design's rule that a moved cue remakes
+  nothing is kept this way for trimmed shots too.
+- **A `credit` for each route**, which the film's end credits are made from.

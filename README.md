@@ -71,8 +71,32 @@ pores, hairs and grain move with it. Only where a frame shows what the key frame
 of an opening mouth, a lowered eyelid — does the model's picture stand alone.
 
 Elsewhere it is still not a performance: between their moves the figures hold their pose. To get full motion,
-replace any `work/tianmu/clips/<shot>.mp4` with a clip from a video model (the prompts are in `shots.json`,
-the key frames make good first frames) and run the edit again — nothing else changes.
+give a shot's clip to a video model (next section): its key frame becomes the first frame, its prompt is the one in
+`shots.json`, and the edit takes the clip in place of the 2.5D one — nothing else changes.
+
+## Other models
+
+The steps above are the film's default. A film can give any of four jobs — key frames, clips, voices, score — to
+another model, as a whole or request by request, in `PRODUCTION` in its `film.py`:
+
+```python
+PRODUCTION = dict(
+    clip_model="fal:seedance-2.5",                 # clips from a video model, started on the film's key frames
+    overrides={"video:P08": "local:studio-2.5d"},  # ... except this one
+)
+```
+
+```bash
+python -m studio.produce routes                    # the routes: Gemini, fal and Runway models beside the local ones
+python -m studio.produce plan films/tianmu         # what the film asks of which route, and what that would cost
+python -m studio.produce status films/tianmu       # where every request stands
+python -m studio.produce run films/tianmu --only video:A05   # send one request, or ask after it
+```
+
+`plan` needs no key and no network. Nothing is sent to a provider until the film's maker has approved spending
+and set a budget in the work folder; a request is never sent twice by itself; what comes back is kept as it came
+and measured before the film uses it. `docs/MODELS.md` has the routes, the rules and what has been checked: so far
+everything offline, and no request has been sent to a live provider.
 
 ## Rebuild
 
@@ -115,7 +139,7 @@ python -m studio.store plan films/tianmu            # what a save would hold, an
 python -m studio.store save films/tianmu --what "second cut: Li Bai acts in five shots"
 python -m studio.store pull films/tianmu            # a later session: bring the work folder back (add --renders for the film)
 python -m studio.store verify films/tianmu          # every object against its record
-python -m unittest discover -s tests                # the store's tests, offline
+python -m unittest discover -s tests                # every test, offline (the store's and the model routes')
 ```
 
 ## Models and licences

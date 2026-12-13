@@ -1008,6 +1008,12 @@ def main(argv=None):
         durs = {s["id"]: s["head"] + s["dur"] + s["tail"] for s in tl}
         heads = {s["id"]: s["head"] for s in tl}
     todo = [s["id"] for s in film.all_shots() if (not a.only or s["id"] in a.only)]
+    from . import plan
+    away = plan.routed_elsewhere(film)      # clips another route makes are not this step's to write
+    for sid in todo:
+        if f"video:{sid}" in away:
+            print(f"skip {sid}: made by {away[f'video:{sid}']} (python -m studio.produce)", flush=True)
+    todo = [sid for sid in todo if f"video:{sid}" not in away]
     if not a.force and not a.preview:
         todo = [s for s in todo if not (wd / "clips" / f"{s}.mp4").exists()]
     with ProcessPoolExecutor(a.workers) as ex:

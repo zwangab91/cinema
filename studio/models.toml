@@ -1,0 +1,244 @@
+# The models a film can be made with, one route per "provider:model" (docs/MODELS.md).
+#
+# A film chooses one route for each of four jobs - key frames (image), clips (video), voices (speech) and score
+# (music) - in film.PRODUCTION; the "local:" routes are the studio's own steps and are the default.
+#
+# The list follows the catalog of zwangab91/cinema-astra's docs/PIPELINE_DESIGN.md (commit bb2b78f), without its
+# ChatGPT image route. Request patterns and the first estimates come from zwangab91/storyvid (commit 109ee66c,
+# 2026-12-09); endpoints, limits and list prices were read again from the providers' own pages on 2026-12-13.
+# An entry is something the studio knows how to ask for - not a claim that an account has access, that a request
+# was tried, or that the result is good. No route here has been run against a live account from this repository.
+#
+# execution  api:   the studio sends the request itself (GEMINI_API_KEY / FAL_KEY in the environment)
+#            agent: a connected tool or a person makes it from an exported request and imports the result
+#            local: one of the studio's own steps makes it, on this machine
+# unit       what the provider counts in; budgets are kept apart per unit and never added across units
+# base, per_second, per_reference   an estimate in that unit; no price here means unknown, never free
+# max_refs, min_seconds, max_seconds, reference_audio   what a request may carry; anything else is refused before
+#            a request is sent. reference_audio: clips can be made to a selected voice recording
+# credit     the name shown in the film's end credits
+# transport  how the request is put together (endpoints, argument names, price per million tokens)
+
+# ---------------------------------------------------------------------------------------------- key frames
+
+[routes."local:flux-2-klein-4b"]
+capability = "image"
+execution = "local"
+native_model = "FLUX.2-klein-4B"
+unit = "local_compute_seconds"
+max_refs = 4
+credit = "FLUX.2 klein"
+evidence_source = "studio.stills on this machine's CPU; weights black-forest-labs/FLUX.2-klein-4B (studio.fetch klein4b)"
+
+[routes."gemini:gemini-nano-banana-2.1"]
+capability = "image"
+execution = "api"
+native_model = "gemini-nano-banana-2.1"
+unit = "gemini_usd"
+max_refs = 4
+base = 0.05
+credit = "Nano Banana 2.1"
+evidence_date = "2026-12-13"
+evidence_source = "StoryVid estimate per 1K picture; Google's price list: $1.50/M input, $7.50/M text output, $30/M image output"
+transport = { prices = { input = 1.50, output = 7.50, image_output = 30.00 } }
+
+[routes."gemini:gemini-nano-banana-3"]
+capability = "image"
+execution = "api"
+native_model = "gemini-nano-banana-3"
+unit = "gemini_usd"
+max_refs = 4
+base = 0.05
+credit = "Nano Banana 3"
+evidence_date = "2026-12-13"
+evidence_source = "StoryVid estimate per 1K picture; Google's price list: $1.50/M input, $7.50/M text output, $30/M image output"
+transport = { prices = { input = 1.50, output = 7.50, image_output = 30.00 } }
+
+[routes."fal:gpt-image-2.6"]
+capability = "image"
+execution = "api"
+native_model = "gpt-image-2.6"
+unit = "fal_usd"
+max_refs = 16
+base = 0.06
+per_reference = 0.008
+credit = "GPT Image 2.6"
+evidence_date = "2026-12-09"
+evidence_source = "StoryVid estimate; fal's queue schema for both endpoints read 2026-12-13"
+transport = { edit = "openai/gpt-image-2.6/sunburst/edit", t2i = "openai/gpt-image-2.6/sunburst/text-to-image", args = { image_size = { width = 1344, height = 768 }, quality = "high", output_format = "png", num_images = 1 } }
+
+[routes."fal:flux-3.1"]
+capability = "image"
+execution = "api"
+native_model = "flux-3.1"
+unit = "fal_usd"
+max_refs = 10
+base = 0.03
+credit = "FLUX 3.1"
+evidence_date = "2026-12-09"
+evidence_source = "StoryVid estimate; fal's queue schema for both endpoints read 2026-12-13"
+transport = { edit = "blackforestlabs/flux-3.1/edit-image", t2i = "blackforestlabs/flux-3.1/text-to-image", args = { aspect_ratio = "16:9", resolution = "1k", output_format = "png", enable_prompt_expansion = false } }
+
+# ---------------------------------------------------------------------------------------------- clips
+
+[routes."local:studio-2.5d"]
+capability = "video"
+execution = "local"
+native_model = "studio.motion 2.5D (Depth-Anything-V2-Small, RAFT, LivePortrait)"
+unit = "local_compute_seconds"
+max_refs = 4
+reference_audio = true
+credit = "Depth Anything V2 · LivePortrait"
+evidence_source = "studio.depth, flow, face and motion: camera moves, atmosphere and acted faces from the key frames; in a close-up that speaks, the lips follow the selected recording"
+transport = { frames = "both" }
+
+[routes."gemini:gemini-omni-1.2-flash"]
+capability = "video"
+execution = "api"
+native_model = "gemini-omni-1.2-flash"
+unit = "gemini_usd"
+max_refs = 1
+min_seconds = 3
+max_seconds = 15
+per_second = 0.069504
+credit = "Gemini Omni 1.2 Flash"
+evidence_date = "2026-12-13"
+evidence_source = "5792 video tokens a second of 720p at $12/M (Google's price list); 3 to 15 seconds and no audio references (Google's guide). Sent as one starting picture"
+transport = { prices = { input = 1.50, output = 9.00, video_output = 12.00 } }
+
+[routes."fal:seedance-2.5"]
+capability = "video"
+execution = "api"
+native_model = "seedance-2.5"
+unit = "fal_usd"
+max_refs = 2
+min_seconds = 4
+max_seconds = 30
+per_second = 0.473
+credit = "Seedance 2.5"
+evidence_date = "2026-12-09"
+evidence_source = "StoryVid estimate at 720p; fal's queue schema read 2026-12-13: image_url is the first frame, end_image_url an optional last one"
+transport = { endpoint = "bytedance/seedance-2.5/us/image-to-video", frame = "image_url", end_frame = "end_image_url", frames = "first_last", duration = "text", args = { resolution = "720p", generate_audio = false } }
+
+[routes."fal:seedance-2.5-reference"]
+capability = "video"
+execution = "api"
+native_model = "seedance-2.5"
+unit = "fal_usd"
+max_refs = 30
+min_seconds = 4
+max_seconds = 30
+reference_audio = true
+credit = "Seedance 2.5"
+evidence_date = "2026-12-13"
+evidence_source = "fal's queue schema: reference-to-video takes image_urls and audio_urls (each 1.8 to 30.2 s). No price is known for it: give one in PRODUCTION['prices']. Timing and Mandarin lip movement need review"
+transport = { endpoint = "bytedance/seedance-2.5/reference-to-video", frame = "image_urls", duration = "text", audio_image_mode = "reference", args = { resolution = "720p", generate_audio = true, task = "reference", output_format = "mp4" } }
+
+[routes."runway:seedance-2.5"]
+capability = "video"
+execution = "agent"
+native_model = "seedance-2.5"
+unit = "runway_credits"
+max_refs = 4
+min_seconds = 4
+max_seconds = 30
+reference_audio = true
+credit = "Seedance 2.5"
+evidence_date = "2026-12-13"
+evidence_source = "cinema-astra: the Runway connector takes reference audio with reference pictures, not an exact first frame; timing and performance still need review"
+transport = { audio_image_mode = "reference" }
+
+# ---------------------------------------------------------------------------------------------- voices
+
+[routes."local:qwen3-tts-customvoice"]
+capability = "speech"
+execution = "local"
+native_model = "Qwen3-TTS-12Hz-1.7B-CustomVoice"
+unit = "local_compute_seconds"
+credit = "Qwen3-TTS"
+evidence_source = "studio.voice in its own virtualenv: the preset voice Uncle_Fu for the lead, the VoiceDesign checkpoint of the same model for bit parts; 24 kHz mono"
+
+[routes."gemini:gemini-3.8-flash-tts"]
+capability = "speech"
+execution = "api"
+native_model = "gemini-3.8-flash-tts"
+unit = "gemini_usd"
+base = 0.03
+credit = "Gemini 3.8 Flash TTS"
+evidence_date = "2026-12-13"
+evidence_source = "StoryVid estimate per line; Google's price list: $0.50/M input and $9/M output until 2026-12-31, $1 and $18 from 2027-01-01"
+transport = { prices = { input = 0.50, output = 9.00 } }
+
+[routes."runway:gemini-3.8-flash-tts"]
+capability = "speech"
+execution = "agent"
+native_model = "gemini-3.8-flash-tts"
+unit = "runway_credits"
+credit = "Gemini 3.8 Flash TTS"
+evidence_source = "cinema-astra: the Runway connector's speech tool; billed in Runway credits, no price known"
+
+# ---------------------------------------------------------------------------------------------- score
+
+[routes."local:ace-step-1.5-xl-turbo"]
+capability = "music"
+execution = "local"
+native_model = "ACE-Step 1.5 XL turbo"
+unit = "local_compute_seconds"
+credit = "ACE-Step 1.5"
+evidence_source = "studio.score on this machine's CPU; weights ACE-Music/acestep-v15-xl-turbo-diffusers"
+transport = { model = "acestep-xl-turbo" }
+
+[routes."local:ace-step-1.5-turbo"]
+capability = "music"
+execution = "local"
+native_model = "ACE-Step 1.5 turbo"
+unit = "local_compute_seconds"
+credit = "ACE-Step 1.5"
+evidence_source = "studio.score with the smaller checkpoint; weights Runware/acestep-v15-turbo-diffusers"
+transport = { model = "acestep-turbo" }
+
+[routes."gemini:lyria-3-clip-preview"]
+capability = "music"
+execution = "api"
+native_model = "lyria-3-clip-preview"
+unit = "gemini_usd"
+min_seconds = 30
+max_seconds = 30
+base = 0.04
+credit = "Lyria 3 Clip"
+evidence_date = "2026-12-13"
+evidence_source = "StoryVid's streamed request; Google's price list: $0.04 a clip of 30 seconds"
+transport = { surface = "stream", prompt_tail = "Instrumental only, no vocals." }
+
+# cinema-astra lists the next route as a handoff until its direct transport and price are checked. Google's pages
+# now put the model on the Interactions API at a list price, so the studio asks for it there; no request has been tried.
+[routes."gemini:lyria-3-pro-preview"]
+capability = "music"
+execution = "api"
+native_model = "lyria-3-pro-preview"
+unit = "gemini_usd"
+base = 0.08
+credit = "Lyria 3 Pro"
+evidence_date = "2026-12-13"
+evidence_source = "Google's Interactions API model list and price list ($0.08 a song); the length is the model's own (a couple of minutes, steered by the prompt) and is measured before a take is accepted"
+transport = { surface = "interactions", prompt_tail = "Instrumental only, no vocals.", length_in_prompt = true }
+
+[routes."runway:lyria-3-clip"]
+capability = "music"
+execution = "agent"
+native_model = "lyria-3-clip"
+unit = "runway_credits"
+min_seconds = 30
+max_seconds = 30
+credit = "Lyria 3 Clip"
+evidence_source = "cinema-astra: the Runway connector's music tool; no price known"
+transport = { prompt_tail = "Instrumental only, no vocals." }
+
+[routes."runway:lyria-3-pro"]
+capability = "music"
+execution = "agent"
+native_model = "lyria-3-pro"
+unit = "runway_credits"
+credit = "Lyria 3 Pro"
+evidence_source = "cinema-astra: the length is the provider's own; a take is measured before it is accepted. No price known"
+transport = { prompt_tail = "Instrumental only, no vocals.", length_in_prompt = true }

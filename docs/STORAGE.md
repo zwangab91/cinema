@@ -62,16 +62,17 @@ renders/films/<film-id>/<path>/<stem>.<hash8>.<ext>   an earlier cut, kept besid
 
 | Kind | Here | Kept |
 |---|---|---|
-| The film's record | `film.py`, `screenplay.md`, `shots.json`, `subtitles.srt` (from the repository); `timeline.json`, `stills/prompts.json`, `voice/voice.json`, `score/score.json`, `mix/mix.json` (from the work folder) | every version, forever, as text in the version record and as plain files beside it |
-| What the models made | key frames and their earlier takes (`stills/`, `stills/old/`), depth and masks, optical flow, every voice take and the chosen parts, every score take and the chosen cues, the acted faces, the clips | every take, forever (`media/`) |
+| The film's record | `film.py`, `screenplay.md`, `shots.json`, `subtitles.srt` (from the repository); `timeline.json`, `stills/prompts.json`, `stills/accepted.json`, `voice/voice.json`, `score/score.json`, `mix/mix.json` (from the work folder); which models were asked for what and what it cost: `production.json`, `journal/attempts.json`, `journal/spend.json`, `journal/accepted.json` (docs/MODELS.md) | every version, forever, as text in the version record and as plain files beside it |
+| What the models made | key frames and their earlier takes (`stills/`, `stills/old/`), depth and masks, optical flow, every voice take and the chosen parts, every score take and the chosen cues, the acted faces, the clips; takes set aside when another took their place (`old/` beside them); what a provider returned or a person imported, as it came, with its receipt, the request written out for it and the voice guide it was made to (`journal/media/`, `receipts/`, `handoffs/`, `conditioning/`) | every take, forever (`media/`) |
 | Free to rebuild from those | the mix and its stems, the rendered film, delivery copies | latest only (`renders/`); an earlier cut only when asked |
-| Scratch | prompt-embedding caches (`stills/emb/`), previews and check images, rough cuts, the edit's parts, temp files, model downloads | never saved |
+| Scratch | prompt-embedding caches (`stills/emb/`), previews and check images, rough cuts, the edit's parts, temp files, model downloads, what the journal rebuilds (`journal/hashes.json`, `journal/requests.json`) | never saved |
 
 `python -m studio.store plan films/<id>` lists all four for the work folder as it is, so nothing is left out
 silently. The rules are the `MEDIA`, `WORK_RECORDS` and `RENDERS` tables at the top of `studio/store.py`.
 
-Nothing here costs money to generate (every model runs locally), so "paid outputs" reads "what the models made":
-hours of computing, and not reproducible bit for bit.
+《梦游天姥吟留别》 cost no money to generate (every model ran locally), so "paid outputs" reads "what the models
+made": hours of computing, and not reproducible bit for bit. A film that gives work to a provider (docs/MODELS.md)
+has paid outputs in the plain sense; they are kept the same way, with the journal that says what each one cost.
 
 ## Saving and loading
 

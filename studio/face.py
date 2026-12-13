@@ -424,10 +424,15 @@ def main(argv=None):
     wd = work_dir(film.SLUG)
     (wd / "face").mkdir(exist_ok=True)
     times, fps = clip_times(film, wd)
+    from . import plan
+    away = plan.routed_elsewhere(film)      # a clip another route makes brings its own acting
     nets = None
     for spec in film.all_shots():
         sid = spec["id"]
         if not spec.get("face") or (a.only and sid not in a.only):
+            continue
+        if f"video:{sid}" in away:
+            print(f"skip {sid}: made by {away[f'video:{sid}']} (python -m studio.produce)", flush=True)
             continue
         total, head, lines = times[sid]
         stills = [wd / "stills" / f"{sid}.png", wd / "stills" / f"{sid}b.png"]

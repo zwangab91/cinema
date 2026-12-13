@@ -894,6 +894,23 @@ CREDITS = dict(
     disclosure=("本片画面、朗诵与配乐均由人工智能生成", "Picture, narration and score in this film are AI-generated"),
 )
 
+# --------------------------------------------------------------------------
+# Which model makes what (docs/MODELS.md; ``python -m studio.produce routes``
+# lists the choices).  This film was made entirely by the studio's own steps,
+# the "local:" routes.  Any of the four jobs can be given another route here,
+# and ``overrides={"video:P08": "..."}`` sends single requests elsewhere.
+# Approval to spend, budgets and price quotes are not the film's: they go in
+# the work folder's production.json.
+# --------------------------------------------------------------------------
+PRODUCTION = dict(
+    image_model="local:flux-2-klein-4b",         # key frames
+    clip_model="local:studio-2.5d",              # clips
+    speech_model="local:qwen3-tts-customvoice",  # recitation and spoken lines
+    music_model="local:ace-step-1.5-xl-turbo",   # score
+    speech_takes=2,                              # takes of every line, for studio.voicecheck to choose from
+    music_takes={"default": 1, "M3": 2, "M5": 2, "M6": 5, "M7": 3, "M8": 4, "M10": 2},  # takes for studio.score pick
+)
+
 
 def all_shots():
     """Shots in running order, each tagged with its act."""

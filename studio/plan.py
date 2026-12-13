@@ -1,0 +1,528 @@
+"""What a film asks of which model (docs/MODELS.md): the film script turned into requests.
+
+A film chooses a route for each of four jobs in ``film.PRODUCTION``; what it leaves out is made by the studio's
+own steps (the ``local:`` routes):
+
+    PRODUCTION = dict(
+        image_model="local:flux-2-klein-4b",        # key frames
+        clip_model="fal:seedance-2.5",              # clips
+        speech_model="gemini:gemini-3.8-flash-tts", # voices
+        music_model="local:ace-step-1.5-xl-turbo",  # score
+        overrides={"video:P08": "fal:seedance-2.5-reference"},   # one request (or one line's or cue's takes) elsewhere
+        voices={"libai": "Charon", "friend": "Fenrir", "eunuch": "Orus"},   # a provider's voice for each speaker
+        speech_takes=2, music_takes={"default": 1, "M6": 3},    # how many takes to choose from
+        takes={"video:A05": 2},                     # a request made again: the earlier attempt is kept
+    )
+
+Approval to spend, budgets and price quotes are not the film's but its maker's: they go in
+``<work folder>/production.json``, which is laid over PRODUCTION and never committed:
+
+    {"production_approved": true, "budgets": {"fal_usd": 40, "gemini_usd": 5}, "budget_usd": 45,
+     "prices": {"fal:seedance-2.5-reference": {"per_second": 0.5, "source": "fal price page", "checked_at": "2026-12-13"}}}
+
+Every picture, take and clip the film needs is one request, named after the file it fills in the work folder:
+
+    image:<name>       stills/<name>.png           REF_libai, <shot>, <shot>b (second key frame), <shot>_fix
+    speech:<line>_t<k> voice/raw/<line>_t<k>.wav   takes of a poem unit (u01 ..) or a spoken line
+    music:<cue>_s<k>   score/takes/<cue>_s<k>.wav  takes of a cue
+    video:<shot>       clips/<shot>.mp4
+
+A request is known by its fingerprint: the route, the prompt, its settings and the content of the files it is made
+from. How long a clip or cue has to run is not part of it: where a cue sits or how a shot is trimmed can change
+without anything being made again, and a take is measured against the cut when it is accepted.
+
+Building a plan reads the film script and the timeline only: no network, no model library, no media.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+from dataclasses import asdict, dataclass, field, replace
+from datetime import date
+from pathlib import Path
+
+from . import work_dir
+from .routes import CAPABILITIES, FIELDS, UNITS, FilmError, Route, catalog, digest, resolve
+
+PROFILE = "cinema-studio/1"   # how requests are put together; a change here remakes everything, so it does not change
+MODES = ("agent-assisted", "unattended")
+KEYS = set(FIELDS.values()) | {"overrides", "takes", "speech_takes", "music_takes", "voices", "execution_mode",
+                               "production_approved", "budgets", "budget_usd", "prices"}
+MERGED = ("overrides", "takes", "voices", "budgets", "prices")   # laid over key by key, not replaced whole
+SLOTS = {"image": "stills/{}.png", "speech": "voice/raw/{}.wav", "music": "score/takes/{}.wav", "video": "clips/{}.mp4"}
+HANDLE = 0.2          # seconds asked of a video model beyond what the cut needs
+RESOLUTION = "720p"   # what video routes are asked for; the edit scales clips to the film's size
+SPEAKING = 'Spoken on camera, in Mandarin: "{}"'
+
+
+def number(value, label, *, minimum=0):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < minimum:
+        raise FilmError(f"{label} must be a number, {minimum} or more")
+    return value
+
+
+# ------------------------------------------------------------------------------------------------ requests
+@dataclass(frozen=True)
+class AssetRequest:
+    id: str
+    route: str
+    prompt: str
+    references: tuple[str, ...] = ()
+    take: int = 1
+    settings: dict = field(default_factory=dict)
+    route_version: str = ""
+    # how much is asked for and how much the cut needs, in seconds: where it sits, not what it is
+    ask: dict = field(default_factory=dict, compare=False)
+
+    @property
+    def capability(self) -> str:
+        return self.id.split(":", 1)[0]
+
+    @property
+    def name(self) -> str:
+        return self.id.split(":", 1)[1]
+
+    def identity(self) -> dict:
+        return {k: v for k, v in asdict(self).items() if k != "ask"}
+
+    def fingerprint(self, assets: dict) -> str:
+        refs = []
+        for key in self.references:
+            if key not in assets or not assets[key].get("sha256"):
+                raise FilmError(f"{self.id}: {key} is not there yet")
+            refs.append({"id": key, "sha256": assets[key]["sha256"]})
+        return digest({"request": self.identity(), "references": refs, "profile": PROFILE})
+
+
+@dataclass(frozen=True)
+class ImageRequest(AssetRequest):
+    pass
+
+
+@dataclass(frozen=True)
+class VideoRequest(AssetRequest):
+    pass
+
+
+@dataclass(frozen=True)
+class SpeechRequest(AssetRequest):
+    pass
+
+
+@dataclass(frozen=True)
+class MusicRequest(AssetRequest):
+    pass
+
+
+KINDS = {"image": ImageRequest, "video": VideoRequest, "speech": SpeechRequest, "music": MusicRequest}
+
+
+def request_from(saved: dict) -> AssetRequest:
+    """A request as an attempt recorded it."""
+    saved = dict(saved, references=tuple(saved.get("references", ())))
+    return KINDS[saved["id"].split(":", 1)[0]](**saved)
+
+
+# ------------------------------------------------------------------------------------------------ the selection
+def production(film) -> dict:
+    """film.PRODUCTION with the work folder's production.json laid over it, checked."""
+    data = dict(getattr(film, "PRODUCTION", None) or {})
+    overlay = work_dir(film.SLUG) / "production.json"
+    if overlay.exists():
+        try:
+            private = json.loads(overlay.read_text(encoding="utf-8"))
+        except ValueError as e:
+            raise FilmError(f"{overlay}: not JSON ({e})") from None
+        if not isinstance(private, dict):
+            raise FilmError(f"{overlay}: must be one JSON object")
+        for key, value in private.items():
+            if key in MERGED and isinstance(value, dict) and isinstance(data.get(key), dict):
+                data[key] = {**data[key], **value}
+            else:
+                data[key] = value
+    unknown = set(data) - KEYS
+    if unknown:
+        raise FilmError(f"PRODUCTION: unknown settings {sorted(unknown)}; known: {sorted(KEYS)}")
+    for capability, key in FIELDS.items():
+        resolve(data.get(key), capability)
+    for key in ("overrides", "takes", "voices", "budgets", "prices"):
+        if not isinstance(data.setdefault(key, {}), dict):
+            raise FilmError(f"PRODUCTION[{key!r}] must be a dict")
+    if data.setdefault("execution_mode", MODES[0]) not in MODES:
+        raise FilmError(f"execution_mode must be one of {MODES}")
+    if not isinstance(data.setdefault("production_approved", False), bool):
+        raise FilmError("production_approved must be true or false")
+    if set(data["budgets"]) - set(UNITS):
+        raise FilmError(f"budgets are kept per unit, one of {UNITS}; got {sorted(set(data['budgets']) - set(UNITS))}")
+    for unit, value in data["budgets"].items():
+        number(value, f"budgets[{unit!r}]")
+    if data.get("budget_usd") is not None:
+        number(data["budget_usd"], "budget_usd")
+    for key, value in data["takes"].items():
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 9:
+            raise FilmError(f"takes[{key!r}] must be 1 to 9; a higher number is a new attempt, the earlier one is kept")
+    for key, value in data["voices"].items():
+        if not isinstance(value, str) or not value.strip():
+            raise FilmError(f"voices[{key!r}] must name a voice")
+    for key in ("speech_takes", "music_takes"):
+        value = data.setdefault(key, 1)
+        counts = value.values() if isinstance(value, dict) else [value]
+        if any(isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 9 for n in counts):
+            raise FilmError(f"{key} must be 1 to 9, or a dict of them with a 'default'")
+    return data
+
+
+def _takes(data, key, name) -> int:
+    value = data[key]
+    return value.get(name, value.get("default", 1)) if isinstance(value, dict) else value
+
+
+def _group(request_id: str) -> str:
+    """speech:u05_t1 -> speech:u05 and music:M3_s2 -> music:M3: the takes of one line or cue are chosen together."""
+    capability, name = request_id.split(":", 1)
+    if capability in ("speech", "music"):
+        name = re.sub(r"_[ts]\d+$", "", name)
+    return f"{capability}:{name}"
+
+
+def request_ids(film, data: dict | None = None) -> list[str]:
+    """Every request the film makes, in the order it is made. Needs no timeline."""
+    from . import stills, voice
+    data = production(film) if data is None else data
+    done = stills.accepted(film)
+    out = [f"image:{name}" for name, _, _ in stills.jobs(film) if not (name.endswith("_fix") and name[:-4] in done)]
+    for job in voice.jobs(film):
+        out += [f"speech:{job['name']}_t{k}" for k in range(_takes(data, "speech_takes", job["name"]))]
+    for cue in film.CUES:
+        out += [f"music:{cue['id']}_s{k}" for k in range(1, _takes(data, "music_takes", cue["id"]) + 1)]
+    return out + [f"video:{s['id']}" for s in film.all_shots()]
+
+
+def route_for(film, request_id: str, data: dict | None = None) -> Route:
+    """The route that makes a request: its own, its line's or cue's, or the film's choice for the job."""
+    data = production(film) if data is None else data
+    capability = request_id.split(":", 1)[0]
+    over = data["overrides"]
+    return resolve(over.get(request_id) or over.get(_group(request_id)) or data.get(FIELDS[capability]), capability)
+
+
+def route_names(film, data: dict | None = None) -> dict[str, str]:
+    """{request id: route name} for every request the film makes."""
+    from . import stills
+    data = production(film) if data is None else data
+    ids = request_ids(film, data)
+    # a correction that has been taken over is no longer made, but a word about it is not a mistake
+    known = set(ids) | {_group(i) for i in ids} | {f"image:{name}" for name, _, _ in stills.jobs(film)}
+    for label in ("overrides", "takes"):
+        if set(data[label]) - known:
+            raise FilmError(f"PRODUCTION[{label!r}] names requests the film does not have: "
+                            f"{sorted(set(data[label]) - known)}")
+    return {i: route_for(film, i, data).name for i in ids}
+
+
+def routed_elsewhere(film) -> dict[str, str]:
+    """{request id: route} for what this film has made by something other than the studio's own steps."""
+    return {i: r for i, r in route_names(film).items() if not r.startswith("local:")}
+
+
+def credit_rows(film) -> list[str]:
+    """Who made picture, recitation and score, for the end credits: [picture, recitation, score]."""
+    names = route_names(film)
+    used = {c: [] for c in CAPABILITIES}
+    for i, name in names.items():
+        route = resolve(name, i.split(":", 1)[0])
+        label = route.credit or f"{route.native_model} ({route.provider})"
+        if label not in used[route.capability]:
+            used[route.capability].append(label)
+    picture = used["image"] + [c for c in used["video"] if c not in used["image"]]
+    return [" · ".join(picture), " · ".join(used["speech"]), " · ".join(used["music"])]
+
+
+# ------------------------------------------------------------------------------------------------ the plan
+@dataclass
+class Plan:
+    film: object
+    data: dict                      # the selection, approval, budgets and quotes
+    requests: list[AssetRequest]    # in the order they can be made
+    routes: dict[str, Route]        # the routes in use, with the film's own price quotes
+    slots: dict[str, str]           # request id -> the file it fills, relative to the work folder
+    sources: dict[str, str]         # files requests are made from that no request makes: the selected voice parts
+    timeline: dict
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def slug(self) -> str:
+        return self.film.SLUG
+
+    @property
+    def estimated(self) -> bool:
+        """Shot lengths are guesses until the recitation has been made and measured."""
+        return bool(self.timeline.get("voice_estimated"))
+
+    def request(self, request_id: str) -> AssetRequest:
+        for r in self.requests:
+            if r.id == request_id:
+                return r
+        raise FilmError(f"the film has no request {request_id!r}")
+
+    def price(self, request: AssetRequest) -> float | None:
+        route = self.routes[request.route]
+        return route.estimate(request.ask.get("seconds", 0), sum(x.startswith("image:") for x in request.references))
+
+    def command(self, request: AssetRequest, *, again=False) -> str:
+        """The studio step that makes a local request."""
+        film_dir = _film_arg(self.film)
+        force = " --force" if again else ""
+        name = request.name
+        if request.capability == "image":
+            return (f"python -m studio.stills encode {film_dir} --only {name} && "
+                    f"python -m studio.stills render {film_dir} --only {name}{force}")
+        if request.capability == "speech":
+            line, k = name.rsplit("_t", 1)
+            return f"venv_tts/bin/python -m studio.voice {film_dir} --only {line} --takes {int(k) + 1}{force}"
+        if request.capability == "music":
+            cue, seed = name.rsplit("_s", 1)
+            return f"python -m studio.score gen {film_dir} --only {cue} --seeds {seed}{force}"
+        return f"python -m studio.motion {film_dir} --only {name}{force}"
+
+    def estimate(self, *, items=False) -> dict:
+        totals, unpriced, rows, by_route = {}, [], [], {}
+        for r in self.requests:
+            route = self.routes[r.route]
+            price = self.price(r)
+            seconds = r.ask.get("seconds", 0)
+            rows.append({"id": r.id, "route": route.name, "execution": route.execution, "unit": route.unit,
+                         "estimate": price, "seconds": seconds, "references": list(r.references), "take": r.take})
+            group = by_route.setdefault(route.name, {"requests": 0, "seconds": 0, "unit": route.unit, "estimate": 0,
+                                                     "execution": route.execution, "unpriced": 0})
+            group["requests"] += 1
+            group["seconds"] = round(group["seconds"] + seconds, 3)
+            if route.local:
+                group["estimate"] = None
+            elif price is None:
+                unpriced.append(r.id)
+                group["unpriced"] += 1
+            else:
+                totals[route.unit] = round(totals.get(route.unit, 0) + price, 6)
+                group["estimate"] = round(group["estimate"] + price, 6)
+        out = {"film": self.slug, "seconds": self.timeline["duration"], "requests": len(rows), "routes": by_route,
+               "totals": totals, "unpriced": unpriced, "budgets": self.data["budgets"],
+               "budget_usd": self.data.get("budget_usd"), "production_approved": self.data["production_approved"],
+               "execution_mode": self.data["execution_mode"], "lengths_estimated": self.estimated, "notes": self.notes}
+        if items:
+            out["items"] = rows
+        return out
+
+
+def _film_arg(film) -> str:
+    """The film's folder as the steps take it on the command line."""
+    from . import ROOT
+    path = Path(film.__dir_path__).resolve()
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _quote(route: Route, quote) -> Route:
+    """The film's own dated price for a route."""
+    label = f"prices[{route.name!r}]"
+    if not isinstance(quote, dict):
+        raise FilmError(f"{label} must be a dict")
+    extra = set(quote) - {"base", "per_second", "per_reference", "source", "checked_at"}
+    if extra or not {"source", "checked_at"} <= set(quote):
+        raise FilmError(f"{label}: needs source and checked_at, and base or per_second; unknown: {sorted(extra)}")
+    if not isinstance(quote["source"], str) or not quote["source"].strip():
+        raise FilmError(f"{label}: source must say where the price is from")
+    try:
+        if not isinstance(quote["checked_at"], str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", quote["checked_at"]):
+            raise ValueError
+        date.fromisoformat(quote["checked_at"])
+    except ValueError:
+        raise FilmError(f"{label}: checked_at must be a date, YYYY-MM-DD") from None
+    values = {k: number(quote[k], f"{label}.{k}") for k in ("base", "per_second", "per_reference") if k in quote}
+    if not {"base", "per_second"} & set(values):
+        raise FilmError(f"{label}: needs base or per_second")
+    return replace(route, base=values.get("base"), per_second=values.get("per_second"),
+                   per_reference=values.get("per_reference", 0), evidence_date=quote["checked_at"],
+                   evidence_source=quote["source"])
+
+
+def key_frames(film, shot) -> tuple[str, str | None, list[str]]:
+    """(the picture a shot starts on, the one it ends on if that is another, every picture the 2.5D step reads)."""
+    by_id = {s["id"]: s for s in film.all_shots()}
+    src = by_id[shot["reuse"]] if shot.get("reuse") else shot
+    sid = src["id"]
+    has_b = bool(src.get("still2") or src.get("pose2") or src.get("pre2") or src.get("strike"))
+    every = [sid] + ([sid + "b"] if has_b else [])
+    every += [f.split(":", 1)[1] for f in shot["fx"] if ":" in f and f.split(":", 1)[1] not in every]
+    if shot.get("reuse"):                      # carries on from another shot: from its last pose, if it has one
+        return (sid + "b" if src.get("pose2") else sid), None, every
+    if shot.get("pre2") or shot.get("strike"):  # starts on the re-made picture and turns into (or flashes to) its own
+        return sid + "b", (sid if shot.get("pre2") else None), every
+    pose = shot.get("pose2")
+    undone = bool(pose) and len(pose) > 3 and pose[3] is not None
+    if shot.get("still2") or (pose and not undone):
+        return sid, sid + "b", every
+    return sid, None, every
+
+
+# What the 2.5D step reads of a shot. Its clip is made from these and the key frames, not from the video prompt.
+ENGINE = ("cam", "fx", "grade", "reuse", "pose2", "pre2", "strike", "recede", "sun", "match2", "face")
+
+
+def build(film) -> Plan:
+    """The film's requests, or a FilmError that lists everything a chosen route cannot do."""
+    from . import cli, stills, timeline, voice
+    work = work_dir(film.SLUG)
+    data = production(film)
+    names = route_names(film, data)
+    tl = timeline.build(film)
+    notes, errors, routes, requests, slots, sources = [], [], {}, [], {}, {}
+
+    saved = work / "timeline.json"
+    if tl["voice_estimated"]:
+        notes.append("shot lengths are estimates: no recitation has been measured yet (studio.voicecheck)")
+    elif not saved.exists():
+        notes.append(f"no timeline.json yet: python -m studio.timeline {_film_arg(film)}")
+    elif json.loads(saved.read_text()) != json.loads(json.dumps(tl)):
+        notes.append(f"timeline.json is out of date: python -m studio.timeline {_film_arg(film)}")
+
+    def routed(request_id) -> Route:
+        route = resolve(names[request_id], request_id.split(":", 1)[0])
+        if route.name not in routes:
+            routes[route.name] = _quote(route, data["prices"][route.name]) if route.name in data["prices"] else route
+        return routes[route.name]
+
+    def add(kind, request_id, route, prompt, references=(), settings=None, ask=None, **check):
+        try:
+            route.validate(references=sum(r.startswith("image:") for r in references), **check)
+        except FilmError as e:
+            hint = ""
+            if check.get("audio") and not route.reference_audio:
+                can = [r.name for r in catalog().values() if r.capability == "video" and r.reference_audio]
+                hint = (f". Someone speaks on camera in this shot: give it a route that can, "
+                        f"PRODUCTION['overrides'][{request_id!r}] = one of {can}")
+            errors.append(f"{request_id}: {e}{hint}")
+        take = data["takes"].get(request_id) or data["takes"].get(_group(request_id)) or 1
+        requests.append(kind(request_id, route.name, prompt, tuple(references), take, settings or {},
+                             route.version(), ask or {}))
+        capability, name = request_id.split(":", 1)
+        slots[request_id] = SLOTS[capability].format(name)
+
+    # key frames
+    for name, prompt, shot in stills.jobs(film):
+        rid = f"image:{name}"
+        if rid not in names:
+            continue    # a correction that has been taken over
+        refs = () if shot is None else (f"image:{shot['edit_of']}",) if shot.get("edit_of") else \
+            ("image:REF_libai",) if shot.get("libai") else ()
+        add(ImageRequest, rid, routed(rid), prompt, refs, {"aspect_ratio": "1:1" if name == "REF_libai" else "16:9"})
+
+    # voices
+    for job in voice.jobs(film):
+        for k in range(_takes(data, "speech_takes", job["name"])):
+            rid = f"speech:{job['name']}_t{k}"
+            route = routed(rid)
+            if route.local:
+                binding = voice.SPEAKER if job["kind"] == "custom" else "designed from the delivery"
+            else:
+                binding = data["voices"].get(job["speaker"])
+                if not binding:
+                    errors.append(f"{rid}: {route.name} needs a voice for {job['speaker']!r}: PRODUCTION['voices'][{job['speaker']!r}]")
+            add(SpeechRequest, rid, route, job["text"], (),
+                {"speaker": job["speaker"], "voice": binding, "delivery": job["instruct"], "language": "zh",
+                 "original_text": job["original"]})
+
+    # score
+    spans = {c["id"]: c for c in tl["music"]}
+    for cue in film.CUES:
+        span = spans[cue["id"]]
+        needed = round(span["t1"] - span["t0"], 3)
+        key = cue.get("key", film.KEY)
+        for k in range(1, _takes(data, "music_takes", cue["id"]) + 1):
+            rid = f"music:{cue['id']}_s{k}"
+            route = routed(rid)
+            asked = span["length"]
+            if route.max_seconds:
+                if needed > route.max_seconds:
+                    errors.append(f"{rid}: {route.name} makes {route.max_seconds:g} seconds; the cue runs {needed:g}")
+                asked = min(route.max_seconds, max(route.min_seconds, asked))
+            prompt = cue["prompt"]
+            if not route.local:
+                prompt = f"{prompt}. Tempo {cue['bpm']} BPM, in {key}. {route.transport.get('prompt_tail', '')}".strip()
+                if route.transport.get("length_in_prompt"):
+                    prompt += f" About {asked:g} seconds long."
+            add(MusicRequest, rid, route, prompt, (), {"bpm": cue["bpm"], "key": key, "instrumental": True},
+                {"seconds": asked, "needed": needed}, seconds=asked)
+
+    # clips
+    at = {s["id"]: s for s in tl["shots"]}
+    for shot in film.all_shots():
+        rid = f"video:{shot['id']}"
+        route = routed(rid)
+        t = at[shot["id"]]
+        needed = round(t["head"] + t["dur"] + t["tail"], 4)
+        first, last, every = key_frames(film, shot)
+        spoken = []
+        if shot["say"] and shot["vo"]:      # someone is seen saying the line: the clip has to follow the recording
+            line = next(v for v in tl["vo"] if v["shot"] == shot["id"])
+            spoken.append({"id": line["id"], "offset": round(line["t"] - t["start"] + t["head"], 3)})
+            sources[f"part:{line['id']}"] = f"voice/parts/{line['id']}.wav"
+        spec = route.transport
+        settings = {"aspect_ratio": "16:9", "speech": spoken}
+        if route.local:
+            mode, pictures, asked, prompt = "key_frames", every, needed, ""
+            settings["engine"] = {k: shot[k] for k in ENGINE}
+        else:
+            prompt = cli.video_prompt(film, shot)
+            if spec.get("frame") == "image_urls" or spec.get("audio_image_mode") == "reference":
+                mode, pictures = "reference", [first] + (["REF_libai"] if shot.get("libai") else [])
+            elif spec.get("frames") == "first_last" and last:
+                mode, pictures = "first_last", [first, last]
+            else:
+                mode, pictures = "start_frame", [first]
+            asked = math.ceil(needed + HANDLE)
+            if route.max_seconds:
+                if needed > route.max_seconds:
+                    errors.append(f"{rid}: {route.name} makes at most {route.max_seconds:g} seconds; the shot runs {needed:g}")
+                asked = min(route.max_seconds, max(route.min_seconds, asked))
+            if spoken:
+                prompt += " " + SPEAKING.format(shot["say"][1])
+        refs = [f"image:{p}" for p in pictures] + [f"part:{s['id']}" for s in spoken]
+        for ref in refs:
+            if ref.startswith("image:") and ref not in names:
+                errors.append(f"{rid}: needs the picture {ref}, which the film does not make")
+        settings["image_mode"] = mode
+        if not route.local:
+            settings["resolution"] = spec.get("args", {}).get("resolution", RESOLUTION)
+        add(VideoRequest, rid, route, prompt, refs, settings, {"seconds": asked, "needed": needed},
+            seconds=asked, audio=bool(spoken))
+
+    unused = set(data["prices"]) - set(routes)
+    if unused:
+        errors.append(f"prices: {sorted(unused)} are not routes this film uses")
+    if errors:
+        raise FilmError("The plan cannot be made as chosen; nothing is sent until it can:\n  " + "\n  ".join(errors))
+
+    # in an order in which everything a request is made from comes before it
+    by_id = {r.id: r for r in requests}
+    ordered, visiting, done = [], set(), set()
+
+    def visit(key):
+        if key in done:
+            return
+        if key in visiting:
+            raise FilmError(f"{key} is made from itself")
+        visiting.add(key)
+        for ref in by_id[key].references:
+            if ref in by_id:
+                visit(ref)
+        visiting.discard(key)
+        done.add(key)
+        ordered.append(by_id[key])
+
+    for key in by_id:
+        visit(key)
+    return Plan(film, data, ordered, routes, slots, sources, tl, notes)

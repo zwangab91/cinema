@@ -12,12 +12,28 @@ The two bit parts (eunuch, friend) are designed voices.
 import argparse
 import time
 
-import soundfile as sf
-import torch
-
 from . import load_film, models_dir, work_dir
 
 SPEAKER = "Uncle_Fu"
+
+
+def jobs(film):
+    """One entry for every utterance: the poem's units, then the spoken lines outside the poem.
+
+    name      the file stem its takes are written under (<name>_t<k>.wav)
+    text      what the engine is given to say (rare characters swapped for homophones, see film.POEM)
+    original  the line as it is written
+    instruct  how it is to be said
+    speaker   whose voice: "libai", or a bit part's key in film.DIALOGUE
+    kind      "custom": the lead's preset voice; "design": a voice made up from the instruction"""
+    out = []
+    for unit, parts in film.POEM:
+        out.append(dict(name=f"u{unit:02d}", text="".join(p[3] for p in parts), original="".join(p[1] for p in parts),
+                        instruct=film.DELIVERY.get(unit, film.DELIVERY["default"]), speaker="libai", kind="custom"))
+    for key, d in film.DIALOGUE.items():
+        out.append(dict(name=key, text=d["text"], original=d["text"], instruct=d["style"], speaker=d["voice"],
+                        kind="custom" if d["voice"] == "libai" else "design"))
+    return out
 
 
 def main(argv=None):
@@ -28,6 +44,11 @@ def main(argv=None):
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args(argv)
+    import soundfile as sf
+    import torch
+
+    from . import plan
+
     torch.set_num_threads(a.threads)
     from qwen_tts import Qwen3TTSModel
 
@@ -35,26 +56,28 @@ def main(argv=None):
     wd = work_dir(film.SLUG) / "voice" / "raw"
     wd.mkdir(parents=True, exist_ok=True)
 
-    jobs = []  # (name, text, instruct, model kind)
-    for unit, parts in film.POEM:
-        text = "".join(p[3] for p in parts)
-        jobs.append((f"u{unit:02d}", text, film.DELIVERY.get(unit, film.DELIVERY["default"]), "custom"))
-    for key, d in film.DIALOGUE.items():
-        jobs.append((key, d["text"], d["style"], "custom" if d["voice"] == "libai" else "design"))
+    work = [(j["name"], j["text"], j["instruct"], j["kind"]) for j in jobs(film)]
     if a.only:
-        jobs = [j for j in jobs if j[0] in a.only or j[0].lstrip("u0") in a.only]
+        work = [j for j in work if j[0] in a.only or j[0].lstrip("u0") in a.only]
+    chosen = plan.production(film)  # takes another route makes are not this step's to write
 
     for kind in ("custom", "design"):
-        todo = [j for j in jobs if j[3] == kind]
+        todo = [j for j in work if j[3] == kind]
         if not todo:
             continue
         path = models_dir() / ("qwen-tts-custom" if kind == "custom" else "qwen-tts-design")
-        model = Qwen3TTSModel.from_pretrained(str(path), device_map="cpu", dtype=torch.bfloat16)
+        model = None
         for name, text, instruct, _ in todo:
             for k in range(a.takes):
                 out = wd / f"{name}_t{k}.wav"
                 if out.exists() and not a.force:
                     continue
+                route = plan.route_for(film, f"speech:{name}_t{k}", chosen)
+                if not route.local:
+                    print(f"skip {out.name}: made by {route.name} (python -m studio.produce)", flush=True)
+                    continue
+                if model is None:
+                    model = Qwen3TTSModel.from_pretrained(str(path), device_map="cpu", dtype=torch.bfloat16)
                 torch.manual_seed(sum(map(ord, name)) * 1000 + k)
                 t = time.time()
                 if kind == "custom":

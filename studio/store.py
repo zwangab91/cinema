@@ -70,9 +70,16 @@ MEDIA_CACHE = "private, max-age=43200, immutable"
 # What a film's work folder holds, by how it is kept ("What is kept" in docs/STORAGE.md). Paths are relative to the
 # work folder; a pattern matches files in exactly that folder.
 FILM_RECORDS = ("film.py", "screenplay.md", "shots.json", "subtitles.srt")  # beside film.py, in the repository
-WORK_RECORDS = ("timeline.json", "stills/prompts.json", "voice/voice.json", "score/score.json", "mix/mix.json")
+WORK_RECORDS = ("timeline.json", "stills/prompts.json", "stills/accepted.json", "voice/voice.json", "score/score.json",
+                "mix/mix.json",
+                # which models were asked for what, and what it cost (docs/MODELS.md)
+                "production.json", "journal/attempts.json", "journal/spend.json", "journal/accepted.json")
 MEDIA = ("stills/*.png", "stills/old/*.png", "depth/*.npz", "flow/*.npy", "voice/raw/*.wav", "voice/parts/*.wav",
-         "score/*.wav", "score/takes/*.wav", "face/*.npy", "face/*.json", "face/*.jpg", "clips/*.mp4")
+         "score/*.wav", "score/takes/*.wav", "face/*.npy", "face/*.json", "face/*.jpg", "clips/*.mp4",
+         # takes set aside when another was put in their place, and what providers returned, as it came
+         "voice/raw/old/*.wav", "score/takes/old/*.wav", "clips/old/*.mp4", "journal/media/*",
+         "journal/receipts/*.json", "journal/handoffs/*.json", "journal/conditioning/*.mp3",
+         "journal/conditioning/*.json")
 RENDERS = ("mix/*.wav", "out/{slug}.mp4")
 TEMP = ("mix/premaster.wav",)
 TEXT = (".json", ".md", ".txt", ".py", ".srt")  # a plain folder's top-level files of these kinds are its records

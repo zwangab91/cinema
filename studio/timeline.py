@@ -15,14 +15,20 @@ XFADE = {"dissolve": 1.0, "dissolve_long": 2.2}
 FADE_FROM = {"fade_in": ("black", 2.4), "fade_in_fast": ("black", 0.9), "white_in": ("white", 2.0), "flash": ("white", 0.4)}
 VO_TAIL = 1.5          # picture held after a line ends
 SUB_LEAD, SUB_TAIL = 0.12, 1.1
-CREDIT_ROWS = [
-    ("原诗", "Poem", "李白《梦游天姥吟留别》"),
-    ("画面", "Picture", "FLUX.2 klein · Depth Anything V2 · LivePortrait"),
-    ("朗诵", "Recitation", "Qwen3-TTS"),
-    ("配乐", "Score", "ACE-Step 1.5"),
-    ("音效", "Sound", "Freesound 采录 (CC0, FSD50K) · 程序合成"),
-    ("英译 · 剪辑", "Translation & edit", "Claude Code"),
-]
+
+
+def credit_rows(film):
+    """The end credits. Picture, recitation and score name the models the film chose (studio/models.toml)."""
+    from . import plan  # plan builds on the timeline
+    picture, recitation, score = plan.credit_rows(film)
+    return [
+        ("原诗", "Poem", "李白《梦游天姥吟留别》"),
+        ("画面", "Picture", picture),
+        ("朗诵", "Recitation", recitation),
+        ("配乐", "Score", score),
+        ("音效", "Sound", "Freesound 采录 (CC0, FSD50K) · 程序合成"),
+        ("英译 · 剪辑", "Translation & edit", "Claude Code"),
+    ]
 
 
 def load_voice(film):
@@ -31,7 +37,8 @@ def load_voice(film):
         return json.loads(p.read_text())
     # no narration yet: estimate so the rest of the pipeline can be laid out
     parts = {pid: dict(file=None, dur=round(0.42 * len(d["zh"]) + 0.3, 2), pause_at=None) for pid, d in film.poem_parts().items()}
-    parts["17a"]["pause_at"] = 1.7
+    if "17a" in parts:
+        parts["17a"]["pause_at"] = 1.7
     lines = {k: dict(file=None, dur=round(0.3 * len(d["text"]) + 0.5, 2)) for k, d in film.DIALOGUE.items()}
     return dict(parts=parts, lines=lines, estimated=True)
 
@@ -107,7 +114,7 @@ def build(film):
     tl["credits"] = dict(t0=c0, dur=cred["dur"])
     tl["titles"] += [
         dict(kind="poem", t0=c0 + 1.0, t1=c0 + 19.0, fin=2.0, fout=1.5, args=[]),
-        dict(kind="credits", t0=c0 + 20.0, t1=c0 + 33.5, fin=1.5, fout=1.5, args=[CREDIT_ROWS, list(cred["disclosure"])]),
+        dict(kind="credits", t0=c0 + 20.0, t1=c0 + 33.5, fin=1.5, fout=1.5, args=[credit_rows(film), list(cred["disclosure"])]),
         dict(kind="end", t0=c0 + 34.5, t1=c0 + cred["dur"] - 1.0, fin=1.5, fout=2.0, args=[]),
     ]
     tl["duration"] = q(c0 + cred["dur"])

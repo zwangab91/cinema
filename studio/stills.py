@@ -13,11 +13,9 @@ lead keeps the same face from shot to shot.
 """
 import argparse
 import gc
+import hashlib
 import json
-import sys
 import time
-
-import torch
 
 from . import load_film, models_dir, work_dir
 
@@ -92,10 +90,37 @@ def _cap(text):
     return text[0].upper() + text[1:]
 
 
+def _sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def accepted(film):
+    """{shot id: note} for every correction in film.RETOUCH that has been taken over with ``accept``.
+
+    The note is what ``accept`` wrote in stills/accepted.json. A frame corrected before that file existed is
+    recognised by what was left behind: the frame it replaced in stills/old and no <id>_fix.png."""
+    wd = work_dir(film.SLUG) / "stills"
+    notes = json.loads((wd / "accepted.json").read_text()) if (wd / "accepted.json").exists() else {}
+    out = {}
+    for sid, text in getattr(film, "RETOUCH", {}).items():
+        note = notes.get(sid)
+        if note is not None:
+            if note.get("retouch") in (None, text):  # a correction worded anew is a new correction
+                out[sid] = note
+        elif not (wd / f"{sid}_fix.png").exists() and any((wd / "old").glob(f"{sid}_[0-9]*.png")):
+            out[sid] = {}
+    return out
+
+
 def accept(film, names):
     """Replace <id>.png by its corrected <id>_fix.png (the frame it replaces is kept in stills/old)."""
     wd = work_dir(film.SLUG) / "stills"
     (wd / "old").mkdir(exist_ok=True)
+    notes = json.loads((wd / "accepted.json").read_text()) if (wd / "accepted.json").exists() else {}
     for n in names:
         fix, dst = wd / f"{n}_fix.png", wd / f"{n}.png"
         if not fix.exists():
@@ -104,21 +129,44 @@ def accept(film, names):
         k = 1
         while (wd / "old" / f"{n}_{k}.png").exists():
             k += 1
-        dst.rename(wd / "old" / f"{n}_{k}.png")
+        notes[n] = dict(retouch=getattr(film, "RETOUCH", {}).get(n), sha256=_sha(fix), replaced=f"stills/old/{n}_{k}.png",
+                        replaced_sha256=_sha(dst) if dst.exists() else None)
+        if dst.exists():
+            dst.rename(wd / "old" / f"{n}_{k}.png")
         fix.rename(dst)
+        (wd / "accepted.json").write_text(json.dumps(notes, ensure_ascii=False, indent=1) + "\n")
         print(f"{n}: corrected frame accepted", flush=True)
 
 
+def todo(film, only=None):
+    """The frames this step is to make: not those another route makes, nor a correction already taken over."""
+    from . import plan
+    away, done = plan.routed_elsewhere(film), accepted(film)
+    out = []
+    for name, prompt, shot in jobs(film):
+        if only and name not in only:
+            continue
+        if f"image:{name}" in away:
+            print(f"skip {name}: made by {away[f'image:{name}']} (python -m studio.produce)", flush=True)
+        elif name.endswith("_fix") and name[:-4] in done and not (only and name in only):
+            continue
+        else:
+            out.append((name, prompt, shot))
+    return out
+
+
 def encode(film, only=None):
+    import torch
     from diffusers import Flux2KleinPipeline
     wd = work_dir(film.SLUG) / "stills"
     (wd / "emb").mkdir(parents=True, exist_ok=True)
+    work = todo(film, only)
+    if not work:
+        return
     pipe = Flux2KleinPipeline.from_pretrained(models_dir() / "klein4b", transformer=None, vae=None,
                                               torch_dtype=torch.bfloat16)
     meta = {}
-    for name, prompt, _ in jobs(film):
-        if only and name not in only:
-            continue
+    for name, prompt, _ in work:
         t = time.time()
         with torch.inference_mode():
             pe = pipe.encode_prompt(prompt=prompt, device="cpu", num_images_per_prompt=1, max_sequence_length=512)[0]
@@ -133,18 +181,18 @@ def encode(film, only=None):
 
 
 def render(film, only=None, size=(1536, 864), steps=4, seed=0, force=False, tag="", ref_size=640):
+    import torch
     from diffusers import Flux2KleinPipeline
     from PIL import Image
     wd = work_dir(film.SLUG) / "stills"
+    work = [j for j in todo(film, only) if force or not (wd / f"{j[0]}{tag}.png").exists()]
+    if not work:
+        return
     pipe = Flux2KleinPipeline.from_pretrained(models_dir() / "klein4b", text_encoder=None, tokenizer=None,
                                               torch_dtype=torch.bfloat16)
     ref = None
-    for name, _, shot in jobs(film):
-        if only and name not in only:
-            continue
+    for name, _, shot in work:
         out = wd / f"{name}{tag}.png"
-        if out.exists() and not force:
-            continue
         pe = torch.load(wd / "emb" / f"{name}.pt")
         kw = {}
         if shot is not None and shot.get("libai") and not shot.get("edit_of"):
@@ -181,8 +229,10 @@ def main(argv=None):
     ap.add_argument("--tag", default="")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args(argv)
-    torch.set_num_threads(4)
     film = load_film(a.film)
+    if a.cmd in ("encode", "render"):
+        import torch
+        torch.set_num_threads(4)
     if a.cmd == "list":
         for name, prompt, _ in jobs(film):
             print(name, "::", prompt, "\n")
