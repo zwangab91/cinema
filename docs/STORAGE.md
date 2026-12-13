@@ -83,7 +83,13 @@ has paid outputs in the plain sense; they are kept the same way, with the journa
   record last, so no version ever points at a file that is not there. A save that is cut short (a dropped
   connection, an expired token) carries on from what reached the bucket when it is run again.
 - **Load**: `python -m studio.store pull films/<id>[@N] [--renders]` writes a version back into the work folder,
-  checking every file's SHA-256; the steps then skip what is there.
+  checking every file's SHA-256; the steps then skip what is there. Two things in the work folder are not written
+  over by a load. The journal of what models were asked (`journal/attempts.json`, `spend.json`, `accepted.json`) is
+  **merged** with the version's: a request sent from this folder since the version was saved stays on record with
+  what was set aside for it, so loading an earlier version cannot make the studio send, and pay for, the same
+  request twice (docs/MODELS.md, "In the bucket"). And a `production.json` that is already there is kept: it
+  holds the go-ahead and the budgets given on this machine. If the version's journal or the one here cannot be
+  read, or another command is writing the journal, the load stops with nothing changed.
 - **Read**: the records of a version are plain files under `versions/<number>/`; `python -m studio.store readable
   films/<id>[@N]` writes them for a version that lacks them (a save does it itself).
 - **Check**: `python -m studio.store verify films/<id>[@N]` compares every object's size and MD5 with the version

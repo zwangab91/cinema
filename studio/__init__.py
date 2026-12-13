@@ -37,6 +37,8 @@ def load_film(path):
     """Import ``<path>/film.py`` and return the module."""
     path = pathlib.Path(path)
     f = path / "film.py" if path.is_dir() else path
+    if not f.is_file():
+        raise FileNotFoundError(f"{f}: no film script there (a film is a folder with a film.py in it)")
     spec = importlib.util.spec_from_file_location("film", f)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

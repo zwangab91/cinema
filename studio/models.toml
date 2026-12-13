@@ -19,8 +19,11 @@
 # base, per_second, per_reference   an estimate in that unit; no price here means unknown, never free
 # max_refs, min_seconds, max_seconds, reference_audio   what a request may carry; anything else is refused before
 #            a request is sent. reference_audio: clips can be made to a selected voice recording
+# token_prices   dollars per million tokens, by which the studio works out an estimate from the usage a provider
+#            reports. Like every price here it can be changed at any time: nothing is made again for it
 # credit     the name shown in the film's end credits
-# transport  how the request is put together (endpoints, argument names, price per million tokens)
+# transport  how the request is put together (endpoints, argument names). Part of what the route makes: a change
+#            here is a change of the route, and its assets are made again
 
 # ---------------------------------------------------------------------------------------------- key frames
 
@@ -43,7 +46,7 @@ base = 0.05
 credit = "Nano Banana 2.1"
 evidence_date = "2026-12-13"
 evidence_source = "StoryVid estimate per 1K picture; Google's price list: $1.50/M input, $7.50/M text output, $30/M image output"
-transport = { prices = { input = 1.50, output = 7.50, image_output = 30.00 } }
+token_prices = { input = 1.50, output = 7.50, image_output = 30.00 }
 
 [routes."gemini:gemini-nano-banana-3"]
 capability = "image"
@@ -55,7 +58,7 @@ base = 0.05
 credit = "Nano Banana 3"
 evidence_date = "2026-12-13"
 evidence_source = "StoryVid estimate per 1K picture; Google's price list: $1.50/M input, $7.50/M text output, $30/M image output"
-transport = { prices = { input = 1.50, output = 7.50, image_output = 30.00 } }
+token_prices = { input = 1.50, output = 7.50, image_output = 30.00 }
 
 [routes."fal:gpt-image-2.6"]
 capability = "image"
@@ -107,7 +110,7 @@ per_second = 0.069504
 credit = "Gemini Omni 1.2 Flash"
 evidence_date = "2026-12-13"
 evidence_source = "5792 video tokens a second of 720p at $12/M (Google's price list); 3 to 15 seconds and no audio references (Google's guide). Sent as one starting picture"
-transport = { prices = { input = 1.50, output = 9.00, video_output = 12.00 } }
+token_prices = { input = 1.50, output = 9.00, video_output = 12.00 }
 
 [routes."fal:seedance-2.5"]
 capability = "video"
@@ -170,7 +173,7 @@ base = 0.03
 credit = "Gemini 3.8 Flash TTS"
 evidence_date = "2026-12-13"
 evidence_source = "StoryVid estimate per line; Google's price list: $0.50/M input and $9/M output until 2026-12-31, $1 and $18 from 2027-01-01. The voice is named as StoryVid and the guide's two-speaker example name it (prebuiltVoiceConfig.voiceName); the guide's one-speaker example writes voiceConfig.voice"
-transport = { prices = { input = 0.50, output = 9.00 } }
+token_prices = { input = 0.50, output = 9.00 }
 
 [routes."runway:gemini-3.8-flash-tts"]
 capability = "speech"

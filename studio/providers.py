@@ -11,14 +11,19 @@ Runway has no adapter: its routes are made by a connected tool from an exported 
 
 Rules kept throughout: a request that makes something is sent once and never again by itself; a key goes only to
 its own provider's host, in a header, and no redirect is followed with it; a provider is never swapped for another.
-Keys are read from the environment (GEMINI_API_KEY, FAL_KEY) and are never written anywhere.
+Keys are read from the environment (GEMINI_API_KEY, FAL_KEY) and are never written anywhere: a key that could not
+be sent is refused without being quoted, and every message that is printed or kept has the keys taken out of it
+(``scrub``). What a provider calls a file is only a hint: a result is known by its own first bytes (``sniff``) and
+is measured before it is accepted (journal.probe).
 """
 from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -29,8 +34,9 @@ import wave
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .journal import EXTENSIONS, FOLDER, atomic_json, file_hash, inside
-from .routes import FilmError
+from .journal import EXTENSIONS, FOLDER, atomic_bytes, atomic_json, file_hash, inside
+from .plan import prompt_as_sent
+from .routes import FilmError, digest
 
 GEMINI = "https://generativelanguage.googleapis.com"
 FAL_QUEUE = "queue.fal.run"
@@ -39,10 +45,18 @@ API_REVISION = "2026-05-20"   # the Interactions API revision Google's guides se
 REFUSALS = {400, 401, 403, 404, 405, 413, 415, 422, 429}
 PENDING = ("in_progress", "pending", "queued")   # an interaction that is still being made
 ENDED = ("completed", "failed", "cancelled", "incomplete")    # ... and one that is over
+INTERACTION_ID = re.compile(r"[A-Za-z0-9_-]+")
+KEY_SHAPE = re.compile(r"[\x21-\x7e]+")          # what a key is made of: visible ASCII, no blanks
+SENDABLE = re.compile(r"[\x20-\x7e]*")           # what a header may hold
+REDIRECTS = (301, 302, 303, 307, 308)
 
 
 class Rejected(FilmError):
     """The provider refused the request outright. It can be put right and sent again."""
+
+
+class NotSent(Rejected):
+    """Stopped on this machine before anything was sent."""
 
 
 class Unreachable(FilmError):
@@ -70,25 +84,47 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class _HttpsOnly(urllib.request.HTTPRedirectHandler):
+    """A result may be served from another address than the one given, but never over plain HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlparse(newurl).scheme != "https":
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Http:
     """A few lines of urllib. A request that carries a key never follows a redirect."""
 
     def __init__(self):
         self._strict = urllib.request.build_opener(_NoRedirect())
-        self._loose = urllib.request.build_opener()
+        self._loose = urllib.request.build_opener(_HttpsOnly())
 
     def request(self, method, url, *, headers=None, payload=None, timeout=120, follow=False) -> Response:
-        if urlparse(url).scheme != "https":
+        host = urlparse(url).hostname
+        if urlparse(url).scheme != "https" or not host:
             raise FilmError("only HTTPS addresses are asked")
+        headers = dict(headers or {})
+        if not all(isinstance(v, str) and SENDABLE.fullmatch(f"{k}{v}") for k, v in headers.items()):
+            # http.client would refuse it as well, and quote the value in doing so: said here without it
+            raise NotSent(f"a header of the request to {host} holds something that cannot be sent; nothing was sent")
         body = None if payload is None else json.dumps(payload).encode()
-        req = urllib.request.Request(url, data=body, method=method, headers=dict(headers or {}))
+        req = urllib.request.Request(url, data=body, method=method, headers=headers)
         try:
             with (self._loose if follow else self._strict).open(req, timeout=timeout) as r:
                 return Response(r.status, dict(r.headers), r.read())
         except urllib.error.HTTPError as e:
-            return Response(e.code, dict(e.headers or {}), e.read())
-        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
-            raise Unreachable(f"no answer from {urlparse(url).hostname}: {type(e).__name__}") from None
+            try:
+                content = e.read()
+            except (OSError, http.client.HTTPException):
+                content = b""
+            return Response(e.code, dict(e.headers or {}), content)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as e:
+            # also an answer that broke off half way (IncompleteRead): what did arrive is not taken for the whole
+            raise Unreachable(f"no answer from {host}: {type(e).__name__}") from None
+        except ValueError as e:
+            # urllib's own words are not repeated: they can quote an address or a header
+            raise Unreachable(f"the request to {host} did not go through ({type(e).__name__})") from None
 
     def post(self, url, payload, *, headers=None, timeout=120) -> Response:
         return self.request("POST", url, headers=headers, payload=payload, timeout=timeout)
@@ -122,15 +158,40 @@ def _answer(response: Response, who: str, *, sent: bool):
         raise FilmError(f"{who} answered with something that is not JSON") from None
 
 
+def read_key(value, variable: str) -> str:
+    """A key as it was given or as the environment holds it, without the blanks or line end it came with."""
+    return (value if value is not None else os.environ.get(variable, "")).strip()
+
+
+def usable_key(key: str, variable: str) -> str:
+    """Refuse a key that cannot be sent - by the variable's name, never by what it holds."""
+    if not key:
+        raise FilmError(f"{variable} is not set")
+    if not KEY_SHAPE.fullmatch(key):
+        raise FilmError(f"{variable} holds something no key has in it (a blank, a line end, a letter outside "
+                        "ASCII); set it again. Nothing was sent")
+    return key
+
+
+def scrub(text: str, *keys: str) -> str:
+    """A message without the keys in it, whoever wrote it: messages are printed, and kept in the journal."""
+    pieces = set()
+    for key in (*keys, os.environ.get("GEMINI_API_KEY", ""), os.environ.get("FAL_KEY", "")):
+        key = (key or "").strip()
+        # whole, and in the runs a message may quote it in when something in it had to be escaped
+        pieces.update(x for x in (key, *re.split(r"[^\x21-\x7e]+", key)) if len(x) >= 8)
+    for piece in sorted(pieces, key=len, reverse=True):     # anything shorter is no key, and is found in ordinary words
+        text = text.replace(piece, "[key]")
+    return text
+
+
 class Gemini:
     def __init__(self, key=None, http=None):
-        self.key = key if key is not None else os.environ.get("GEMINI_API_KEY", "")
+        self.key = read_key(key, "GEMINI_API_KEY")
         self.http = http or Http()
 
     def headers(self, **extra) -> dict:
-        if not self.key:
-            raise FilmError("GEMINI_API_KEY is not set")
-        return {"x-goog-api-key": self.key, "Content-Type": "application/json", **extra}
+        return {"x-goog-api-key": usable_key(self.key, "GEMINI_API_KEY"), "Content-Type": "application/json", **extra}
 
     def post(self, path, body, *, timeout=600, **extra) -> Response:
         response = self.http.post(GEMINI + path, body, headers=self.headers(**extra), timeout=timeout)
@@ -141,7 +202,7 @@ class Gemini:
         return response
 
     def interaction(self, ticket_id: str) -> dict:
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", ticket_id or ""):
+        if not isinstance(ticket_id, str) or not INTERACTION_ID.fullmatch(ticket_id):
             raise FilmError("not a Gemini interaction id")
         response = self.http.get(f"{GEMINI}/v1beta/interactions/{ticket_id}", headers=self.headers(), timeout=120)
         return _answer(response, "Gemini", sent=False)
@@ -153,6 +214,11 @@ class Gemini:
         # The key goes to Gemini's own host only; a signed storage address carries its own pass.
         own = parsed.hostname == urlparse(GEMINI).hostname
         response = self.http.get(uri, headers=self.headers() if own else {}, timeout=300, follow=not own)
+        if own and response.status_code in REDIRECTS:
+            # Sent on to where the file is kept. The key is not taken along: that address is asked once, without it.
+            onward = urlparse({k.lower(): v for k, v in response.headers.items()}.get("location", ""))
+            if onward.scheme == "https" and onward.hostname and onward.hostname != parsed.hostname:
+                response = self.http.get(onward.geturl(), headers={}, timeout=300, follow=True)
         if response.status_code != 200:
             raise FilmError("the generated file could not be fetched; resume the job, nothing is sent again")
         return response.content
@@ -160,13 +226,12 @@ class Gemini:
 
 class Fal:
     def __init__(self, key=None, http=None):
-        self.key = key if key is not None else os.environ.get("FAL_KEY", "")
+        self.key = read_key(key, "FAL_KEY")
         self.http = http or Http()
 
     def headers(self) -> dict:
-        if not self.key:
-            raise FilmError("FAL_KEY is not set")
-        return {"Authorization": f"Key {self.key}", "Accept": "application/json", "Content-Type": "application/json"}
+        return {"Authorization": f"Key {usable_key(self.key, 'FAL_KEY')}", "Accept": "application/json",
+                "Content-Type": "application/json"}
 
     def upload(self, raw: bytes, mime: str) -> str:
         # fal's inputs take data URIs, so no storage service of fal's is involved
@@ -175,7 +240,8 @@ class Fal:
     @staticmethod
     def check(ticket: dict):
         for key in ("status_url", "response_url"):
-            parsed = urlparse(ticket.get(key) or "")
+            address = ticket.get(key) if isinstance(ticket, dict) else None
+            parsed = urlparse(address if isinstance(address, str) else "")
             if parsed.scheme != "https" or parsed.hostname != FAL_QUEUE:
                 raise FilmError("fal's job addresses must be on its own HTTPS queue host")
 
@@ -191,7 +257,7 @@ class Fal:
     def ticket(self, response: Response) -> dict:
         """The job fal's answer to a submission names."""
         ticket = _answer(response, "fal", sent=True)
-        if not isinstance(ticket, dict) or not ticket.get("request_id"):
+        if not isinstance(ticket, dict) or not isinstance(ticket.get("request_id"), str) or not ticket["request_id"]:
             raise FilmError("fal took the request but gave no job id")
         self.check(ticket)
         return ticket
@@ -224,12 +290,32 @@ class Fal:
 
 
 # ------------------------------------------------------------------------------------------------ answers
-def inline_parts(response: dict) -> list:
+def _list(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _table(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def inline_parts(response) -> list:
     """The generated media in an answer. What a model marks as its own thinking is not a result: a picture model
     may send sketches it made on the way, and Google's guide reads past every part with "thought" set."""
-    return [p.get("inlineData") or p.get("inline_data") for c in response.get("candidates") or []
-            for p in (c.get("content") or {}).get("parts") or []
-            if not p.get("thought") and (p.get("inlineData") or p.get("inline_data"))]
+    if not isinstance(response, dict):
+        raise FilmError("Gemini's answer is not the JSON object its guide describes")
+    found = []
+    for candidate in _list(response.get("candidates")):
+        for part in _list(_table(_table(candidate).get("content")).get("parts")):
+            if not isinstance(part, dict) or part.get("thought"):
+                continue
+            blob = part.get("inlineData") or part.get("inline_data")
+            if isinstance(blob, dict):
+                found.append(blob)
+    return found
 
 
 def _why(chunks: list) -> str:
@@ -237,18 +323,41 @@ def _why(chunks: list) -> str:
     for chunk in chunks:
         if not isinstance(chunk, dict):
             continue
-        blocked = (chunk.get("promptFeedback") or {}).get("blockReason")
-        finish = [c.get("finishReason") for c in chunk.get("candidates") or [] if c.get("finishReason") not in (None, "STOP")]
+        blocked = _table(chunk.get("promptFeedback")).get("blockReason")
+        finish = [c.get("finishReason") for c in _list(chunk.get("candidates"))
+                  if isinstance(c, dict) and c.get("finishReason") not in (None, "STOP")]
         if blocked or finish:
-            return f" ({blocked or finish[0]})"
+            return f" ({str(blocked or finish[0])[:60]})"
     return ""
 
 
-def _why_not(answer: dict) -> str:
+def _why_not(answer) -> str:
     """An interaction's own word on why it has no result, where it gives one."""
-    error = answer.get("error")
+    error = _table(answer).get("error")
     text = error.get("message") if isinstance(error, dict) else error
     return f" ({str(text)[:200]})" if text else ""
+
+
+def sniff(raw: bytes, capability: str) -> str | None:
+    """What a file is by its own first bytes, among the kinds the studio takes."""
+    head = raw[:16]
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head[:4] == b"RIFF" and head[8:12] in (b"WEBP", b"WAVE"):
+        return "image/webp" if head[8:12] == b"WEBP" else "audio/wav"
+    if head[4:8] == b"ftyp" and capability == "video":
+        return "video/quicktime" if head[8:12] == b"qt  " else "video/mp4"
+    if head.startswith(b"\x1a\x45\xdf\xa3") and capability == "video":
+        return "video/webm"
+    if head.startswith(b"fLaC"):
+        return "audio/flac"
+    if head.startswith(b"OggS"):
+        return "audio/ogg"
+    if head.startswith(b"ID3") or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
+        return "audio/mpeg"
+    return None
 
 
 def output_media(value, kind: str):
@@ -270,22 +379,41 @@ def output_media(value, kind: str):
     return None
 
 
+def _count(value) -> int | None:
+    """A token count as a provider reports it: a whole number, not negative. Anything else is no count."""
+    return value if type(value) is int and value >= 0 else None
+
+
 def price_of(route, usage) -> float | None:
-    """Dollars worked out from the tokens a provider reports. An estimate: never a statement of what was billed."""
-    p = route.transport.get("prices")
-    if not p or not isinstance(usage, dict):
+    """Dollars worked out from the tokens a provider reports: an estimate, never a statement of what was billed.
+
+    None unless the report says everything the price is made of - what went in, what came out and, for a picture
+    or a clip, how much of that was the picture or the clip. A report that leaves the output out is not a report
+    that nothing was made: then what was set aside for the request stands."""
+    prices = route.token_prices
+    if not prices or not isinstance(usage, dict):
         return None
-    if "total_input_tokens" in usage:
-        special = sum(x.get("tokens", 0) for x in usage.get("output_tokens_by_modality", []) if x.get("modality") == "video")
-        tin = usage.get("total_input_tokens", 0)
-        tout = usage.get("total_output_tokens", 0) - special + usage.get("total_thought_tokens", 0)
-        special_price = p.get("video_output", 0)
-    else:
-        special = sum(x.get("tokenCount", 0) for x in usage.get("candidatesTokensDetails", []) or [] if x.get("modality") == "IMAGE")
-        tin = usage.get("promptTokenCount", 0)
-        tout = usage.get("candidatesTokenCount", 0) - special + usage.get("thoughtsTokenCount", 0)
-        special_price = p.get("image_output", 0)
-    return round((tin * p["input"] + max(0, tout) * p["output"] + special * special_price) / 1e6, 8)
+    if "total_input_tokens" in usage or "total_output_tokens" in usage:     # the Interactions API
+        names = ("total_input_tokens", "total_output_tokens", "total_thought_tokens", "output_tokens_by_modality", "tokens")
+        special = "video"
+    else:                                                                   # generateContent
+        names = ("promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", "candidatesTokensDetails", "tokenCount")
+        special = "image"
+    put_in, out, thought = (_count(usage.get(name)) for name in names[:3])
+    if usage.get(names[2]) is None:
+        thought = 0
+    if put_in is None or not out or thought is None:
+        return None
+    media = 0
+    if f"{special}_output" in prices:
+        counts = [_count(x.get(names[4])) for x in _list(usage.get(names[3]))
+                  if isinstance(x, dict) and str(x.get("modality")).lower() == special]
+        if not counts or None in counts or not 0 < sum(counts) <= out:
+            return None
+        media = sum(counts)
+    dollars = (put_in * prices["input"] + (out - media + thought) * prices["output"]
+               + media * prices.get(f"{special}_output", 0)) / 1e6
+    return round(dollars, 8) if math.isfinite(dollars) and dollars >= 0 else None
 
 
 def wav_of(raw: bytes, mime: str):
@@ -313,7 +441,6 @@ def timed_speech(work: Path, request, job) -> dict | None:
         return None
     seconds = request.ask["seconds"]
     folder = work / FOLDER / "conditioning"
-    target, manifest = folder / f"{job['id']}.mp3", folder / f"{job['id']}.json"
     sources = {}
     for event in events:
         asset = job["inputs"][f"part:{event['id']}"]
@@ -321,11 +448,18 @@ def timed_speech(work: Path, request, job) -> dict | None:
             raise FilmError(f"{request.id}: the selected recording of {event['id']} changed after the request was prepared")
         sources[f"part:{event['id']}"] = asset["sha256"]
     recipe = {"sources": sources, "events": events, "seconds": seconds, "format": "mp3-48k-mono-24k-v1"}
+    # Named for what it is made of: a shot that was retimed since gets a guide of its own, and the earlier one stays.
+    name = f"{job['id']}.{digest(recipe)[:12]}"
+    target, manifest = folder / f"{name}.mp3", folder / f"{name}.json"
     if manifest.exists():
-        saved = json.loads(manifest.read_text())
-        if saved.get("recipe") != recipe or not target.exists() or file_hash(target) != saved.get("sha256"):
-            raise FilmError(f"{request.id}: the saved voice guide is not the one this request was prepared with")
-        return saved
+        try:
+            saved = json.loads(manifest.read_text())
+        except ValueError:
+            saved = None
+        if isinstance(saved, dict) and saved.get("recipe") == recipe and target.is_file() \
+                and file_hash(target) == saved.get("sha256"):
+            return saved
+        # a guide that is not what its own record says is made again: it is worked out from the recordings
     folder.mkdir(parents=True, exist_ok=True)
     command, filters = ["ffmpeg", "-v", "error", "-y"], []
     for i, event in enumerate(events):
@@ -336,7 +470,7 @@ def timed_speech(work: Path, request, job) -> dict | None:
                        f"adelay={max(0, offset) * 1000:g}:all=1,apad,atrim=duration={seconds:g}[a{i}]")
     labels = "".join(f"[a{i}]" for i in range(len(events)))
     filters.append(f"{labels}amix=inputs={len(events)}:normalize=0[out]")
-    temporary = folder / f".{job['id']}.tmp.mp3"
+    temporary = folder / f".{name}.tmp.mp3"
     command += ["-filter_complex", ";".join(filters), "-map", "[out]", "-t", f"{seconds:g}",
                 "-c:a", "libmp3lame", "-b:a", "48k", "-ar", "24000", "-ac", "1", str(temporary)]
     try:
@@ -427,15 +561,39 @@ class Adapters:
         self.gemini = gemini or Gemini()
         self.fal = fal or Fal()
 
+    def clean(self, text) -> str:
+        """A message fit to be printed or kept: no key in it, whoever wrote it."""
+        return scrub(str(text), self.gemini.key, self.fal.key)
+
     def check_access(self, route):
         if route.execution != "api":
             return
-        if route.provider == "gemini" and not self.gemini.key:
-            raise FilmError(f"{route.name} needs GEMINI_API_KEY in the environment")
-        if route.provider == "fal" and not self.fal.key:
-            raise FilmError(f"{route.name} needs FAL_KEY in the environment")
-        if route.provider not in ("gemini", "fal"):
+        client, variable = {"gemini": (self.gemini, "GEMINI_API_KEY"), "fal": (self.fal, "FAL_KEY")}.get(
+            route.provider, (None, None))
+        if client is None:
             raise FilmError(f"{route.name} has no direct transport; it is made from an exported request (run --handoff)")
+        if not client.key:
+            raise FilmError(f"{route.name} needs {variable} in the environment")
+        usable_key(client.key, variable)
+
+    def check_ticket(self, request, route, ticket) -> dict:
+        """A provider's job as its own record names it (reconcile --ticket), in the form the studio asks after."""
+        if not isinstance(ticket, dict) or ticket.get("provider") != route.provider:
+            raise FilmError("the ticket is for another provider than the request's route")
+        provider, kind, _ = self.shape(request, route)
+        if provider == "fal":
+            ident = ticket.get("id") or ticket.get("request_id")
+            if not isinstance(ident, str) or not INTERACTION_ID.fullmatch(ident):
+                raise FilmError("fal's job is named by its request id, as text")
+            self.fal.check(ticket)
+            return {"provider": "fal", "id": ident, "request_id": ident, "status_url": ticket["status_url"],
+                    "response_url": ticket["response_url"]}
+        if route.provider != "gemini" or kind == "content":
+            raise FilmError(f"{route.name} answers in the request itself: there is no job to ask after. Take its "
+                            "result by hand (import) or settle the attempt as failed (reconcile --failed)")
+        if not isinstance(ticket.get("id"), str) or not INTERACTION_ID.fullmatch(ticket["id"]):
+            raise FilmError("a Gemini job is named by its interaction id, as text")
+        return {"provider": "gemini", "id": ticket["id"]}
 
     def references(self, job) -> list:
         """(id, bytes, mime type) of what the request is made from, each checked against the hash it was planned with."""
@@ -455,22 +613,25 @@ class Adapters:
         return prepare_video(self.work, request, route, job) if request.capability == "video" else \
             prepare_image(request, route, job)
 
-    def save_output(self, request, job, raw: bytes, mime: str, *, usage=None, reported_model=None, amount=None,
-                    confirmed=False, source_job_id=None) -> dict:
-        mime = (mime or "").split(";")[0].strip().lower()
-        ext = EXTENSIONS.get(mime)
-        if not ext or not raw:
-            raise FilmError(f"{request.id}: the provider returned nothing usable ({mime or 'no type'})")
+    def save_output(self, request, job, raw: bytes, mime, *, hint=None, usage=None, reported_model=None,
+                    amount=None, confirmed=False, source_job_id=None) -> dict:
+        """Keep a provider's file as it came, then write down what it is the answer to.
+
+        The type it was sent as names the file where the studio knows it; a provider that calls its result plain
+        bytes is not left with a result that cannot be saved: then the result's own word for itself (hint) and
+        last the file's first bytes say what it is. What it measurably is, is found when it is taken in."""
+        said = [str(x or "").split(";")[0].strip().lower() for x in (mime, hint)]
+        kind = next((x for x in (*said, sniff(raw, request.capability)) if x in EXTENSIONS), None) if raw else None
+        if not kind:
+            raise FilmError(f"{request.id}: the provider returned nothing usable ({said[0] or 'no type'})")
         sha = hashlib.sha256(raw).hexdigest()
-        target = self.work / FOLDER / "media" / f"{request.id.replace(':', '-')}.{sha[:16]}{ext}"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.exists():
-            tmp = target.with_name(f".{target.name}.tmp")
-            tmp.write_bytes(raw)
-            tmp.replace(target)
+        target = self.work / FOLDER / "media" / f"{request.id.replace(':', '-')}.{sha[:16]}{EXTENSIONS[kind]}"
+        if not target.is_file() or file_hash(target) != sha:
+            atomic_bytes(target, raw)       # whole and on the disk before the receipt that names it
         receipt = {"path": target.relative_to(self.work).as_posix(), "sha256": sha, "amount": amount,
-                   "confirmed": confirmed, "reported_model": reported_model, "source_job_id": source_job_id,
-                   "usage": usage, "fingerprint": job["id"], "saved_at": time.time()}
+                   "confirmed": confirmed, "reported_model": _text(reported_model),
+                   "source_job_id": _text(source_job_id), "usage": usage if isinstance(usage, dict) else None,
+                   "fingerprint": job["id"], "saved_at": time.time()}
         atomic_json(self.work / FOLDER / "receipts" / f"{job['id']}.json", receipt)
         return receipt
 
@@ -518,7 +679,7 @@ class Adapters:
             return {"provider": "gemini", "path": "/v1beta/interactions", "body": body, "timeout": 900}
         if kind == "song":
             return {"provider": "gemini", "path": "/v1beta/interactions",
-                    "body": {"model": route.native_model, "input": request.prompt},
+                    "body": {"model": route.native_model, "input": prompt_as_sent(request, route)},
                     "headers": {"Api-Revision": API_REVISION}, "timeout": 900}
         parts = []
         if request.capability == "image":
@@ -533,7 +694,7 @@ class Adapters:
             config = {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {
                 "prebuiltVoiceConfig": {"voiceName": request.settings["voice"]}}}}
         elif request.capability == "music":
-            parts.append({"text": request.prompt})
+            parts.append({"text": prompt_as_sent(request, route)})
             config = None
         else:
             raise FilmError(f"{route.name}: no Gemini request for {request.capability}")
@@ -552,11 +713,16 @@ class Adapters:
             response = self.gemini.post(built["path"], built["body"], timeout=built["timeout"], **built.get("headers", {}))
         try:
             return self.read(request, route, job, response)
+        except OSError:
+            # The disk is the trouble, not the answer: it is kept if that still can be done, and the error stands,
+            # so that the command stops here instead of sending requests whose answers it cannot keep.
+            self.keep(request, route, job, response)
+            raise
         except Exception as e:
             # It answered, it may have charged, and this answer comes only once. So it is kept, to be read again
             # (resume) or to have what is usable in it taken by hand (import). Nothing is sent a second time.
             why = str(e) if isinstance(e, FilmError) else f"the answer could not be read ({type(e).__name__}: {e})"
-            raise FilmError(f"{why[:300]}{self.keep(request, route, job, response)}") from None
+            raise FilmError(f"{self.clean(why)[:300]}{self.keep(request, route, job, response)}") from None
 
     def read(self, request, route, job, response: Response) -> dict:
         """What a provider's answer to a request comes to. Also reads an answer kept from an earlier run."""
@@ -570,7 +736,11 @@ class Adapters:
             answer = response.json()
         except ValueError:
             raise FilmError("Gemini answered with something that is not JSON") from None
-        ident = answer.get("id") if isinstance(answer, dict) else None
+        if not isinstance(answer, dict):
+            raise FilmError("Gemini's answer is not the JSON object its guide describes")
+        ident = answer.get("id")
+        if not isinstance(ident, str) or not INTERACTION_ID.fullmatch(ident):
+            ident = None        # nothing that could be asked after
         block = output_media(answer, "video" if kind == "video" else "audio")
         if block:       # made while the request waited: the result is in the answer itself
             try:
@@ -590,10 +760,7 @@ class Adapters:
         target = self.answer_file(request, route, job)
         try:
             if not target.exists():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                tmp = target.with_name(f".{target.name}.tmp")
-                tmp.write_bytes(response.content)
-                tmp.replace(target)
+                atomic_bytes(target, response.content)
         except OSError:
             return ""           # why it could not be read is the error to report
         return f"; the answer is kept as {target.relative_to(self.work).as_posix()}"
@@ -612,26 +779,32 @@ class Adapters:
             raise FilmError(f"Gemini's answer held no generated media{_why(chunks)}")
         if not streaming and len(media) != 1:
             raise FilmError("Gemini returned several results where one was asked for; none is chosen for you")
-        mime = media[0].get("mimeType") or media[0].get("mime_type") or ""
-        if any((p.get("mimeType") or p.get("mime_type") or mime) != mime for p in media):
+        mime = _text(media[0].get("mimeType")) or _text(media[0].get("mime_type")) or ""
+        if any((_text(p.get("mimeType")) or _text(p.get("mime_type")) or mime) != mime for p in media):
             raise FilmError("the stream changed its media type half way")
         try:
             raw = b"".join(base64.b64decode(p["data"], validate=True) for p in media)
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError):
             raise FilmError("Gemini's media could not be decoded") from None
         if request.capability == "speech" and not raw.startswith(b"RIFF") and re.search(r"l16|pcm", mime, re.I):
             raw, mime = wav_of(raw, mime)
-        usage = next((x["usageMetadata"] for x in reversed(chunks) if x.get("usageMetadata")), None)
-        reported = next((x["modelVersion"] for x in chunks if x.get("modelVersion")), None)
+        usage = next((x["usageMetadata"] for x in reversed(chunks) if isinstance(x.get("usageMetadata"), dict)), None)
+        reported = next((x["modelVersion"] for x in chunks if _text(x.get("modelVersion"))), None)
         return self.save_output(request, job, raw, mime, usage=usage, reported_model=reported,
                                 amount=price_of(route, usage), confirmed=False)
 
     def _interaction_output(self, request, route, job, answer: dict, block: dict) -> dict:
-        mime = block.get("mime_type") or block.get("mimeType") or ("video/mp4" if request.capability == "video" else "audio/mpeg")
-        try:
-            raw = base64.b64decode(block["data"], validate=True) if block.get("data") else self.gemini.fetch(block.get("uri", ""))
-        except ValueError:
-            raise FilmError("Gemini's media could not be decoded") from None
+        mime = _text(block.get("mime_type")) or _text(block.get("mimeType")) \
+            or ("video/mp4" if request.capability == "video" else "audio/mpeg")
+        if block.get("data"):
+            try:
+                raw = base64.b64decode(block["data"], validate=True)
+            except (ValueError, TypeError):
+                raise FilmError("Gemini's media could not be decoded") from None
+        elif _text(block.get("uri")):
+            raw = self.gemini.fetch(block["uri"])       # its own errors say what happened: they are not reworded
+        else:
+            raise FilmError("Gemini's result has neither its media nor an address for it")
         usage = answer.get("usage")
         return self.save_output(request, job, raw, mime, usage=usage, amount=price_of(route, usage),
                                 reported_model=answer.get("model"), source_job_id=answer.get("id"), confirmed=False)
@@ -639,31 +812,41 @@ class Adapters:
     # ---- asking after a job
     def collect(self, request, route, job) -> dict | None:
         """The saved result of a job that is done; None while it is still being made."""
-        ticket = job["ticket"]
+        ticket = job.get("ticket")
+        if not isinstance(ticket, dict):
+            raise FilmError("this attempt has no job on record to ask after")
         if ticket.get("provider") == "fal":
             result = self.fal.wait(ticket)
             if result is None:
                 return None
+            if not isinstance(result, dict):
+                raise FilmError("fal's result is not the JSON object its description gives")
             if request.capability == "image":
-                images = result.get("images") or []
-                if len(images) != 1:
+                images = result.get("images")
+                if isinstance(images, list) and len(images) > 1:
                     raise FilmError("fal returned several pictures where one was asked for; none is chosen for you")
-                url = images[0].get("url")
+                made = images[0] if isinstance(images, list) and images else None
             else:
-                url = (result.get("video") or {}).get("url")
-            if not url or urlparse(url).scheme != "https":
+                made = result.get("video")
+            if not isinstance(made, dict):
+                raise FilmError(f"fal's result holds no {'picture' if request.capability == 'image' else 'clip'} "
+                                "where its description puts one")
+            url = made.get("url")
+            if not isinstance(url, str) or urlparse(url).scheme != "https":
                 raise FilmError("fal's result has no HTTPS address")
             raw, mime = self.fal.download(url)
             pictures = sum(k.startswith("image:") for k in request.references)
-            return self.save_output(request, job, raw, mime or ("image/png" if request.capability == "image" else "video/mp4"),
+            return self.save_output(request, job, raw, mime, hint=made.get("content_type"),
                                     amount=route.estimate(request.ask.get("seconds", 0), pictures), confirmed=False,
-                                    source_job_id=ticket["id"])
+                                    source_job_id=ticket.get("id"))
         if ticket.get("provider") != "gemini":
             raise FilmError("this job belongs to a provider the studio does not ask directly")
-        answer = self.gemini.interaction(ticket["id"])
+        answer = self.gemini.interaction(ticket.get("id"))
+        if not isinstance(answer, dict):
+            raise FilmError("Gemini's answer is not the JSON object its guide describes")
         block = output_media(answer, "video" if request.capability == "video" else "audio")
         if not block:
-            status = answer.get("status") if isinstance(answer, dict) else None
+            status = answer.get("status")
             if status in PENDING:
                 return None
             if status in ENDED:

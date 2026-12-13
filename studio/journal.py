@@ -6,9 +6,10 @@ Everything here lives in the film's work folder, under journal/:
     spend.json               what was set aside and what was charged, in each provider's own unit
     accepted.json            which file in the work folder answers which request
     receipts/<attempt>.json  what a provider's answer was saved as
+    answers/<attempt>.json   an answer that arrived and could not be read, as it came (.sse for a stream)
     handoffs/<attempt>.json  a request written out for a connected tool or a person to make
     media/<request>.<hash16><ext>        every file a provider returned or a person imported, as it came
-    conditioning/<attempt>.mp3 + .json   the timed voice guide a speaking clip was made to
+    conditioning/<attempt>.<recipe12>.mp3 + .json   the timed voice guide a speaking clip was made to
 
 A request's place in the work folder (stills/A05.png, clips/A05.mp4 ...) holds the take the film uses. A provider's
 file is kept as it came in media/ and written into that place in the form the studio's steps read (a PNG, a 24 kHz
@@ -26,6 +27,10 @@ States of an attempt (a request that was started):
     failed                                      the job failed, or its result cannot be used: only a new take asks again
 
 Intent is written before anything is sent, a provider's job id before it is asked about again. One writer at a time.
+
+attempts.json is written before spend.json. A command that ends between the two leaves them apart; the next one
+to open the journal puts that right from the attempt's own record (Journal._heal). And a journal never goes back:
+``merge`` lays a saved version's journal into this one without dropping an attempt or what was set aside for it.
 """
 from __future__ import annotations
 
@@ -61,6 +66,10 @@ class Unusable(FilmError):
     """A returned file is not the kind of media that was asked for, or does not cover its place in the cut."""
 
 
+class Unchecked(FilmError):
+    """A file could not be measured just now (ffprobe is missing, or did not finish): that says nothing about the file."""
+
+
 # ------------------------------------------------------------------------------------------------ files
 def atomic_json(path: Path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -69,6 +78,21 @@ def atomic_json(path: Path, value):
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(value, f, ensure_ascii=False, indent=1, allow_nan=False)
             f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def atomic_bytes(path: Path, raw: bytes):
+    """Write a file whole or not at all, and on the disk before anything is written that names it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}-", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
@@ -94,9 +118,9 @@ def inside(root: Path, relative: str) -> Path:
 
 
 @contextmanager
-def lock(film_slug: str):
-    """One command at a time writes a film's journal."""
-    root = work_dir(film_slug) / FOLDER
+def lock_at(work: Path):
+    """One command at a time writes the journal of the film in this work folder."""
+    root = Path(work) / FOLDER
     root.mkdir(parents=True, exist_ok=True)
     with open(root / ".lock", "w") as f:
         try:
@@ -104,6 +128,11 @@ def lock(film_slug: str):
         except BlockingIOError:
             raise FilmError("another command is working on this film's journal; try again when it is done") from None
         yield
+
+
+def lock(film_slug: str):
+    """One command at a time writes a film's journal."""
+    return lock_at(work_dir(film_slug))
 
 
 class Hashes:
@@ -159,8 +188,18 @@ def probe(path: Path, capability: str) -> dict:
     kind = "video" if capability == "video" else "audio"
     try:
         result = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
-                                capture_output=True, text=True, check=True, timeout=60)
-        info = json.loads(result.stdout)
+                                capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        result, stopped = None, type(e).__name__
+    else:
+        stopped = "stopped by a signal" if result.returncode < 0 else None
+    if stopped:     # ffprobe is not there, or did not finish: the file was not looked at, so nothing is said of it
+        raise Unchecked(f"{path.name}: could not be measured just now (ffprobe: {stopped}); the file is kept, and "
+                        "is measured when the command is run again")
+    try:
+        if result.returncode:
+            raise ValueError("ffprobe cannot read it")
+        info = json.loads(result.stdout.decode("utf-8", "replace"))
         stream = next(s for s in info["streams"] if s.get("codec_type") == kind)
         duration = float(stream.get("duration") or info["format"]["duration"])
         if not 0 < duration < 86400:
@@ -177,7 +216,7 @@ def probe(path: Path, capability: str) -> dict:
                         mime_type={"wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac",
                                    "ogg": "audio/ogg"}.get(fmt, "audio/" + fmt.split(",")[0]))
         return meta
-    except (subprocess.SubprocessError, ValueError, KeyError, StopIteration, ZeroDivisionError, OSError) as e:
+    except (ValueError, KeyError, StopIteration, ZeroDivisionError, TypeError, AttributeError) as e:
         raise FilmError(f"{path.name}: not usable {kind} ({type(e).__name__})") from None
 
 
@@ -250,7 +289,7 @@ def _ffmpeg(args, what):
 def conform(source: Path, target: Path, request: AssetRequest, media: dict, film, *, ready=None) -> dict:
     """Write a provider's file where the studio's steps read it, in the form they read. Returns what was done.
 
-    ``ready`` is called once the new file is complete, just before it takes its place."""
+    ``ready`` is called with the new file once it is complete, just before it takes its place."""
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.tmp{target.suffix}")
     capability = request.capability
@@ -299,7 +338,7 @@ def conform(source: Path, target: Path, request: AssetRequest, media: dict, film
                         f"{request.id}: writing the clip at the film's size and frame rate")
                 done = {"as": "mp4", "size": [w, h], "fps": film.FPS, "sound": False}
         if ready:
-            ready()
+            ready(tmp)
         os.replace(tmp, target)
     finally:
         if tmp.exists():
@@ -335,10 +374,8 @@ class Ledger:
             self.records = json.loads(self.path.read_text()) if self.path.exists() else []
             if not isinstance(self.records, list):
                 raise ValueError("not a list")
-            for record in self.records:
-                if not isinstance(record, dict) or not record.get("unit") or not record.get("attempt_id"):
-                    raise ValueError("a record without unit or attempt")
-                number(record["amount"], "recorded amount")
+            if not all(is_spend(record) for record in self.records):
+                raise ValueError("a record without its attempt, unit, state or amount")
         except (ValueError, KeyError) as e:
             raise FilmError(f"{self.path}: unreadable ({e}); not assuming nothing was spent") from None
 
@@ -388,12 +425,29 @@ class Ledger:
         if confirmed and amount is None:
             raise FilmError("a confirmed charge needs the amount that was charged")
         record["state"] = state
-        if amount is not None:
+        if amount is not None and (confirmed or not record.get("confirmed")):
+            # what was read off the provider's own record stands until another confirmed figure replaces it
             record["amount"] = number(amount, "charged amount")
         if confirmed:
             record.update(price_is_estimate=False, confirmed=True)
         self.save()
         return record
+
+    def restore(self, job: dict, price: float | None):
+        """Set aside for an attempt that is on record without it. No budget is asked: the attempt is there."""
+        request, route = job["request"], job["route_spec"]
+        record = self.record_for(job["id"])
+        if record is None:
+            record = {"attempt_id": job["id"]}
+            self.records.append(record)
+        state = {"succeeded": "accepted", "failed": "failed", "running": "submitted"}.get(job["state"], "reserved")
+        if job["state"] == "waiting_for_asset" and job.get("review_file"):
+            state = "generated_review_pending"
+        record.update(route=route["name"], request_id=request["id"], unit=route["unit"], amount=price or 0,
+                      state=state, price_is_estimate=True, evidence_date=route.get("evidence_date", ""),
+                      evidence_source=route.get("evidence_source", ""), confirmed=False, restored=True)
+        if price is None:
+            record["price_unknown"] = True
 
     def release(self, attempt_id):
         """The provider refused the request outright: nothing was started, nothing is owed."""
@@ -401,6 +455,36 @@ class Ledger:
         if record:
             record.update(amount=0, state="rejected")
             self.save()
+
+
+def is_attempt(key, job) -> bool:
+    """Whether a record of an attempt has what every reader of the journal relies on."""
+    return (isinstance(job, dict) and job.get("id") == key and job.get("state") in STATES
+            and isinstance(job.get("request"), dict) and isinstance(job["request"].get("id"), str)
+            and isinstance(job.get("route_spec"), dict) and isinstance(job["route_spec"].get("name"), str)
+            and isinstance(job["route_spec"].get("unit"), str) and type(job.get("rev", 0)) is int)
+
+
+def is_spend(record) -> bool:
+    """Whether a record of money set aside has what every reader of the journal relies on."""
+    amount = record.get("amount") if isinstance(record, dict) else None
+    return (isinstance(record, dict) and isinstance(record.get("attempt_id"), str) and bool(record["attempt_id"])
+            and isinstance(record.get("unit"), str) and bool(record["unit"]) and isinstance(record.get("state"), str)
+            and type(amount) in (int, float) and amount == amount and 0 <= amount < float("inf"))
+
+
+def settle_hint(job: dict) -> str:
+    """What settles an attempt whose outcome is still open."""
+    ident = job["id"]
+    if job.get("execution") != "api":       # written out for a connected tool or a person
+        return f"import its file (import --job {ident} --file FILE) or give it up (reconcile --job {ident} --failed)"
+    if job["state"] == "waiting_for_asset":     # generated, and waiting to be looked at
+        return (f"look at the clip, then import it (import --job {ident} --file FILE --receipt FILE), or give it "
+                f"up (reconcile --job {ident} --failed)")
+    if job["state"] == "running":
+        return (f"ask after it (resume --job {ident}), or settle it from the provider's own record "
+                f"(reconcile --job {ident} --failed)")
+    return f"from the provider's own record, reconcile --job {ident} (--ticket FILE | --failed)"
 
 
 # ------------------------------------------------------------------------------------------------ the journal
@@ -413,11 +497,52 @@ class Journal:
         self.root = self.work / FOLDER
         self.root.mkdir(parents=True, exist_ok=True)
         self.jobs = self._read("attempts.json", {})
-        if any(not isinstance(v, dict) or v.get("id") != k or v.get("state") not in STATES for k, v in self.jobs.items()):
+        if not all(is_attempt(k, v) for k, v in self.jobs.items()):
             raise FilmError(f"{self.root / 'attempts.json'}: unreadable; not assuming nothing was sent")
         self.slots = self._read("accepted.json", {})
         self.ledger = Ledger(self.root, plan)
         self.hashes = Hashes(self.work)
+        self._heal()
+
+    def _heal(self):
+        """Put right what a command that ended between the journal's two files left behind.
+
+        An attempt's own record is written first, so it is the one believed: a refused attempt owes nothing, and an
+        attempt that is on record has its money set aside, whatever the budget says now."""
+        records = {r["attempt_id"]: r for r in self.ledger.records}
+        changed = False
+        for job in self.jobs.values():
+            record = records.get(job["id"])
+            if job["state"] == "rejected":
+                if record and (record["state"] != "rejected" or record["amount"]):
+                    record.update(amount=0, state="rejected")
+                    changed = True
+            elif record is None or record["state"] == "rejected":
+                try:
+                    request, route = request_from(job["request"]), Route(**job["route_spec"])
+                    price = route.estimate(request.ask.get("seconds", 0), sum(k.startswith("image:") for k in request.references))
+                except (TypeError, KeyError, AttributeError):
+                    price = None
+                self.ledger.restore(job, price)
+                changed = True
+        if changed:
+            self.ledger.save()
+
+    def unsettled(self, request_id: str | None = None, *, besides: str | None = None) -> list:
+        """Attempts whose outcome is still open: of one request, or of all."""
+        return [j for j in self.jobs.values() if j["state"] in UNRESOLVED and j["id"] != besides
+                and (request_id is None or j["request"]["id"] == request_id)]
+
+    def note(self, job: dict, **fields):
+        """Write something down about an attempt."""
+        job.update(fields)
+        self._written(job)
+        self.save()
+
+    @staticmethod
+    def _written(job: dict):
+        """Every change to an attempt's record is counted, so that of two copies the later one can be told."""
+        job["rev"] = int(job.get("rev", 0)) + 1
 
     def _read(self, name, empty):
         path = self.root / name
@@ -457,6 +582,8 @@ class Journal:
         """What a returned file measurably is. Unusable if it is not what the request makes or is too short for the cut."""
         try:
             media = probe(source, request.capability)
+        except Unchecked:
+            raise           # not looked at: the attempt stays as it is, and its saved result is taken in next time
         except FilmError as e:
             raise Unusable(f"{request.id}: {e}") from None
         now = next((r for r in self.plan.requests if r.id == request.id), request)   # the cut as it is today
@@ -547,14 +674,22 @@ class Journal:
             wanted = adopt and route.local and here and state["state"] in ("found", "stale", "changed") \
                 and (not only or rid in only)
             if wanted:
-                problem = self._evidence(request, record, fingerprint)
-                if problem and not force:
+                problem, media = self._evidence(request, record, fingerprint), None
+                try:
+                    media = probe(self.work / relative, request.capability)
+                except Unchecked as e:      # not looked at: nothing is said of the file
+                    state.update(refused=str(e), unchecked=True)
+                except FilmError as e:      # not the media the request makes
+                    state.update(refused=str(e), unreadable=True)
+                if media is None:
+                    pass                    # the others are still taken
+                elif problem and not force:
                     state["refused"] = problem
                 else:
                     record = {"id": rid, "path": relative, "sha256": self.hashes.of(relative),
                               "fingerprint": fingerprint, "requested_route": request.route, "source": "local",
                               "reported_model": None, "reported_revision": None,
-                              "media": probe(self.work / relative, request.capability), "accepted_at": time.time()}
+                              "media": media, "accepted_at": time.time()}
                     if problem:     # taken on the person's word; the record says what spoke against it
                         record["taken_despite"] = problem
                     self.slots[rid] = record
@@ -591,9 +726,10 @@ class Journal:
                 raise FilmError(f"{request.id}: its attempt is already {existing['state'].replace('_', ' ')}; ask after "
                                 f"it (resume --job {existing['id']}), it is not sent again")
         self.approved()
-        if any(j["request"]["id"] == request.id and j["state"] in ("submitting", "outcome_unknown", "running")
-               for j in self.jobs.values()):
-            raise FilmError(f"{request.id}: an earlier attempt is unresolved; resume or reconcile it first")
+        for earlier in self.unsettled(request.id, besides=fingerprint):
+            # an attempt at an earlier form of this request (its prompt or what it is made from has changed since)
+            raise FilmError(f"{request.id}: an earlier attempt at it is {earlier['state'].replace('_', ' ')} and "
+                            f"may still be charged; settle it first: {settle_hint(earlier)}")
         if request.capability == "video" and self.plan.estimated:
             raise FilmError(f"{request.id}: shot lengths are still estimates; record and measure the recitation first "
                             "(studio.voicecheck, studio.timeline)")
@@ -602,9 +738,10 @@ class Journal:
         route = self.plan.routes[request.route]
         job = {"id": fingerprint, "request": asdict(request), "state": "submitting", "ticket": None,
                "created_at": time.time(), "asset": None, "inputs": {key: assets[key] for key in request.references},
-               "route_spec": asdict(route), "execution": execution}
+               "route_spec": asdict(route), "execution": execution, "rev": 1}
         if existing:
             job["rejections"] = existing.get("rejections", []) + [existing.get("error", "rejected")]
+            job["rev"] = int(existing.get("rev", 0)) + 1
         # Intent first: a crash from here on leaves a record that stops a blind repeat.
         self.jobs[fingerprint] = job
         self.save()
@@ -620,15 +757,17 @@ class Journal:
         return job
 
     def submitted(self, job: dict, ticket: dict):
-        if not isinstance(ticket, dict) or not ticket.get("id"):
-            raise FilmError("a provider's job is known by its id; none was given")
+        if not isinstance(ticket, dict) or not isinstance(ticket.get("id"), str) or not ticket["id"].strip():
+            raise FilmError("a provider's job is known by its id, as text; none was given")
         job.update(state="running", ticket=ticket)
         job.pop("error", None)
+        self._written(job)
         self.save()
         self.ledger.finish(job["id"], state="submitted")
 
     def waiting(self, job: dict):
         job["state"] = "waiting_for_asset"
+        self._written(job)
         self.save()
 
     def uncertain(self, job: dict, error: str):
@@ -636,17 +775,20 @@ class Journal:
         if job["state"] == "succeeded":
             return
         job.update(state="running" if job.get("ticket") else "outcome_unknown", error=error)
+        self._written(job)
         self.save()
 
-    def rejected(self, job: dict, error: str):
-        """Refused outright, or never sent: nothing was started, nothing is owed, and it may be sent again."""
-        job.update(state="rejected", error=error)
+    def rejected(self, job: dict, error: str, *, sent: bool = False):
+        """Refused outright (``sent``), or never sent: nothing was started, nothing is owed, and it may be sent again."""
+        job.update(state="rejected", error=error, refused_by_provider=bool(sent))
+        self._written(job)
         self.save()
         self.ledger.release(job["id"])
 
     def fail(self, job: dict, error: str, amount=None):
         """A known failure: the job failed at the provider, or what it returned cannot be used. Only a new take asks again."""
         job.update(state="failed", error=error)
+        self._written(job)
         self.save()
         if self.ledger.record_for(job["id"]):
             self.ledger.finish(job["id"], amount, state="failed")
@@ -702,6 +844,7 @@ class Journal:
         self.ledger.finish(job["id"], amount, confirmed=confirmed)
         job.update(state="succeeded", asset=asset)
         job.pop("error", None)
+        self._written(job)
         self.save()
         return asset
 
@@ -719,14 +862,19 @@ class Journal:
         record = self.slots.get(request.id)
         if record and record.get("attempt_id") == job["id"] and target.is_file() and file_hash(target) == record["sha256"]:
             return record
-        moved = []      # what was in its place is set aside only once the new file is whole
-        done = conform(source, target, request, asset["media"], self.plan.film, ready=lambda: moved.append(set_aside(target)))
+        moved, measured = [], {}
+
+        def ready(new):     # what was in its place is set aside only once the new file is whole and measured
+            measured.update(probe(new, request.capability))
+            moved.append(set_aside(target))
+
+        done = conform(source, target, request, asset["media"], self.plan.film, ready=ready)
         record = {"id": request.id, "path": relative, "sha256": file_hash(target), "fingerprint": job["id"],
                   "requested_route": request.route, "source": "attempt", "attempt_id": job["id"],
                   "original": {"path": asset["path"], "sha256": asset["sha256"]}, "written": done,
                   "reported_model": asset.get("reported_model"), "reported_revision": asset.get("reported_revision"),
                   "source_job_id": asset.get("source_job_id"), "synced_audio_hashes": asset.get("synced_audio_hashes", {}),
-                  "media": probe(target, request.capability), "accepted_at": asset.get("accepted_at")}
+                  "media": measured, "accepted_at": asset.get("accepted_at")}
         if asset.get("processing"):
             record["processing"] = asset["processing"]
         if moved and moved[0]:
@@ -734,3 +882,91 @@ class Journal:
         self.slots[request.id] = record
         self.save_slots()
         return record
+
+
+# ------------------------------------------------------------------------------------------------ two journals into one
+ORDER = ("submitting", "rejected", "outcome_unknown", "running", "waiting_for_asset", "failed", "succeeded")
+MERGED = (("attempts.json", dict), ("spend.json", list), ("accepted.json", dict))
+
+
+def _place(job: dict) -> tuple:
+    """How far along a record of an attempt is: how often it was written, how often refused, where it stands."""
+    return (int(job.get("rev", 0)), len(job.get("rejections") or []), ORDER.index(job["state"]))
+
+
+def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
+    """Lay a saved version's journal into the work folder's (studio.store pull).
+
+    A journal says what was sent and what it cost. That does not go back to an earlier day when a film's files
+    do: an attempt on record here stays on record, with what was set aside for it, and an attempt only the saved
+    version knows (another machine's) is added. Of two records of one attempt the one that is further along is
+    kept, and a confirmed charge is never replaced by an estimate. Which file answers a request is taken from the
+    saved version only where its record names the file now in place and the one here does not.
+
+    ``saved`` maps attempts.json, spend.json and accepted.json to the saved version's text of each (one that is
+    left out was not saved). Returns, per file, how many entries came from the saved version and how many here it
+    did not have; with ``write`` off it only checks that both journals can be read."""
+    work = Path(work)
+    root = work / FOLDER
+
+    def read(name, kind, text=None):
+        where = str(root / name) if text is None else f"the saved version's {FOLDER}/{name}"
+        try:
+            if text is not None:
+                value = json.loads(text)
+            else:
+                value = json.loads((root / name).read_text(encoding="utf-8")) if (root / name).exists() else kind()
+        except ValueError:
+            value = None
+        entries = list(value.values()) if isinstance(value, dict) else value
+        good = isinstance(value, kind) and all(isinstance(e, dict) for e in entries)
+        if good and name == "attempts.json":
+            good = all(is_attempt(k, v) for k, v in value.items())
+        if good and name == "spend.json":
+            good = all(is_spend(e) for e in entries)
+        if not good:
+            raise FilmError(f"{where}: unreadable; the journal is left as it is, and nothing else was changed")
+        return value
+
+    mine = {name: read(name, kind) for name, kind in MERGED}
+    theirs = {name: read(name, kind, saved[name]) if saved.get(name) is not None else kind() for name, kind in MERGED}
+
+    jobs, taken = dict(mine["attempts.json"]), set()
+    for key, job in theirs["attempts.json"].items():
+        if key not in jobs or _place(job) > _place(jobs[key]):
+            jobs[key] = job
+            taken.add(key)
+
+    ours = {r["attempt_id"]: r for r in mine["spend.json"]}
+    other = {r["attempt_id"]: r for r in theirs["spend.json"]}
+    spend, spend_taken = [], 0
+    for key in list(ours) + [k for k in other if k not in ours]:
+        a, b = ours.get(key), other.get(key)
+        chosen, left = (b, a) if a is None or (b is not None and key in taken) else (a, b)
+        if left and left.get("confirmed") and not chosen.get("confirmed"):
+            chosen = {**chosen, "amount": left["amount"], "confirmed": True, "price_is_estimate": False}
+        spend_taken += chosen is not a and chosen != a
+        spend.append(chosen)
+
+    def in_place(record) -> bool:
+        try:
+            path = inside(work, record["path"])
+            return path.is_file() and file_hash(path) == record["sha256"]
+        except (FilmError, KeyError, TypeError, OSError):
+            return False
+
+    slots, slots_taken = dict(mine["accepted.json"]), 0
+    for key, record in theirs["accepted.json"].items():
+        here = slots.get(key)
+        if here is None or (here != record and in_place(record) and not in_place(here)):
+            slots[key] = record
+            slots_taken += 1
+
+    merged = {"attempts.json": jobs, "spend.json": spend, "accepted.json": slots}
+    if write:
+        for name, _ in MERGED:
+            if merged[name] != mine[name] or (name in saved and not (root / name).exists()):
+                atomic_json(root / name, merged[name])
+    return {"attempts": {"taken": len(taken), "only_here": len(set(jobs) - set(theirs["attempts.json"]))},
+            "spend": {"taken": spend_taken, "only_here": len(set(ours) - set(other))},
+            "accepted": {"taken": slots_taken, "only_here": len(set(slots) - set(theirs["accepted.json"]))}}

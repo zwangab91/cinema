@@ -41,7 +41,9 @@ repository.** Everything below was exercised against recorded answers and real m
 
 An entry is something the studio knows how to ask for. It is not a claim that an account has access, that the
 request was tried, or that the result is good. Each entry in `models.toml` says where its limits and price were read
-and when; a price is an estimate in the route's own unit, and a missing price is unknown, never zero.
+and when; a price is an estimate in the route's own unit, and a missing price is unknown, never zero. What a route
+costs (`base`, `per_second`, `per_reference`, and `token_prices`, the list prices a Gemini usage report is priced at)
+is kept apart from how it is asked (`transport`): a new price never asks for anything again.
 
 ## Choosing
 
@@ -83,7 +85,7 @@ Every picture, take and clip is one request, named after the file it fills in th
 |---|---|---|
 | `image:<name>` | `stills/<name>.png` | the frame's prompt; the lead's portrait (`REF_libai`) where he is in the shot; for a second key frame (`<shot>b`) or a correction (`<shot>_fix`), the frame it edits |
 | `speech:<line>_t<k>` | `voice/raw/<line>_t<k>.wav` | the line as the engine is given it (rare characters swapped for homophones), how it is to be said, the speaker's voice |
-| `music:<cue>_s<k>` | `score/takes/<cue>_s<k>.wav` | the cue's prompt; for another route than the local one also its tempo and key, "Instrumental only, no vocals", and its length where the route takes that in words |
+| `music:<cue>_s<k>` | `score/takes/<cue>_s<k>.wav` | the cue's prompt; for another route than the local one also its tempo and key and "Instrumental only, no vocals" |
 | `video:<shot>` | `clips/<shot>.mp4` | local: the shot's camera, effects and key frames. Another route: the shot's video prompt (the one in `shots.json`), its key frames as the route takes them, and the selected recording where someone speaks on camera |
 
 A video route is given the shot's pictures in one of three ways: the first key frame as the start (`start_frame`),
@@ -93,10 +95,12 @@ whole seconds: what the cut needs plus a short handle, within the route's limits
 
 A request is known by its **fingerprint**: its route, prompt, settings and the content (SHA-256) of every file it
 is made from. So a changed key frame asks for its clip again and nothing else; a new recording of a line asks again
-only for the clip in which it is spoken; a new take is a new request. How long a clip or cue has to run is *not*
-part of it: a cue can move and a shot can be trimmed without anything being made again. Instead every take is
-measured against the cut when it is accepted and whenever its state is looked at (`unfit` when it no longer covers
-its place).
+only for the clip in which it is spoken; a new take is a new request (takes run from 1 to 9). Two things are *not*
+part of it. One is what the route costs. The other is how long a clip or cue has to run: a cue can move and a shot
+can be trimmed without anything being made again. Instead every take is measured against the cut when it is
+accepted and whenever its state is looked at (`unfit` when it no longer covers its place). A length is said when a
+request is sent: the seconds a clip is asked for, and, for a music route that takes its length in words, the
+sentence "About N seconds long." after the prompt.
 
 ## Commands
 
@@ -114,12 +118,28 @@ python -m studio.produce prepare films/tianmu         # the open requests, writt
 ```
 
 `routes` and `plan` read the film script and the timeline only: no network, no key, no model library. All of them
-print JSON; a refusal goes to stderr in plain words, with exit code 2. `--only` takes request ids (`video:A05`),
-the takes of a line or cue (`speech:u05`, `music:M3`) or a whole job (`image`, `video`, `speech`, `music`).
+print JSON. `--only` takes request ids (`video:A05`), the takes of a line or cue (`speech:u05`, `music:M3`) or a
+whole job (`image`, `video`, `speech`, `music`).
+
+| Exit code | Means |
+|---|---|
+| 0 | done; no row has an `error` |
+| 1 | `run` went through, and one or more requests could not be moved on: each such row says why under `error` (one line on stderr counts them) |
+| 2 | the command was refused, or could not go on (a failing disk): said in plain words on stderr. A refusal changes nothing |
+| 3 | a fault in the studio: the traceback is printed, with any key taken out of it |
 
 `run` goes through the chosen requests in the order they can be made. It asks after the jobs it already knows,
-puts finished results in place, and starts **one** new request unless `--max-new-jobs` says more. Run it again to
-ask after what is still being made. Giving one shot to a video model looks like this:
+puts finished results in place, and lets **one** new request leave this machine unless `--max-new-jobs` says more.
+Run it again to ask after what is still being made.
+
+One request that cannot be moved on does not stop the others: a request without a budget does not keep a finished
+job from being collected. Only a failing disk, or the command being stopped, ends a run early. `--max-new-jobs`
+counts what left this machine: a request sent to a provider, whatever the answer, or written out for a connected
+tool. A request stopped here (no go-ahead, no budget, no key, a request that could not be put together) uses none
+of it. A request the provider refused in an earlier run is sent again only after the ones not tried yet, so a
+request that keeps being refused does not use up every run.
+
+Giving one shot to a video model looks like this:
 
 ```bash
 # in film.py:  PRODUCTION["overrides"] = {"video:A05": "fal:seedance-2.5"}
@@ -140,10 +160,14 @@ message names the routes that can); a speech route that is not local has no voic
 
 A single request is then not sent while: `production_approved` is not true; no price is known for its route (give
 a dated quote in `prices`); its unit has no budget, or the request would take the unit past it, or dollars past
-`budget_usd`; the provider's key is missing; the shot lengths are still estimates (clips are not ordered before
-the recitation is measured); or an earlier attempt at it is unsettled. With `"execution_mode": "unattended"`, `run`
-refuses outright, before anything is sent, if any chosen request still needs a person, a connected tool or one of
-the studio's own steps.
+`budget_usd`; the provider's key is missing or is not something that can be sent (below, "Keys"); the shot lengths
+are still estimates (clips are not ordered before the recitation is measured); or an earlier attempt at it is
+unsettled. That includes an attempt at an earlier form of the request, one whose prompt or pictures have changed
+since: it may still be made and charged, so the request is `held` until that attempt is settled.
+
+With `"execution_mode": "unattended"`, `run` refuses outright, before anything is sent, if any chosen request still
+needs a person, a connected tool or one of the studio's own steps, or is a clip someone speaks in (it has to be
+looked at before it is taken, below).
 
 ## Where a request stands
 
@@ -158,6 +182,7 @@ the studio's own steps.
 | `changed`, `lost` | the accepted file was replaced by another, or is gone: `adopt` (local), `install`, or `studio.store pull` |
 | `missing` | nothing yet |
 | `blocked` | something it is made from is not accepted yet |
+| `held` | (in `run`) an earlier attempt at it is still open: settle that one first; the row names it under `earlier_attempts` |
 | `running` | sent; the provider's job is on record and is asked after by `run` or `resume` |
 | `made` | its result is saved but not in place: `install` (`run` does it) |
 | `waiting_for_asset` | written out for a connected tool or a person: `import` |
@@ -165,6 +190,14 @@ the studio's own steps.
 | `outcome_unknown` | it was sent and no answer came back: `reconcile` |
 | `failed` | the job failed, or its result cannot be used: only a new take asks again |
 | `rejected` | refused outright, or never sent: nothing was started, it may be sent again |
+
+In what `run` prints, a row can also be `cached` (accepted before, nothing done), `ready` (could be sent; this run's
+`--max-new-jobs` was used up, or it waits behind requests not tried yet) or `succeeded` (finished in this run).
+
+An attempt that is still open is never out of sight. When a request has changed since it was sent, or the film no
+longer makes it, no row is the attempt's own, so `status` and `run` list it under `open_attempts_not_shown_above`,
+with what settles it, and `run` asks after such a job before anything new is started. What was set aside for it
+stays set aside until it is settled.
 
 ## Sent once
 
@@ -183,15 +216,29 @@ Before a request is sent, its intent is written to `journal/attempts.json` and i
   (`.sse` for a stream). `run` and `resume` read it again, which settles it once the reader has been put right,
   and what is usable in it can be taken by hand with `import --job ATTEMPT --file FILE`.
 - **Refused outright** (HTTP 400, 401, 403, 404, 405, 413, 415, 422, 429), or the request could not even be put
-  together: `rejected`. Nothing was started, what was set aside is released, and it may be sent again.
+  together: `rejected`. Nothing was started, what was set aside is released, and it may be sent again. The row
+  keeps the provider's words (`last_error`).
 - **The job failed** at the provider, or what it returned is not usable media or is too short for the cut:
-  `failed`. The returned file is kept. Asking again takes a deliberate new take (`takes={"video:A05": 2}`).
+  `failed`. The returned file is kept. Asking again takes a deliberate new take (`takes={"video:A05": 2}`); after
+  take 9 the request itself has to change.
 - **A status the studio cannot read**, or a result that cannot be fetched just now: the job stays `running` and
   the row carries the error; the other requests go on.
+- **A result that could not be measured** because ffprobe is missing, timed out or was stopped: that says nothing
+  about the file, so the attempt stays as it is and the file is measured when the command is run again. Only a
+  file that was looked at and is not usable media fails an attempt.
 - **The command ends after an answer was saved** (a crash, a full disk): the next `run` or `resume` takes the
   saved answer in. It is not asked for again.
+- **The command ends between the journal's two files** (`attempts.json` is written first, then `spend.json`): the
+  next command of any kind puts it right from the attempt's record. A refused attempt owes nothing; an attempt
+  that is on record has its estimate set aside again (`restored` in its spend record), whatever the budget says.
 
 There are no automatic retries and no falling back to another route.
+
+`reconcile --ticket` names the provider's job for an attempt the studio sent itself and has no job for
+(`outcome_unknown`, or `failed` when the job turns up after all). The ticket is checked like one the provider gave:
+a fal job by its request id, as text, with addresses on fal's own queue; a Gemini interaction by its id. A Gemini
+picture, voice take or Lyria clip is answered in the request itself and has no job to name: such an attempt is
+settled with `--failed`, or with `import` when the result is at hand.
 
 ## Where results go
 
@@ -205,7 +252,7 @@ receipts/<attempt>.json  what a provider's answer was saved as, with the usage i
 answers/<attempt>.json   an answer the studio could not read when it came, as it came (.sse for a stream)
 handoffs/<attempt>.json  a request written out for a connected tool or a person
 media/<request>.<hash16>.<ext>       every file a provider returned or a person imported, as it came
-conditioning/<attempt>.mp3 + .json   the timed voice guide a speaking clip was made to, and its recipe
+conditioning/<attempt>.<recipe>.mp3 + .json   the timed voice guide a speaking clip was sent with, and its recipe
 ```
 
 A provider's file stays in `media/` untouched and is written into the request's place in the form the studio's
@@ -215,6 +262,10 @@ was in the place is moved to `old/` beside it as `<name>.<k>.<ext>`; nothing is 
 requested route and what the provider reported about itself are recorded apart; a model name or revision that was
 not reported stays unknown.
 
+What kind of file came back is read from the answer's `Content-Type`; when that says nothing (a plain
+`application/octet-stream`), from what the provider's result says of it, and then from the file's own first bytes.
+A result is written to disk in full before its receipt is, so a receipt never names a file that is not there.
+
 ## Someone speaks on camera
 
 A clip in which a line is seen being spoken (`say` on a shot that carries the line's recording) has the selected
@@ -223,7 +274,9 @@ the recording), `fal:seedance-2.5-reference` or `runway:seedance-2.5`.
 
 For the fal route the studio lays the recording at its place in the clip, as one MP3 of the clip's own length with
 silence around the line, and sends it as the audio reference with the shot's frame and the lead's portrait. The MP3
-is only a guide for the video model; the mix uses the recording itself.
+is only a guide for the video model; the mix uses the recording itself. A guide is named for what it is made of
+(the recording, where the line sits, the clip's length): if the request was refused and the shot was timed again
+before it is sent once more, a new guide is made and the earlier one stays.
 
 That a provider took a recording is no proof of a mouth that moves with the words. So such a clip is not accepted
 when it comes back: it waits as `review`, kept in `journal/media/`. After it has been looked at against the
@@ -242,20 +295,24 @@ attempt with `reconcile --failed` and ask for a new take.
 ## A connected tool or a person
 
 `agent` routes, and any `api` route run with `--handoff`, are not sent by the studio. `run` writes
-`journal/handoffs/<attempt>.json`: the prompt, the files it is made from in order with their hashes, the settings,
-the place the result belongs, and, for fal routes, the provider's own request. Whoever makes it imports the file
-the tool returned:
+`journal/handoffs/<attempt>.json`: the prompt as it is to be given to the model (`prompt`; for a cue this ends with
+its length), the files it is made from in order with their hashes, the settings, the place the result belongs,
+and, for fal routes, the provider's own request. Whoever makes it imports the file the tool returned:
 
 ```bash
 python -m studio.produce import films/tianmu --job ATTEMPT --file FILE --receipt receipt.json
 ```
 
-A receipt may hold `reported_model`, `reported_revision`, `source_job_id` (only what the tool itself reported),
-`amount` with `confirmed` (true only for what was actually charged; the amount is what the attempt came to in the
-route's unit), `synced_audio_hashes` and `processing`. The file has to be the kind of media the request makes and
-long enough for the cut, and an attempt takes one result: a different file needs a new take. `--handoff` changes
-who sends a request, not what is asked: the fingerprint is the same. An abandoned handoff is settled with
+A receipt is one JSON object. It may hold `reported_model`, `reported_revision`, `source_job_id` (only what the
+tool itself reported; the tool's own job id goes here, not into `reconcile --ticket`), `amount` with `confirmed`
+(true only for what was actually charged; the amount is what the attempt came to in the route's unit),
+`synced_audio_hashes` and `processing`. The file has to be the kind of media the request makes and long enough for
+the cut, and an attempt takes one result: a different file needs a new take. `--handoff` changes who sends a
+request, not what is asked: the fingerprint is the same. An abandoned handoff is settled with
 `reconcile --job ATTEMPT --failed --charged 0`, which frees what was set aside.
+
+`import` also settles an attempt the studio sent itself and got no answer for, when its result was fetched by hand
+from the provider's own pages.
 
 ## The studio's own steps
 
@@ -284,16 +341,23 @@ Budgets are kept per unit and never added across units: `gemini_usd`, `fal_usd`,
 (`local_compute_seconds` is not counted). `budget_usd` is one more ceiling over the two dollar units together. A
 request's estimate is set aside before it is sent; from then on that, or what the request is later known to have
 come to, counts against the budget. Gemini reports the tokens a request used; the studio works out dollars from
-them at the catalog's list prices, which is still an estimate. Only an amount given as `confirmed` (from a
-provider's bill or a tool's own report) is recorded as charged. `plan` adds up the requests; it does not cover
-finishing passes, review or storage.
+them at the catalog's list prices (`token_prices`), which is still an estimate. A usage report that leaves out a
+count the price is made of (no output tokens, or no picture or video tokens where those have a price of their own)
+prices nothing: what was set aside stands. Only an amount given as `confirmed` (from a provider's bill or a tool's
+own report) is recorded as charged, and from then on no estimate replaces it. `plan` adds up the requests; it does
+not cover finishing passes, review or storage.
 
 ## Keys
 
 `api` routes read `GEMINI_API_KEY` and `FAL_KEY` from the environment. A key goes only to its own provider's host
 (`generativelanguage.googleapis.com`, `queue.fal.run`), in a header, over HTTPS, and no redirect is followed with
-it; it is never written to the journal or anywhere else. A result that lies on another host is fetched without
-the key.
+it. A result that lies on another host is fetched without the key; when Gemini sends a file's download on to
+another HTTPS address, that address is asked once, without the key.
+
+A key is never written to the journal or printed. Blanks and a line end around it (a key pasted with its newline)
+are dropped. A key holding anything else that cannot go in a header is refused before a request is begun, by the
+name of its variable and without quoting it. Every message that is recorded or printed, a traceback included, has
+the keys taken out first.
 
 In a Claude Code cloud session a key is better not put in a variable at all: save it as a network secret of the
 environment for that host (Gemini: header `x-goog-api-key`; fal: header `Authorization` with the prefix `Key`),
@@ -308,6 +372,21 @@ path has not been tried yet.
 `conditioning/`, `answers/` and the `old/` folders as files that are never overwritten. `journal/hashes.json` and
 `journal/requests.json` are rebuilt and not saved.
 
+Loading a version (`studio.store pull`) brings its files and records back, but the journal says what was sent and
+what it cost, and that does not go back to an earlier day. So a version's journal is **merged** into the one in
+the work folder, under the journal's lock:
+
+- an attempt started from this folder since the version was saved stays on record, with what was set aside for it,
+  so it is asked after and not sent a second time;
+- an attempt only the version knows (another machine's) is added, with its spend record;
+- of two records of one attempt, the one that is further along is kept, and an amount that was confirmed is never
+  replaced by an estimate;
+- which file answers a request is taken from the version where its record names the file now in place and the one
+  here does not.
+
+If either journal cannot be read, the load stops before anything is written. The `production.json` in the work
+folder is kept when it differs from the version's: it holds the go-ahead and the budgets given here.
+
 ## Status (December 2026)
 
 **Built**: `studio/models.toml` (20 routes), `studio/routes.py` (the catalog), `studio/plan.py` (the film as
@@ -315,15 +394,35 @@ requests), `studio/journal.py` (attempts, spending, accepted files), `studio/pro
 `studio/produce.py` (the commands). The steps `stills`, `voice`, `score`, `face` and `motion` leave other routes'
 work alone; the end credits follow the routes; the store keeps the journal.
 
-**Checked, offline** (`python -m unittest tests.test_models`: 68 tests against recorded provider answers and real
+**Checked, offline** (`python -m unittest tests.test_models`: 121 tests against recorded provider answers and real
 pictures, sound and video made with ffmpeg, on a six-shot film in `tests/demo_film.py`): refusal of a wrong
 capability, too many references and a wrong duration before anything is sent; silent shots, a speaking close-up
 and a shot with an off-camera speaker; the selected recording required, timed and checked; export to and import
 from a connected tool, and refusal in unattended mode; a job taken up again without being sent again; an
 unanswered submission never repeated; an answer that cannot be read kept and read again without asking; separate
-budget units and the dollar ceiling; takes measured against the cut; a changed frame, recording or cue remaking only what depends on it; and a cut assembled by ffmpeg from clips
-of three makers (the local step, fal, a connected tool). Building the plan of 《梦游天姥吟留别》 loads no model library
-and opens no connection.
+budget units and the dollar ceiling; takes measured against the cut; a changed frame, recording or cue remaking
+only what depends on it; and a cut assembled by ffmpeg from clips of three makers (the local step, fal, a connected
+tool). Building the plan of 《梦游天姥吟留别》 loads no model library and opens no connection.
+
+**Reviewed** (13 December 2026): a second, independent reading of the code went looking for ways the studio could
+pay twice, lose track of something paid for, or leak a key. It found thirteen, each reproduced by a failing script
+before it was fixed, and each now covered by tests in the count above:
+
+| Found | Now |
+|---|---|
+| `studio.store pull` wrote a version's journal over the one in the work folder: a request sent since then was forgotten, and sent again | the journal is merged, under its lock ("In the bucket") |
+| a new token price in the catalog changed every fingerprint of that route: accepted results would be bought again | prices are not part of a fingerprint (`token_prices`) |
+| a cue's length was part of its prompt: timing the cut again bought the song again | the length is said when the request is sent |
+| a key pasted with its line end was refused by the HTTP library in words that quoted it, and those words were recorded | keys are trimmed, checked before anything begins, and taken out of every message |
+| ffprobe timing out marked a paid result `failed` | a file that could not be measured is measured later |
+| an answer of an unexpected shape (a list for an object, a download that broke off) ended the run with a traceback | read as an answer the studio cannot use; the job stays as it is and the run goes on |
+| a usage report without its output count priced a request at almost nothing | such a report prices nothing; the estimate stands |
+| a request written out for a connected tool, then changed, was started a second time while the first was still out | `held` until the earlier attempt is settled; open attempts are always listed |
+| one refused request stopped the run before finished jobs were collected | one row's error does not stop the others |
+| a refused speaking clip could not be sent again after its shot was timed again (its voice guide no longer fitted) | a guide is named for what it is made of |
+| a command ending between `attempts.json` and `spend.json` left a request that no command could move on | put right by the next command |
+| a confirmed charge was replaced by an estimate when the job was collected | a confirmed amount stands |
+| smaller ones: a result served as `application/octet-stream`; an unattended run buying a clip that needs looking at; a hint to ask for a tenth take; a receipt that is a list; a job id given as a number; a provider's ticket given for a handed-off request | each refused or handled in plain words |
 
 **Checked against fal's published API descriptions** (read on 13 December 2026): the bodies the studio builds
 for the test film's requests to all six fal endpoints in the catalog (a clip from a start frame, from a first and
@@ -402,6 +501,12 @@ the pictures, voices, music and motion are like. Human review decides that; pass
 - **A `rejected` state** beside `failed`, for a request the provider refused outright or that was never sent: it
   owes nothing and may be sent again without a new take.
 - **`review`** is shown as a state of its own (the design's `waiting_for_asset` for an API clip someone speaks in).
-- **Lengths are not in the fingerprint**; fit is measured (above). The design's rule that a moved cue remakes
-  nothing is kept this way for trimmed shots too.
+- **`held`**: a request is not started while an attempt at an earlier form of it is still open. The design's
+  states do not cover a request that changes while it is out.
+- **Lengths and prices are not in the fingerprint**; fit is measured (above). The design's rule that a moved cue
+  remakes nothing is kept this way for trimmed shots too, and for a cue's length where a model is told it in words.
+- **A run goes on past a request it cannot move on**, and says so in that request's row; the design only says that
+  an ambiguous outcome stops for reconciliation, which here stops that one request.
+- **The journal is merged when a saved version is loaded**, and puts itself right after a command that ended half
+  way. The design leaves both open.
 - **A `credit` for each route**, which the film's end credits are made from.

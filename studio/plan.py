@@ -50,6 +50,7 @@ MODES = ("agent-assisted", "unattended")
 KEYS = set(FIELDS.values()) | {"overrides", "takes", "speech_takes", "music_takes", "voices", "execution_mode",
                                "production_approved", "budgets", "budget_usd", "prices"}
 MERGED = ("overrides", "takes", "voices", "budgets", "prices")   # laid over key by key, not replaced whole
+MAX_TAKE = 9      # a request can be made again this often; after that it is the request itself that has to change
 SLOTS = {"image": "stills/{}.png", "speech": "voice/raw/{}.wav", "music": "score/takes/{}.wav", "video": "clips/{}.mp4"}
 HANDLE = 0.2          # seconds asked of a video model beyond what the cut needs
 RESOLUTION = "720p"   # what video routes are asked for; the edit scales clips to the film's size
@@ -118,6 +119,18 @@ class MusicRequest(AssetRequest):
 KINDS = {"image": ImageRequest, "video": VideoRequest, "speech": SpeechRequest, "music": MusicRequest}
 
 
+def prompt_as_sent(request: AssetRequest, route: Route) -> str:
+    """The request's prompt as a provider or a connected tool is given it.
+
+    A model that takes its length from the prompt is told here how long the cue runs. That is where the take sits
+    in the cut, not what it is: it comes from ``ask`` when the request is sent and is no part of the fingerprint,
+    so a cut that is timed again does not make (and pay for) the song again."""
+    seconds = request.ask.get("seconds")
+    if request.capability == "music" and route.transport.get("length_in_prompt") and seconds:
+        return f"{request.prompt} About {seconds:g} seconds long."
+    return request.prompt
+
+
 def request_from(saved: dict) -> AssetRequest:
     """A request as an attempt recorded it."""
     saved = dict(saved, references=tuple(saved.get("references", ())))
@@ -160,8 +173,8 @@ def production(film) -> dict:
     if data.get("budget_usd") is not None:
         number(data["budget_usd"], "budget_usd")
     for key, value in data["takes"].items():
-        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 9:
-            raise FilmError(f"takes[{key!r}] must be 1 to 9; a higher number is a new attempt, the earlier one is kept")
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_TAKE:
+            raise FilmError(f"takes[{key!r}] must be 1 to {MAX_TAKE}; a higher number is a new attempt, the earlier one is kept")
     for key, value in data["voices"].items():
         if not isinstance(value, str) or not value.strip():
             raise FilmError(f"voices[{key!r}] must name a voice")
@@ -450,10 +463,8 @@ def build(film) -> Plan:
                     errors.append(f"{rid}: {route.name} makes {route.max_seconds:g} seconds; the cue runs {needed:g}")
                 asked = min(route.max_seconds, max(route.min_seconds, asked))
             prompt = cue["prompt"]
-            if not route.local:
+            if not route.local:     # how long it should run is said when the request is sent (prompt_as_sent)
                 prompt = f"{prompt}. Tempo {cue['bpm']} BPM, in {key}. {route.transport.get('prompt_tail', '')}".strip()
-                if route.transport.get("length_in_prompt"):
-                    prompt += f" About {asked:g} seconds long."
             add(MusicRequest, rid, route, prompt, (), {"bpm": cue["bpm"], "key": key, "instrumental": True},
                 {"seconds": asked, "needed": needed}, seconds=asked)
 

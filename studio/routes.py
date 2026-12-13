@@ -29,8 +29,9 @@ UNITS = ("gemini_usd", "fal_usd", "runway_credits", "local_compute_seconds")
 USD_UNITS = ("gemini_usd", "fal_usd")
 EXECUTIONS = ("api", "agent", "local")
 # Fields of a route that say what it costs, not what it makes: changing them never remakes anything.
-PRICE_FIELDS = ("base", "per_second", "per_reference", "unit", "evidence_date", "evidence_source", "price_is_estimate",
-                "credit")
+PRICE_FIELDS = ("base", "per_second", "per_reference", "token_prices", "unit", "evidence_date", "evidence_source",
+                "price_is_estimate", "credit")
+TOKEN_PRICES = ("input", "output", "image_output", "video_output")   # dollars per million tokens of each kind
 
 
 class FilmError(ValueError):
@@ -61,7 +62,8 @@ class Route:
     evidence_date: str = ""
     evidence_source: str = ""
     credit: str = ""
-    transport: dict = field(default_factory=dict)
+    transport: dict = field(default_factory=dict)       # how the request is put together: part of what the route makes
+    token_prices: dict = field(default_factory=dict)    # dollars per million tokens, to price what a provider reports
 
     @property
     def provider(self) -> str:
@@ -123,6 +125,16 @@ def _load(path: str) -> dict:
             raise FilmError(f"models.toml: {name}: bad reference or duration limits")
         if not isinstance(route.transport, dict):
             raise FilmError(f"models.toml: {name}: transport must be a table")
+        if "prices" in route.transport:     # a price inside transport would remake every asset when it changes
+            raise FilmError(f"models.toml: {name}: prices go in token_prices, not in transport")
+        if not isinstance(route.token_prices, dict) or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0
+                for v in route.token_prices.values()):
+            raise FilmError(f"models.toml: {name}: token_prices must be a table of numbers, zero or more")
+        if route.token_prices and (set(route.token_prices) - set(TOKEN_PRICES)
+                                   or not {"input", "output"} <= set(route.token_prices)):
+            raise FilmError(f"models.toml: {name}: token_prices needs input and output, and may have "
+                            f"{', '.join(TOKEN_PRICES[2:])}")
         out[name] = route
     for capability, name in DEFAULTS.items():
         if name not in out or out[name].capability != capability or not out[name].local:

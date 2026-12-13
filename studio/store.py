@@ -56,8 +56,9 @@ import threading
 import time
 import uuid
 
-from . import ROOT, work_dir
+from . import ROOT, journal, work_dir
 from .gcs import Bucket, NotFound, PreconditionFailed, StoreError, open_bucket
+from .routes import FilmError
 
 AREAS = ("films", "experiments")
 FORMAT = 1
@@ -80,6 +81,10 @@ MEDIA = ("stills/*.png", "stills/old/*.png", "depth/*.npz", "flow/*.npy", "voice
          "voice/raw/old/*.wav", "score/takes/old/*.wav", "clips/old/*.mp4", "journal/media/*",
          "journal/receipts/*.json", "journal/handoffs/*.json", "journal/conditioning/*.mp3",
          "journal/conditioning/*.json", "journal/answers/*.json", "journal/answers/*.sse")
+# The journal is never written over by a version's: it is merged (journal.merge), so that what was sent from this
+# folder, and what was set aside for it, stays on record whichever version is loaded.
+JOURNAL = {f"{journal.FOLDER}/{name}": name for name, _ in journal.MERGED}
+APPROVAL = "production.json"    # the maker's go-ahead and budgets: a load does not change the ones given here
 RENDERS = ("mix/*.wav", "out/{slug}.mp4")
 TEMP = ("mix/premaster.wav",)
 TEXT = (".json", ".md", ".txt", ".py", ".srt")  # a plain folder's top-level files of these kinds are its records
@@ -575,12 +580,29 @@ class Store:
     def pull(self, area: str, film: str, work: str, version: int | None = None, renders: bool = False,
              media: bool = True, film_dir: str | None = None) -> dict | None:
         """Write a version (default: the latest) back where `collect` took it from: its records, and every file that
-        is not already there with the same content. Renders only if asked (they can be rebuilt). -> the record."""
+        is not already there with the same content. Renders only if asked (they can be rebuilt). -> the record.
+
+        A film's journal of what models were asked (docs/MODELS.md) is not written back but merged: an attempt
+        that was started from this folder stays on record, with what was set aside for it, also when an earlier
+        version is loaded. And the production.json that is here is kept: it holds the go-ahead given here."""
         rec = self.record(area, film, version)
         if rec is None:
             return None
         layout = rec.get("layout") or "folder"
         os.makedirs(work, exist_ok=True)
+        if layout != "work":
+            return self._pull(rec, layout, area, film, work, renders, media, film_dir)
+        try:
+            with journal.lock_at(work):     # no command writes the journal while it is merged
+                return self._pull(rec, layout, area, film, work, renders, media, film_dir)
+        except FilmError as e:
+            raise StoreError(409, f"{e}") from None
+
+    def _pull(self, rec, layout, area, film, work, renders, media, film_dir) -> dict:
+        records = rec.get("records") or {}
+        saved = {name: records[key] for key, name in JOURNAL.items() if key in records} if layout == "work" else None
+        if saved is not None:
+            journal.merge(work, saved, write=False)     # both journals can be read, before anything is written
         jobs = [(k, e, "file") for k, e in (rec.get("files") or {}).items()] if media else []
         if renders:
             jobs += [(k, e, "render") for k, e in (rec.get("renders") or {}).items()]
@@ -606,14 +628,27 @@ class Store:
 
         with cf.ThreadPoolExecutor(WORKERS) as pool:
             total = sum(pool.map(one, jobs))
-        for key, text in (rec.get("records") or {}).items():
+        for key, text in records.items():
             path = local_path(layout, key, "record", work, film_dir)
-            if path is None:
+            if path is None or (saved is not None and key in JOURNAL):
+                continue
+            if saved is not None and key == APPROVAL and os.path.isfile(path):
+                if _text(path) != text:
+                    self.log(f"[store] {APPROVAL}: the one in {work} differs from the version's and is kept (it "
+                             "holds the go-ahead and budgets given here)")
                 continue
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".pull.tmp", "w", encoding="utf-8") as f:
                 f.write(text)
             os.replace(path + ".pull.tmp", path)
+        if saved is not None:
+            # last, when the version's files are in place: which file answers a request is read off them
+            merged = journal.merge(work, saved)
+            kept = merged["attempts"]["only_here"]
+            if saved or kept:
+                self.log(f"[store] journal: merged, not replaced. {merged['attempts']['taken']} attempts and "
+                         f"{merged['accepted']['taken']} accepted files taken from the version"
+                         + (f"; {kept} attempts started here that it does not have stay on record" if kept else ""))
         self.log(f"[store] pulled {ref_text(area, film, rec['version'])} into {work} "
                  f"({len(jobs)} files, {total / 1e6:.1f} MB)")
         return rec
