@@ -96,9 +96,10 @@ session itself has to upload them, and a session cannot sign in to Google Cloud.
 
    It creates what is missing (the bucket, the service account, the owner's permission to act as it) and prints the
    settings line and a **one-hour access token** for the service account.
-2. The owner pastes the token into the secure form the session shows for `storage.googleapis.com`. The session's
-   network proxy adds it to requests to that host; the code and the chat never see it. Outside a Claude Code
-   session, `CINEMA_GCS_TOKEN` holds it instead (storyvid's `PAPERWING_GCS_TOKEN`).
+2. The owner pastes the token into the secure form the session shows for `storage.googleapis.com`, or adds it
+   as a network secret for that host in the environment's settings (type: bearer token). The session's network
+   proxy adds it to requests to that host; the code and the chat never see it. Outside a Claude Code session,
+   `CINEMA_GCS_TOKEN` holds it instead (storyvid's `PAPERWING_GCS_TOKEN`).
 3. The token can read and add files in this one bucket, replace files under `renders/`, and nothing else; after an
    hour it is worthless. Remove it from the environment's network secrets afterwards: a request to that host with an
    expired token is refused, even for public files.
