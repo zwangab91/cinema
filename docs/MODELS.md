@@ -362,8 +362,8 @@ the keys taken out first.
 In a Claude Code cloud session a key is better not put in a variable at all: save it as a network secret of the
 environment for that host (Gemini: header `x-goog-api-key`; fal: header `Authorization` with the prefix `Key`),
 and give the variable a placeholder so that the studio's own check passes; the session's proxy puts the real key
-on the request. The hosts fal serves results from have to be allowed in the environment's network settings. This
-path has not been tried yet.
+on the request. Where an environment limits the network, the hosts fal serves results from have to be allowed
+in its settings as well. This path has not been tried yet.
 
 ## In the bucket
 
