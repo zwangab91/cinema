@@ -6,7 +6,8 @@ Everything here lives in the film's work folder, under journal/:
     spend.json               what was set aside and what was charged, in each provider's own unit
     accepted.json            which file in the work folder answers which request
     receipts/<attempt>.json  what a provider's answer was saved as
-    answers/<attempt>.json   an answer that arrived and could not be read, as it came (.sse for a stream)
+    answers/<attempt>.json   an answer that arrived and could not be read, as it came but for any key in it
+                             (.sse for a stream)
     handoffs/<attempt>.json  a request written out for a connected tool or a person to make
     media/<request>.<hash16><ext>        every file a provider returned or a person imported, as it came
     conditioning/<attempt>.<recipe12>.mp3 + .json   the timed voice guide a speaking clip was made to
@@ -25,12 +26,23 @@ States of an attempt (a request that was started):
     waiting_for_asset -> succeeded              handed to a connected tool or a person; their file was imported
     running -> waiting_for_asset -> succeeded   a clip someone speaks in: generated, then looked at, then imported
     failed                                      the job failed, or its result cannot be used: only a new take asks again
+                                                (its own file, or its job found after all, can still be taken)
 
 Intent is written before anything is sent, a provider's job id before it is asked about again. One writer at a time.
 
+A file is held against an attempt only once it was looked at. Where the tool that would look cannot do its work
+(ffprobe missing, not finishing or unable to run; a Pillow without the picture's codec) ``probe`` raises
+``Unchecked``, the file is kept, and the attempt stays as it is.
+
 attempts.json is written before spend.json. A command that ends between the two leaves them apart; the next one
-to open the journal puts that right from the attempt's own record (Journal._heal). And a journal never goes back:
-``merge`` lays a saved version's journal into this one without dropping an attempt or what was set aside for it.
+to open the journal puts that right from the attempt's own record (Journal._heal). A record that lacks what the
+commands go on to use is not guessed at: the journal is called unreadable (``is_attempt``, ``is_accepted``,
+``is_spend``), and nothing is assumed about what was sent.
+
+And a journal never goes back: ``merge`` lays a saved version's journal into this one without dropping an attempt
+or what was set aside for it. A request that left two machines, neither knowing of the other, stays in spend.json
+twice: once under its attempt, once as a record with ``second_sending_of``, until what that sending came to is
+put on record.
 """
 from __future__ import annotations
 
@@ -48,8 +60,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import work_dir
-from .plan import AssetRequest, Plan, number, request_from
-from .routes import USD_UNITS, FilmError, Route
+from .plan import KINDS, AssetRequest, Plan, number, request_from
+from .routes import CAPABILITIES, EXECUTIONS, USD_UNITS, FilmError, Route
 
 FOLDER = "journal"
 STATES = {"submitting", "outcome_unknown", "failed", "rejected", "waiting_for_asset", "running", "succeeded"}
@@ -67,7 +79,8 @@ class Unusable(FilmError):
 
 
 class Unchecked(FilmError):
-    """A file could not be measured just now (ffprobe is missing, or did not finish): that says nothing about the file."""
+    """A file could not be looked at just now (ffprobe is missing, did not finish or cannot run here; this Pillow
+    does not read the kind of picture): that says nothing about the file."""
 
 
 # ------------------------------------------------------------------------------------------------ files
@@ -168,8 +181,33 @@ class Hashes:
             self.dirty = False
 
 
+def _ffprobe_runs() -> bool:
+    """Whether ffprobe itself can run. Asked when it gave up on a file, before that is held against the file: a
+    tool that cannot start (a library it needs is gone) gives up on every file the same way."""
+    try:
+        return subprocess.run(["ffprobe", "-version"], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _pillow_reads(path: Path) -> bool:
+    """Whether this Pillow can read the kind of picture the file's first bytes say it is."""
+    from PIL import features
+    with open(path, "rb") as f:
+        head = f.read(12)
+    if head.startswith(b"\x89PNG"):
+        return bool(features.check("zlib"))
+    if head.startswith(b"\xff\xd8\xff"):
+        return bool(features.check("jpg"))
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return bool(features.check("webp"))
+    return True     # no kind of picture the studio takes: nothing that Pillow would be missing
+
+
 def probe(path: Path, capability: str) -> dict:
-    """What a file measurably is. Refuses a file that is not the kind of media the request makes."""
+    """What a file measurably is. Refuses a file that is not the kind of media the request makes.
+
+    Unchecked, when the tool that would look at it cannot do its work just now: that is not held against the file."""
     path = Path(path)
     if not path.is_file() or path.stat().st_size == 0:
         raise FilmError(f"{path.name}: missing or empty")
@@ -182,6 +220,14 @@ def probe(path: Path, capability: str) -> dict:
             if width < 16 or height < 16 or fmt not in ("PNG", "JPEG", "WEBP"):
                 raise ValueError("not a PNG, JPEG or WebP picture of at least 16 pixels")
         except Exception as e:
+            try:
+                readable = _pillow_reads(path)
+            except Exception:
+                readable = False
+            if not readable:
+                raise Unchecked(f"{path.name}: could not be looked at just now (the Pillow installed here does not "
+                                "read this kind of picture); the file is kept, and is looked at when the command "
+                                "is run again") from None
             raise FilmError(f"{path.name}: not a usable picture ({e})") from None
         return {"width": width, "height": height, "format": fmt.lower(),
                 "mime_type": "image/jpeg" if fmt == "JPEG" else f"image/{fmt.lower()}"}
@@ -193,7 +239,9 @@ def probe(path: Path, capability: str) -> dict:
         result, stopped = None, type(e).__name__
     else:
         stopped = "stopped by a signal" if result.returncode < 0 else None
-    if stopped:     # ffprobe is not there, or did not finish: the file was not looked at, so nothing is said of it
+        if result.returncode > 0 and not _ffprobe_runs():
+            stopped = f"it cannot run here (exit {result.returncode})"
+    if stopped:     # ffprobe is not there, did not finish or cannot run: the file was not looked at, so nothing is said of it
         raise Unchecked(f"{path.name}: could not be measured just now (ffprobe: {stopped}); the file is kept, and "
                         "is measured when the command is run again")
     try:
@@ -449,6 +497,16 @@ class Ledger:
         if price is None:
             record["price_unknown"] = True
 
+    def charged(self, attempt_id, amount):
+        """What the provider's own record says was charged, wherever the attempt stands."""
+        record = self.record_for(attempt_id)
+        if record is None:
+            raise FilmError("nothing was set aside for this attempt")
+        record.update(amount=number(amount, "charged amount"), price_is_estimate=False, confirmed=True)
+        record.pop("price_unknown", None)
+        self.save()
+        return record
+
     def release(self, attempt_id):
         """The provider refused the request outright: nothing was started, nothing is owed."""
         record = self.record_for(attempt_id)
@@ -457,12 +515,97 @@ class Ledger:
             self.save()
 
 
+def _is_number(value, least=0) -> bool:
+    return type(value) in (int, float) and value == value and least <= value < float("inf")
+
+
+def _is_hash(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def is_media(capability, media) -> bool:
+    """Whether a record of what a file measurably is holds what ``probe`` writes for that kind of file."""
+    if not isinstance(media, dict) or not isinstance(media.get("mime_type"), str):
+        return False
+    if capability == "image":
+        return (media.get("format") in ("png", "jpeg", "webp")
+                and all(type(media.get(k)) is int and media[k] > 0 for k in ("width", "height")))
+    if capability not in CAPABILITIES:      # a file something is made from, such as a selected recording
+        return all(_is_number(media[k]) for k in ("duration", "width", "height", "fps", "sample_rate", "channels")
+                   if k in media)
+    if not (_is_number(media.get("duration")) and media["duration"] > 0 and isinstance(media.get("format"), str)
+            and media["format"] and isinstance(media.get("codec"), (str, type(None)))):
+        return False
+    if capability == "video":
+        return (all(type(media.get(k)) is int and media[k] > 0 for k in ("width", "height"))
+                and _is_number(media.get("fps")) and type(media.get("has_audio")) is bool)
+    return all(type(media.get(k)) is int and media[k] > 0 for k in ("sample_rate", "channels"))
+
+
+def _is_file_record(record, capability=None) -> bool:
+    """A file as the journal names one: where it is, what it holds and what it measurably is."""
+    return (isinstance(record, dict) and isinstance(record.get("path"), str) and bool(record["path"])
+            and _is_hash(record.get("sha256")) and is_media(capability, record.get("media")))
+
+
+def is_request(saved) -> bool:
+    """Whether a request as an attempt recorded it can be read back as one."""
+    try:
+        if not isinstance(saved, dict) or not isinstance(saved.get("references", []), (list, tuple)):
+            return False
+        request = request_from(saved)
+    except (TypeError, KeyError, AttributeError, ValueError):
+        return False
+    kind, _, name = request.id.partition(":") if isinstance(request.id, str) else ("", "", "")
+    ratio = request.settings.get("aspect_ratio", "16:9") if isinstance(request.settings, dict) else None
+    return (kind in KINDS and bool(name) and isinstance(request.route, str) and request.route.count(":") == 1
+            and isinstance(request.prompt, str) and all(isinstance(r, str) and r for r in request.references)
+            and type(request.take) is int and request.take >= 1 and isinstance(request.route_version, str)
+            and isinstance(ratio, str) and re.fullmatch(r"[1-9]\d{0,3}:[1-9]\d{0,3}", ratio) is not None
+            and isinstance(request.settings.get("speech", []), list) and isinstance(request.ask, dict)
+            and all(_is_number(request.ask[k]) for k in ("seconds", "needed") if k in request.ask))
+
+
+def is_route(saved) -> bool:
+    """Whether a route as an attempt recorded it can be read back as one."""
+    try:
+        route = Route(**saved)
+    except TypeError:
+        return False
+    return (isinstance(route.name, str) and route.name.count(":") == 1 and route.capability in CAPABILITIES
+            and route.execution in EXECUTIONS and isinstance(route.unit, str) and bool(route.unit)
+            and isinstance(route.native_model, str) and isinstance(route.transport, dict)
+            and isinstance(route.token_prices, dict) and all(_is_number(v) for v in route.token_prices.values())
+            and all(v is None or _is_number(v) for v in (route.base, route.per_second))
+            and all(_is_number(v) for v in (route.per_reference, route.min_seconds, route.max_seconds))
+            and isinstance(route.evidence_date, str) and isinstance(route.evidence_source, str))
+
+
 def is_attempt(key, job) -> bool:
-    """Whether a record of an attempt has what every reader of the journal relies on."""
-    return (isinstance(job, dict) and job.get("id") == key and job.get("state") in STATES
-            and isinstance(job.get("request"), dict) and isinstance(job["request"].get("id"), str)
-            and isinstance(job.get("route_spec"), dict) and isinstance(job["route_spec"].get("name"), str)
-            and isinstance(job["route_spec"].get("unit"), str) and type(job.get("rev", 0)) is int)
+    """Whether a record of an attempt has what the journal's readers rely on: its state, the request and the route
+    as they were sent, what the request was made from, the provider's job if there is one, and its result once
+    it has one. A record that does not is not guessed at: the journal is called unreadable."""
+    if not (isinstance(key, str) and key and isinstance(job, dict) and job.get("id") == key
+            and job.get("state") in STATES and type(job.get("rev", 0)) is int and job.get("rev", 0) >= 0
+            and is_request(job.get("request")) and is_route(job.get("route_spec"))):
+        return False
+    request, inputs = request_from(job["request"]), job.get("inputs")
+    if not isinstance(inputs, dict) or not all(_is_file_record(inputs.get(k)) for k in request.references):
+        return False
+    asset = job.get("asset")
+    if job["state"] == "succeeded" and not _is_file_record(asset, request.capability):
+        return False
+    return (isinstance(job.get("ticket"), (dict, type(None))) and isinstance(job.get("review_file"), (str, type(None)))
+            and isinstance(job.get("rejections", []), list) and isinstance(job.get("execution", ""), str)
+            and (job.get("created_at") is None or _is_number(job["created_at"]))
+            and (asset is None or isinstance(asset, dict)))
+
+
+def is_accepted(key, record) -> bool:
+    """Whether a record of the file that answers a request has what the journal's readers rely on."""
+    return (isinstance(key, str) and _is_file_record(record, key.split(":", 1)[0])
+            and isinstance(record.get("fingerprint"), str) and isinstance(record.get("processing", []), list)
+            and isinstance(record.get("attempt_id"), (str, type(None))))
 
 
 def is_spend(record) -> bool:
@@ -470,7 +613,21 @@ def is_spend(record) -> bool:
     amount = record.get("amount") if isinstance(record, dict) else None
     return (isinstance(record, dict) and isinstance(record.get("attempt_id"), str) and bool(record["attempt_id"])
             and isinstance(record.get("unit"), str) and bool(record["unit"]) and isinstance(record.get("state"), str)
-            and type(amount) in (int, float) and amount == amount and 0 <= amount < float("inf"))
+            and _is_number(amount) and isinstance(record.get("second_sending_of"), (str, type(None)))
+            and (record.get("sent_at") is None or _is_number(record["sent_at"]))
+            and isinstance(record.get("job"), (dict, type(None))))
+
+
+def is_receipt(key, receipt) -> bool:
+    """Whether a saved answer (receipts/<attempt>.json) names its attempt and the file that was kept for it."""
+    return (isinstance(receipt, dict) and receipt.get("fingerprint") == key and isinstance(receipt.get("path"), str)
+            and bool(receipt["path"]) and _is_hash(receipt.get("sha256")))
+
+
+def estimate_of(job: dict) -> float | None:
+    """What an attempt was expected to cost when it was sent, from its own record; None when no price was known."""
+    request, route = request_from(job["request"]), Route(**job["route_spec"])
+    return route.estimate(request.ask.get("seconds", 0), sum(k.startswith("image:") for k in request.references))
 
 
 def settle_hint(job: dict) -> str:
@@ -498,8 +655,12 @@ class Journal:
         self.root.mkdir(parents=True, exist_ok=True)
         self.jobs = self._read("attempts.json", {})
         if not all(is_attempt(k, v) for k, v in self.jobs.items()):
-            raise FilmError(f"{self.root / 'attempts.json'}: unreadable; not assuming nothing was sent")
+            raise FilmError(f"{self.root / 'attempts.json'}: unreadable (a record without what an attempt has to "
+                            "have); not assuming nothing was sent")
         self.slots = self._read("accepted.json", {})
+        if not all(is_accepted(k, v) for k, v in self.slots.items()):
+            raise FilmError(f"{self.root / 'accepted.json'}: unreadable (a record without its file, its hash or "
+                            "what the file measurably is); not assuming nothing was accepted")
         self.ledger = Ledger(self.root, plan)
         self.hashes = Hashes(self.work)
         self._heal()
@@ -518,12 +679,7 @@ class Journal:
                     record.update(amount=0, state="rejected")
                     changed = True
             elif record is None or record["state"] == "rejected":
-                try:
-                    request, route = request_from(job["request"]), Route(**job["route_spec"])
-                    price = route.estimate(request.ask.get("seconds", 0), sum(k.startswith("image:") for k in request.references))
-                except (TypeError, KeyError, AttributeError):
-                    price = None
-                self.ledger.restore(job, price)
+                self.ledger.restore(job, estimate_of(job))
                 changed = True
         if changed:
             self.ledger.save()
@@ -756,9 +912,29 @@ class Journal:
             raise
         return job
 
+    def _reopened(self, job: dict):
+        """An attempt that was settled as failed goes on after all (its job turned up, or its file did).
+
+        What was put on record as charged for the failure no longer says what the attempt costs: its estimate is
+        set aside again, unless more than that was charged already. Until the provider's own record is read off
+        again (reconcile --charged), the attempt counts against the budget like any other that is under way."""
+        record = self.ledger.record_for(job["id"])
+        if not record or not record.get("confirmed"):
+            return
+        price = estimate_of(job)
+        if price is None:
+            record.update(confirmed=False, price_is_estimate=True, price_unknown=True)
+        elif record["amount"] < price:
+            record.update(amount=price, confirmed=False, price_is_estimate=True)
+        else:
+            return
+        self.ledger.save()
+
     def submitted(self, job: dict, ticket: dict):
         if not isinstance(ticket, dict) or not isinstance(ticket.get("id"), str) or not ticket["id"].strip():
             raise FilmError("a provider's job is known by its id, as text; none was given")
+        if job["state"] == "failed":
+            self._reopened(job)     # its money first: a command that ends here leaves too much set aside, not too little
         job.update(state="running", ticket=ticket)
         job.pop("error", None)
         self._written(job)
@@ -841,6 +1017,8 @@ class Journal:
                  "media": media, "synced_audio_hashes": synced_audio_hashes or {}, "accepted_at": time.time()}
         if finishing:
             asset["processing"] = finishing
+        if job["state"] == "failed":
+            self._reopened(job)
         self.ledger.finish(job["id"], amount, confirmed=confirmed)
         job.update(state="succeeded", asset=asset)
         job.pop("error", None)
@@ -886,14 +1064,51 @@ class Journal:
 
 # ------------------------------------------------------------------------------------------------ two journals into one
 ORDER = ("submitting", "rejected", "outcome_unknown", "running", "waiting_for_asset", "failed", "succeeded")
+# Of two sendings of one request, the one followed is the one more likely to end in a result the film can use.
+PROMISE = ("failed", "submitting", "outcome_unknown", "running", "waiting_for_asset", "succeeded")
 MERGED = (("attempts.json", dict), ("spend.json", list), ("accepted.json", dict))
+SECOND = ("second_sending_of", "sent_at", "attempt_state", "job")   # what only the record of a second sending has
 
 
 def _place(job: dict) -> tuple:
-    """How far along a record of an attempt is: whether its result is in, then how often it was written, how often
-    refused, and where it stands. A result that is in is never given up for a record that is still asking: that
-    one may only have been written more often (every failed look at a job is a write)."""
-    return (job["state"] == "succeeded", int(job.get("rev", 0)), len(job.get("rejections") or []), ORDER.index(job["state"]))
+    """How far along a record of an attempt is.
+
+    A result that is in is never given up for a record that is still asking; a record that says the request was
+    sent (or may have been) never for one that was only refused; and one that names the provider's job never for
+    one that does not know it. Any of those may simply have been written more often - every refusal, every failed
+    look at a job and every answer read again is a write - and a job, once on record, is never taken off it, so
+    the record without one cannot be the later word. Then how often it was written, how often refused, and where
+    it stands."""
+    state = job["state"]
+    return (state == "succeeded", state != "rejected", isinstance(job.get("ticket"), dict), int(job.get("rev", 0)),
+            len(job.get("rejections") or []), ORDER.index(state))
+
+
+def _two_sendings(a: dict, b: dict) -> bool:
+    """Whether two records of one attempt are of two sendings: the request left two machines, neither knowing of
+    the other. A sending is told by when it was begun; a record that was only refused sent nothing."""
+    return a["state"] != "rejected" and b["state"] != "rejected" and a.get("created_at") != b.get("created_at")
+
+
+def _promise(job: dict) -> tuple:
+    return (PROMISE.index(job["state"]), -(job.get("created_at") or 0))     # between equals, the one sent first
+
+
+def _second_sending(job: dict, record: dict | None) -> dict:
+    """What is set aside for a sending of a request that its attempt's record does not follow.
+
+    It was sent, so it may be charged. It stays in the budget under a name of its own, with the provider's job
+    where one is known, until what it came to is read off the provider's own record (reconcile --charged)."""
+    if record is None:      # its money did not come with it: its estimate, as for any attempt found without
+        price = estimate_of(job)
+        record = {"unit": job["route_spec"]["unit"], "amount": price or 0, "state": "reserved",
+                  "price_is_estimate": True, "confirmed": False, "restored": True}
+        if price is None:
+            record["price_unknown"] = True
+    ticket = job.get("ticket")
+    return {**record, "attempt_id": f"{job['id']}+{job.get('created_at')!r}", "second_sending_of": job["id"],
+            "sent_at": job.get("created_at"), "request_id": job["request"]["id"], "route": job["request"]["route"],
+            "attempt_state": job["state"], "job": ticket if isinstance(ticket, dict) else None}
 
 
 def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
@@ -901,14 +1116,25 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
 
     A journal says what was sent and what it cost. That does not go back to an earlier day when a film's files
     do: an attempt on record here stays on record, with what was set aside for it, and an attempt only the saved
-    version knows (another machine's) is added. Of two records of one attempt the one that is further along is
-    kept (one whose result is in before any that is still open), and a confirmed charge is never replaced by an
-    estimate. Which file answers a request is taken from the saved version only where its record names the file
-    now in place and the one here does not.
+    version knows (another machine's) is added.
+
+    Of two records of one attempt the one that is further along is kept: one whose result is in before any that
+    is still open, one that says the request was sent before any that was only refused, and one that names the
+    provider's job before any that does not (``_place``). The money follows the record that is kept. A charge read off the provider's own record is never replaced by an
+    estimate - except one that was read off for a failure the attempt has since gone on from, where the higher
+    figure stands.
+
+    Two records that were begun at different times are two sendings: the request left two machines. The one more
+    likely to end in a result is followed (``_promise``); the other stays in spend.json under a name of its own
+    (``second_sending_of``), because it may be charged as well.
+
+    Which file answers a request is taken from the saved version only where its record names the file now in
+    place and the one here does not.
 
     ``saved`` maps attempts.json, spend.json and accepted.json to the saved version's text of each (one that is
     left out was not saved). Returns, per file, how many entries came from the saved version and how many here it
-    did not have; with ``write`` off it only checks that both journals can be read."""
+    did not have - and, for the money, how many second sendings between the two are not yet settled; with
+    ``write`` off it only checks that both journals can be read."""
     work = Path(work)
     root = work / FOLDER
 
@@ -927,6 +1153,8 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
             good = all(is_attempt(k, v) for k, v in value.items())
         if good and name == "spend.json":
             good = all(is_spend(e) for e in entries)
+        if good and name == "accepted.json":
+            good = all(is_accepted(k, v) for k, v in value.items())
         if not good:
             raise FilmError(f"{where}: unreadable; the journal is left as it is, and nothing else was changed")
         return value
@@ -934,22 +1162,56 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
     mine = {name: read(name, kind) for name, kind in MERGED}
     theirs = {name: read(name, kind, saved[name]) if saved.get(name) is not None else kind() for name, kind in MERGED}
 
-    jobs, taken = dict(mine["attempts.json"]), set()
+    jobs, taken, twice = dict(mine["attempts.json"]), set(), {}
     for key, job in theirs["attempts.json"].items():
-        if key not in jobs or _place(job) > _place(jobs[key]):
+        here = jobs.get(key)
+        if here is not None and _two_sendings(here, job):
+            better = _promise(job) > _promise(here)
+            twice[key] = here if better else job        # the sending that is not followed
+        else:
+            better = here is None or _place(job) > _place(here)
+        if better:
             jobs[key] = job
             taken.add(key)
 
     ours = {r["attempt_id"]: r for r in mine["spend.json"]}
     other = {r["attempt_id"]: r for r in theirs["spend.json"]}
+    second = {}
+    for key, job in twice.items():      # what was set aside for it goes with it, under its own name
+        extra = _second_sending(job, (ours if key in taken else other).get(key))
+        second[extra["attempt_id"]] = extra
     spend, spend_taken = [], 0
     for key in list(ours) + [k for k in other if k not in ours]:
         a, b = ours.get(key), other.get(key)
-        chosen, left = (b, a) if a is None or (b is not None and key in taken) else (a, b)
-        if left and left.get("confirmed") and not chosen.get("confirmed"):
-            chosen = {**chosen, "amount": left["amount"], "confirmed": True, "price_is_estimate": False}
+        if key in twice:                # each sending has its own money; neither figure says anything of the other
+            chosen = b if key in taken else a
+            if chosen is None:
+                continue                # set aside again when the journal is next opened (Journal._heal)
+        else:
+            chosen, left = (b, a) if a is None or (b is not None and key in taken) else (a, b)
+            if left and left.get("confirmed") and not chosen.get("confirmed") and not (
+                    left["state"] == "failed" and chosen["state"] != "failed" and left["amount"] < chosen["amount"]):
+                chosen = {**chosen, "amount": left["amount"], "confirmed": True, "price_is_estimate": False}
         spend_taken += chosen is not a and chosen != a
         spend.append(chosen)
+    at = {r["attempt_id"]: n for n, r in enumerate(spend)}
+    for ident, extra in second.items():
+        if ident not in at:
+            spend.append(extra)
+        elif not spend[at[ident]].get("confirmed") and (extra.get("confirmed") or extra["amount"] > spend[at[ident]]["amount"]):
+            spend[at[ident]] = extra    # the later word on it, unless its charge was read off the provider's record
+    # The sending an attempt's record follows is counted under the attempt itself, not a second time.
+    followed = {(key, job.get("created_at")) for key, job in jobs.items() if job["state"] != "rejected"}
+    doubled = {r["second_sending_of"]: r for r in spend
+               if r.get("second_sending_of") is not None and (r["second_sending_of"], r.get("sent_at")) in followed}
+    spend = [r for r in spend if r.get("second_sending_of") not in doubled or doubled[r["second_sending_of"]] is not r]
+    known = {r["attempt_id"] for r in spend}
+    for n, record in enumerate(spend):
+        extra = doubled.get(record["attempt_id"])
+        if extra and extra.get("confirmed") and not record.get("confirmed"):
+            spend[n] = {**record, "amount": extra["amount"], "confirmed": True, "price_is_estimate": False}
+    spend += [{**{k: v for k, v in extra.items() if k not in SECOND}, "attempt_id": key}
+              for key, extra in doubled.items() if key not in known]
 
     def in_place(record) -> bool:
         try:
@@ -970,6 +1232,7 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
         for name, _ in MERGED:
             if merged[name] != mine[name] or (name in saved and not (root / name).exists()):
                 atomic_json(root / name, merged[name])
+    unsettled = sum(1 for r in spend if r["attempt_id"] in second and not r.get("confirmed"))   # of those found now
     return {"attempts": {"taken": len(taken), "only_here": len(set(jobs) - set(theirs["attempts.json"]))},
-            "spend": {"taken": spend_taken, "only_here": len(set(ours) - set(other))},
+            "spend": {"taken": spend_taken, "only_here": len(set(ours) - set(other)), "second_sendings": unsettled},
             "accepted": {"taken": slots_taken, "only_here": len(set(slots) - set(theirs["accepted.json"]))}}

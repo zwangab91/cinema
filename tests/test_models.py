@@ -210,6 +210,11 @@ class Studio(unittest.TestCase):
     def choose(self, **selection):
         self.film.PRODUCTION = selection
 
+    def write(self, **selection):
+        """Choose in the film's own script, so that the command line (self.call) plans the same film."""
+        (self.film_dir / "film.py").write_text((HERE / "demo_film.py").read_text() + f"\nPRODUCTION = {selection!r}\n")
+        self.film = load_film(self.film_dir)
+
     def allow(self, **private):
         self.put("production.json", json.dumps({"production_approved": True, **private}))
 
@@ -747,6 +752,32 @@ class GeminiRoutes(Studio):
         self.assertEqual(len(self.http.calls), 1)
         self.assertEqual((self.spend()["image:A01"]["state"], self.spend()["image:A01"]["amount"]), ("accepted", IMAGE_PRICE))
 
+    def test_a_saved_answer_is_taken_in_even_when_the_request_has_changed_since(self):
+        self.choose(image_model="gemini:gemini-nano-banana-3")
+        self.allow(budgets={"gemini_usd": 5})
+        self.http.on("POST", ":generateContent$", gemini_picture())
+        with mock.patch.object(Journal, "complete", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(OSError):         # paid for, saved - and there the command ends
+                self.run_("image:A01")
+        attempt, asked = self.job_of("image:A01"), self.film.SHOTS["act1"][0]["still"]
+        self.film.SHOTS["act1"][0]["still"] += " At first light."      # the prompt is changed before the next run
+        stray, = self.do("strays")                  # no row of the film shows the attempt now; what settles it is on this machine
+        self.assertEqual((stray["attempt_id"], stray["state"], stray["why"]), (attempt, "outcome_unknown", "an attempt at an earlier form of this request"))
+        self.assertEqual(stray["next"], "its answer is saved on this machine; it is taken in, and nothing is sent, by: "
+                                        f"python -m studio.produce resume {planning._film_arg(self.film)} --job {attempt}")
+        with self.assertRaises(FilmError) as caught:
+            self.do("reconcile", attempt, failed=True)
+        self.assertIn("this attempt's result is saved on this machine and only waits to be taken in", str(caught.exception))
+        self.assertEqual((self.saved("attempts.json")[attempt]["state"], self.spend()["image:A01"]["state"]), ("submitting", "reserved"))
+        row = self.run_("image:A01", max_new_jobs=0)["image:A01"]      # run takes it in before anything else
+        self.assertEqual((self.saved("attempts.json")[attempt]["state"], self.spend()["image:A01"]["state"], self.do("strays")),
+                         ("succeeded", "accepted", []))
+        self.assertEqual((row["state"], len(self.http.sent("POST")), (self.work / "stills/A01.png").exists()), ("ready", 1, False))
+        self.film.SHOTS["act1"][0]["still"] = asked                    # the film comes back to what was asked: it is there
+        row = self.run_("image:A01")["image:A01"]
+        self.assertEqual(((self.work / "stills/A01.png").is_file(), self.states()["image:A01"], len(self.http.sent("POST"))),
+                         (True, "accepted", 1))
+
     def test_an_answer_the_studio_cannot_read_is_kept_and_read_again_without_asking(self):
         self.choose(image_model="gemini:gemini-nano-banana-3")
         self.allow(budgets={"gemini_usd": 5})
@@ -1120,6 +1151,29 @@ class FalRoutes(Studio):
         self.do("reconcile", row["attempt_id"], failed=True, amount=0)      # fal's own record shows no charge
         self.assertEqual((self.spend()["video:A01"]["amount"], self.spend()["video:A01"]["confirmed"]), (0, True))
 
+    def test_an_error_without_a_word_of_why_is_not_a_failure(self):
+        self.http.on("POST", FAL_QUEUE, fal_job(5))
+        self.http.on("GET", f"{FAL_JOB}r5/status$", ok({"status": "COMPLETED"}))
+        self.http.on("GET", f"{FAL_JOB}r5$", Response(400, {}, b""), Response(422, {"Content-Type": "text/html"}, b"<html></html>"),
+                     ok({"video": {"url": "https://v3.fal.media/files/a/out.mp4"}}))
+        self.run_("video:A01")
+        for code in (400, 422):                     # something between here and fal, by the look of it: fal says why
+            row = self.run_("video:A01")["video:A01"]
+            self.assertEqual((row["state"], self.spend()["video:A01"]["state"]), ("running", "submitted"))
+            self.assertIn(f"HTTP {code}", row["error"])
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "succeeded")
+        self.assertEqual(len(self.http.sent("POST")), 1)
+
+    def test_the_job_is_the_one_fals_request_id_names_whatever_else_the_answer_says(self):
+        for n, more in ((1, {"id": 17}), (2, {"id": None}), (4, {"provider": "bytedance", "status": "IN_QUEUE"})):
+            request, ticket = f"video:A0{n}", json.loads(fal_job(n).content)
+            self.http.on("POST", FAL_QUEUE, ok({**ticket, **more}))
+            self.http.on("GET", f"{FAL_JOB}r{n}/status$", ok({"status": "COMPLETED"}))
+            self.assertEqual(self.run_(request)[request]["state"], "running")
+            self.assertEqual(self.saved("attempts.json")[self.job_of(request)]["ticket"], {"provider": "fal", "id": f"r{n}", **ticket})
+            self.assertEqual(self.run_(request)[request]["state"], "succeeded")     # and it can be asked after
+        self.assertFalse((self.work / "journal/answers").exists())
+
     def test_a_word_the_studio_does_not_know_is_not_a_failure(self):
         self.http.on("POST", FAL_QUEUE, fal_job(5))
         self.http.on("GET", f"{FAL_JOB}r5/status$", ok({"status": "PAUSED"}), Response(503, {}, b"busy"), ok({"status": "COMPLETED"}))
@@ -1325,6 +1379,18 @@ class Handoff(Studio):
             self.do("import_asset", attempt, clip(6, (640, 360), 30, sound=True))
         self.assertEqual(set(self.states().values()), {"accepted"})
         self.assertEqual(self.http.calls, [])
+
+    def test_a_file_that_is_refused_leaves_nothing_of_its_receipt_behind(self):
+        attempt = self.run_("video:A01")["video:A01"]["attempt_id"]
+        before = self.saved("attempts.json")
+        with self.assertRaises(FilmError) as caught:        # the tool's first clip is too short for the cut
+            self.do("import_asset", attempt, clip(3), {"source_job_id": "rw-1"})
+        self.assertIn("the clip runs 3.00 s; the cut needs 5.00 s", str(caught.exception))
+        self.assertEqual(self.saved("attempts.json"), before)
+        # the clip it makes next for the same request is another job there
+        done = self.do("import_asset", attempt, clip(6, (1280, 720), 30, sound=True), {"source_job_id": "rw-2"})
+        self.assertEqual((done["state"], self.saved("accepted.json")["video:A01"]["source_job_id"]), ("succeeded", "rw-2"))
+        self.assertEqual(self.saved("attempts.json")[attempt]["ticket"], {"provider": "runway", "id": "rw-2"})
 
     def test_a_clip_someone_speaks_in_is_imported_with_the_recording_it_follows(self):
         self.choose(overrides={"video:A03": "runway:seedance-2.5"})
@@ -1574,6 +1640,9 @@ class Prices(Studio):
 # ------------------------------------------------------------------------------------------------ keys
 class Keys(Studio):
     SECRET = "fal-SECRET-0123456789abcdef"
+    # made up for these tests, and with no eight characters in a row that a hash or a number could hold by chance
+    FAL = "Fk7Qw-Xy9Pt_Lm3Rv:Hs5Nd-Gj2Bc-Zt8Wq"
+    GOOGLE = "AIzaSyQ-Xw7Tk_Zp9Lm3RvHs5NdGj2BcYt8Wq"
 
     def setUp(self):
         super().setUp()
@@ -1581,10 +1650,17 @@ class Keys(Studio):
         self.allow(budgets={"fal_usd": 50})
         self.local()
 
-    def run_with(self, fal_key, *only):
+    def run_with(self, fal_key, *only, gemini_key="g-key"):
         with lock(self.film.SLUG):
-            engine = Engine(self.plan(), Adapters(self.work, gemini=Gemini("g-key", self.http), fal=Fal(fal_key, self.http)))
+            engine = Engine(self.plan(), Adapters(self.work, gemini=Gemini(gemini_key, self.http), fal=Fal(fal_key, self.http)))
             return {r["request_id"]: r for r in engine.run(list(only))}
+
+    def readable(self, row, *keys):
+        """Where eight characters in a row of a key can be read: files of the work folder, and the row that is printed."""
+        pieces = {key[i:i + 8] for key in keys for i in range(len(key) - 7)}
+        places = [path.relative_to(self.work).as_posix() for path in sorted(self.work.rglob("*"))
+                  if path.is_file() and any(piece.encode() in path.read_bytes() for piece in pieces)]
+        return places + (["the row"] if any(piece in json.dumps(row) for piece in pieces) else [])
 
     def nowhere(self):
         for path in self.work.rglob("*"):
@@ -1625,6 +1701,60 @@ class Keys(Studio):
         self.assertEqual(code, 2)
         self.assertIn("[key]", err.getvalue())
         self.assertNotIn(self.SECRET, err.getvalue() + out.getvalue())
+
+    def test_a_key_that_comes_back_in_an_answer_is_not_kept_with_it(self):
+        # an answer without a job, which is kept as it came - and which quotes the header the request was sent with
+        self.http.on("POST", FAL_QUEUE, ok({"detail": "queued elsewhere", "echo": {"authorization": f"Key {self.FAL}"}}))
+        row = self.run_with(self.FAL, "video:A01")["video:A01"]
+        kept = self.work / f"journal/answers/{row['attempt_id']}.json"
+        self.assertEqual((row["state"], row["kept_answer"]), ("outcome_unknown", f"journal/answers/{row['attempt_id']}.json"))
+        self.assertEqual(json.loads(kept.read_text()), {"detail": "queued elsewhere", "echo": {"authorization": "Key [key]"}})
+        self.assertEqual(self.readable(row, self.FAL), [])
+
+    def test_nor_is_one_that_comes_back_from_google(self):
+        # no picture in the answer, and the key in what it says of the request
+        self.choose(image_model="gemini:gemini-nano-banana-3", clip_model="fal:seedance-2.5", overrides={"video:A03": LOCAL["video"]})
+        self.allow(budgets={"fal_usd": 50, "gemini_usd": 5})
+        self.http.on("POST", ":generateContent$", ok({"error": "upstream said no", "request": {"headers": {"x-goog-api-key": self.GOOGLE}}}))
+        row = self.run_with(self.FAL, "image:A01", gemini_key=self.GOOGLE)["image:A01"]
+        kept = json.loads((self.work / row["kept_answer"]).read_text())
+        self.assertEqual((row["state"], kept), ("outcome_unknown", {"error": "upstream said no", "request": {"headers": {"x-goog-api-key": "[key]"}}}))
+        self.assertEqual(self.readable(row, self.FAL, self.GOOGLE), [])
+
+    def test_part_of_a_key_is_not_kept_or_printed_either(self):
+        # a refusal that names the key it was given by its first characters, as some services do
+        refusal = json.dumps({"detail": f"No user for key {self.FAL[:12]}***{self.FAL[-4:]}"}).encode()
+        self.http.on("POST", FAL_QUEUE, Response(401, {}, refusal))
+        row = self.run_with(self.FAL, "video:A01")["video:A01"]
+        self.assertEqual((row["state"], row["error"]), ("rejected", f"fal refused the request (HTTP 401): No user for key [key]***{self.FAL[-4:]}"))
+        self.assertEqual(self.readable(row, self.FAL), [])
+        self.choose(image_model="gemini:gemini-nano-banana-3", clip_model="fal:seedance-2.5", overrides={"video:A03": LOCAL["video"]})
+        self.allow(budgets={"fal_usd": 50, "gemini_usd": 5})
+        refusal = json.dumps({"error": {"message": f"API key not valid: {self.GOOGLE[:14]}..."}}).encode()
+        self.http.on("POST", ":generateContent$", Response(400, {}, refusal))
+        row = self.run_with(self.FAL, "image:A01", gemini_key=self.GOOGLE)["image:A01"]
+        self.assertEqual((row["state"], row["error"]), ("rejected", "Gemini refused the request (HTTP 400): API key not valid: [key]..."))
+        self.assertEqual(self.readable(row, self.FAL, self.GOOGLE), [])
+        self.assertEqual(scrub(f"{self.FAL[:8]} and {self.FAL[3:10]}", self.FAL), f"[key] and {self.FAL[3:10]}")   # eight in a row, not seven
+
+    def test_what_a_provider_reports_of_itself_is_kept_without_a_key_in_it(self):
+        self.choose(image_model="gemini:gemini-nano-banana-3", clip_model="fal:seedance-2.5", overrides={"video:A03": LOCAL["video"]})
+        self.allow(budgets={"fal_usd": 50, "gemini_usd": 5})
+        answer = json.loads(gemini_picture()(None).content)
+        answer.update(modelVersion=f"gemini-nano-banana-3-001 (as asked with {self.GOOGLE})",
+                      usageMetadata={**IMAGE_USAGE, "billedTo": {"key": self.GOOGLE, "project": "p-1"}})
+        self.http.on("POST", ":generateContent$", ok(answer))
+        row = self.run_with(self.FAL, "image:A01", gemini_key=self.GOOGLE)["image:A01"]
+        record = self.saved("accepted.json")["image:A01"]
+        self.assertEqual((row["state"], record["reported_model"]), ("succeeded", "gemini-nano-banana-3-001 (as asked with [key])"))
+        self.assertEqual(self.spend()["image:A01"]["amount"], IMAGE_PRICE)      # the counts themselves are read as they came
+        self.assertEqual(self.readable(row, self.FAL, self.GOOGLE), [])
+        # and of fal's answer to a submission, only the job's own name and addresses are written down
+        self.http.on("POST", FAL_QUEUE, ok({**json.loads(fal_job(1).content), "gateway": {"authorization": f"Key {self.FAL}"}}))
+        row = self.run_with(self.FAL, "video:A01")["video:A01"]
+        self.assertEqual((row["state"], sorted(self.saved("attempts.json")[row["attempt_id"]]["ticket"])),
+                         ("running", ["id", "provider", "request_id", "response_url", "status_url"]))
+        self.assertEqual(self.readable(row, self.FAL, self.GOOGLE), [])
 
     def test_the_transport_itself_sends_no_header_it_would_have_to_quote(self):
         transport = Http()
@@ -1692,6 +1822,81 @@ class Measuring(Studio):
         row = self.run_("video:A01")["video:A01"]
         self.assertEqual(row["state"], "failed")
         self.assertIn("not usable video", row["error"])
+
+    @contextlib.contextmanager
+    def an_ffprobe_that_cannot_start(self):
+        """ffprobe is installed and cannot run: what the loader says of a library that is gone, and its exit code."""
+        shim = Path(self.tmp.name) / "shim"
+        shim.mkdir(exist_ok=True)
+        (shim / "ffprobe").write_text("#!/bin/sh\necho 'ffprobe: error while loading shared libraries: libavdevice.so.61: "
+                                      "cannot open shared object file: No such file or directory' >&2\nexit 127\n")
+        (shim / "ffprobe").chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"}):
+            yield
+
+    def test_a_tool_that_gives_up_on_every_file_says_nothing_about_this_one(self):
+        self.local()
+        self.http.on("POST", FAL_QUEUE, fal_job(1))
+        self.http.on("GET", f"{FAL_JOB}r1/status$", ok({"status": "COMPLETED"}))
+        self.http.on("GET", f"{FAL_JOB}r1$", ok({"video": {"url": "https://v3.fal.media/files/a/out.mp4"}}))
+        self.http.on("GET", "v3.fal.media", data(clip(6, (640, 360), 30, sound=True).read_bytes(), "video/mp4"))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "running")
+        with self.an_ffprobe_that_cannot_start():   # it starts and ends at once, as it would for any file
+            row = self.run_("video:A01")["video:A01"]
+        self.assertEqual((row["state"], self.spend()["video:A01"]["state"]), ("running", "submitted"))
+        self.assertIn("could not be measured just now (ffprobe: it cannot run here (exit 127))", row["error"])
+        self.assertIn("its result is saved, and is taken in when the command is run again", row["next"])
+        row = self.run_("video:A01")["video:A01"]    # ffprobe is back: the clip that was kept is taken in
+        self.assertEqual((row["state"], row["file"]), ("succeeded", "clips/A01.mp4"))
+        self.assertEqual((len(self.http.sent("POST")), len(self.http.sent("GET", "v3.fal.media"))), (1, 1))
+
+    def test_a_take_that_came_with_the_answer_waits_for_the_tool_too(self):
+        self.choose(speech_model="gemini:gemini-3.8-flash-tts", voices={"libai": "Charon", "friend": "Fenrir"})
+        self.allow(budgets={"gemini_usd": 5})
+        self.http.on("POST", ":generateContent$", ok({
+            "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": b64(bytes(48000))}}]}}],
+            "usageMetadata": {"promptTokenCount": 40, "candidatesTokenCount": 25}}))
+        with self.an_ffprobe_that_cannot_start():
+            row = self.run_("speech:u01_t0")["speech:u01_t0"]
+        attempt = row["attempt_id"]                 # no job to ask after: the take is on this machine or nowhere
+        self.assertEqual((row["state"], self.spend()["speech:u01_t0"]["state"]), ("outcome_unknown", "reserved"))
+        self.assertIn("could not be measured just now (ffprobe: it cannot run here (exit 127))", row["error"])
+        self.assertIn("its result is saved, and is taken in when the command is run again", row["next"])
+        waiting = {r["request_id"]: r for r in self.do("status")}["speech:u01_t0"]
+        self.assertEqual((waiting["state"], waiting["next"]), ("outcome_unknown", (
+            "its answer is saved on this machine; it is taken in, and nothing is sent, by: "
+            f"python -m studio.produce resume {planning._film_arg(self.film)} --job {attempt}")))
+        with self.assertRaises(FilmError) as caught:        # and it is not for the provider's record to settle
+            self.do("reconcile", attempt, failed=True)
+        self.assertIn("this attempt's result is saved on this machine and only waits to be taken in", str(caught.exception))
+        row = self.run_("speech:u01_t0")["speech:u01_t0"]
+        self.assertEqual((row["state"], self.states()["speech:u01_t0"], len(self.http.sent("POST"))), ("succeeded", "accepted", 1))
+
+    def test_a_picture_this_pillow_cannot_read_is_not_called_unusable(self):
+        from PIL import UnidentifiedImageError, features
+        real_open, real_check = Image.open, features.check
+
+        def no_webp(path, *a, **kw):                # a Pillow that was built without WebP
+            with open(path, "rb") as f:
+                if f.read(12)[8:12] == b"WEBP":
+                    raise UnidentifiedImageError(f"cannot identify image file {str(path)!r}")
+            return real_open(path, *a, **kw)
+        without_webp = (mock.patch.object(Image, "open", no_webp),
+                        mock.patch.object(features, "check", lambda name: name != "webp" and real_check(name)))
+        self.choose(image_model="gemini:gemini-nano-banana-3", clip_model=LOCAL["video"])
+        self.allow(budgets={"gemini_usd": 5})
+        self.http.on("POST", ":generateContent$", gemini_picture(picture("as webp", (1376, 768), "WEBP"), "image/webp"))
+        with without_webp[0], without_webp[1]:
+            row = self.run_("image:A01")["image:A01"]
+            self.assertEqual((row["state"], self.spend()["image:A01"]["state"]), ("outcome_unknown", "reserved"))
+            self.assertIn("could not be looked at just now (the Pillow installed here does not read this kind of picture)", row["error"])
+            self.assertEqual(probe(self.put("incoming/a.png", picture("p")), "image")["format"], "png")
+            with self.assertRaises(FilmError) as caught:    # a file that is no picture of any kind is still refused
+                probe(self.put("incoming/b.png", b"\x89PNG\r\n\x1a\n" + bytes(64)), "image")
+            self.assertNotIsInstance(caught.exception, journaling.Unchecked)
+            self.assertIn("not a usable picture", str(caught.exception))
+        row = self.run_("image:A01")["image:A01"]    # read where WebP is read: taken in, and asked for once
+        self.assertEqual((row["state"], row["file"], len(self.http.sent("POST"))), ("succeeded", "stills/A01.png", 1))
 
     def test_the_studios_own_files_wait_to_be_measured_too(self):
         plan = self.plan()
@@ -1798,6 +2003,24 @@ class Shapes(Studio):
         self.assertEqual((row["state"], row["file"]), ("succeeded", "clips/A01.mp4"))
         self.assertEqual(self.spend()["video:A01"]["amount"], round(0.069504 * 6, 6))       # the estimate stands
         self.assertIsNone(self.saved("accepted.json")["video:A01"]["reported_model"])       # and a name that is no name is none
+
+    def test_a_finished_job_whose_result_is_not_where_it_is_read_has_not_failed(self):
+        self.choose(clip_model="gemini:gemini-omni-1.2-flash", overrides={"video:A03": LOCAL["video"], "video:A06": LOCAL["video"]})
+        elsewhere = ({"outputs": [{"type": "video", "mime_type": "video/mp4", "file_uri": f"{GEMINI}/v1beta/files/abc:download?alt=media"}]},
+                     {"outputs": [{"type": "video", "video": {"mime_type": "video/mp4", "uri": "https://storage.example.test/clip.mp4"}}]},
+                     {})                            # named another way, one level down, or not listed at all
+        for n, (shot, answer) in enumerate(zip(("A01", "A02", "A04"), elsewhere), 1):
+            request = f"video:{shot}"
+            self.http.on("POST", "/v1beta/interactions$", ok({"id": f"int-{n}", "status": "in_progress"}))
+            self.http.on("GET", f"/v1beta/interactions/int-{n}$", ok({"id": f"int-{n}", "status": "completed", **answer}))
+            self.assertEqual(self.run_(request)[request]["state"], "running")
+            row = self.run_(request)[request]       # no file was looked at: nothing says the clip is not there
+            self.assertEqual((row["state"], self.spend()[request]["state"]), ("running", "submitted"))
+            self.assertIn("Gemini says the job is done, but its result is not where the studio reads one", row["error"])
+            self.assertIn(f"take the result by hand (import --job {row['attempt_id']} --file FILE)", row["next"])
+        done = self.do("import_asset", row["attempt_id"], clip(6, (1280, 720), 30, sound=True))    # fetched from Google's own pages
+        self.assertEqual((done["state"], done["file"], self.spend()["video:A04"]["state"]), ("succeeded", "clips/A04.mp4", "accepted"))
+        self.assertEqual((len(self.http.sent("POST")), self.states()["video:A01"]), (3, "running"))
 
     def test_a_job_id_that_is_no_id_is_not_asked_after(self):
         self.choose(music_model="gemini:lyria-3-pro-preview")
@@ -2026,6 +2249,9 @@ class RunGoesOn(Studio):
         for wrong, needle in (({**ticket, "id": 7}, "named by its request id, as text"),
                               ({**ticket, "status_url": "https://elsewhere.example.test/r7/status"}, "its own HTTPS queue host"),
                               ({**ticket, "response_url": None}, "its own HTTPS queue host"),
+                              ({**ticket, "status_url": f"https://{FAL_QUEUE}:8443/bytedance/seedance-2.5/requests/r7/status"}, "its own HTTPS queue host"),
+                              ({**ticket, "response_url": f"https://someone:pw@{FAL_QUEUE}/bytedance/seedance-2.5/requests/r7"}, "its own HTTPS queue host"),
+                              ({**ticket, "status_url": f"https://{FAL_QUEUE}:port/r7/status"}, "its own HTTPS queue host"),
                               ({**ticket, "provider": "gemini"}, "another provider"), ([ticket], "another provider"), ({}, "another provider")):
             with self.assertRaises(FilmError) as caught:
                 self.do("reconcile", lost, ticket=wrong)
@@ -2056,6 +2282,161 @@ class RunGoesOn(Studio):
             self.do("reconcile", row["attempt_id"], ticket={"provider": "gemini", "id": "abc"})
         self.assertIn("answers in the request itself: there is no job to ask after", str(caught.exception))
         self.assertEqual(self.do("reconcile", row["attempt_id"], failed=True, amount=0)["state"], "failed")
+
+    def test_a_result_that_is_in_but_could_not_be_put_in_place_says_so(self):
+        self.queue()
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "running")
+        failing = FilmError("video:A01: writing the clip at the film's size and frame rate failed: Conversion failed!")
+        with mock.patch.object(journaling, "conform", side_effect=failing):
+            row = self.run_("video:A01")["video:A01"]
+        attempt = row["attempt_id"]                 # collected, measured and paid for; only its place in the film is empty
+        self.assertEqual((self.saved("attempts.json")[attempt]["state"], self.spend()["video:A01"]["state"]), ("succeeded", "accepted"))
+        self.assertEqual((row["state"], row["error"]), ("made", str(failing)))
+        self.assertIn(f"only has to be put in place: run the command again, or python -m studio.produce install "
+                      f"{planning._film_arg(self.film)} --job {attempt}. Nothing is sent again", row["next"])
+        self.assertNotIn("reconcile", row["next"])
+        with self.assertRaises(FilmError) as caught:        # nothing about it is for the provider's record to settle
+            self.do("reconcile", attempt, failed=True)
+        self.assertIn("this attempt has its result", str(caught.exception))
+        self.assertEqual(self.states()["video:A01"], "made")
+        row = self.run_("video:A01")["video:A01"]
+        self.assertEqual((row["state"], (self.work / "clips/A01.mp4").is_file(), len(self.http.sent("POST"))), ("cached", True, 1))
+
+
+# ------------------------------------------------------------------------------------------------ what the provider's own record says
+class Settling(Studio):
+    """reconcile and import: an attempt settled from what the provider's own pages show."""
+
+    TICKET = {"provider": "fal", "id": "r7", "status_url": f"{FAL_JOB}r7/status", "response_url": f"{FAL_JOB}r7"}
+
+    def setUp(self):
+        super().setUp()
+        self.write(clip_model="fal:seedance-2.5", overrides={"video:A03": LOCAL["video"]})
+        self.allow(budgets={"fal_usd": 3})          # one clip (2.838), not two
+        self.local()
+        self.http.on("GET", "/status$", ok({"status": "COMPLETED"}))
+        self.http.on("GET", f"{FAL_JOB}r\\d+$", ok({"video": {"url": "https://v3.fal.media/files/a/out.mp4"}}))
+        self.http.on("GET", "v3.fal.media", data(clip(6, (640, 360), 30, sound=True).read_bytes(), "video/mp4"))
+        self.http.on("POST", FAL_QUEUE, Response(502, {}, b"bad gateway"), fal_job(8))
+
+    def money(self, request_id="video:A01"):
+        record = self.spend()[request_id]
+        return record["state"], record["amount"], record["confirmed"]
+
+    def totals(self):
+        return self.engine().journal.ledger.totals()
+
+    def unanswered(self) -> str:
+        """The first clip is sent and gets no answer: its attempt."""
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "outcome_unknown")
+        return self.job_of("video:A01")
+
+    def test_a_job_that_turns_up_after_its_attempt_was_given_up_is_set_aside_for_again(self):
+        attempt = self.unanswered()
+        self.assertEqual(self.do("reconcile", attempt, failed=True, amount=0)["state"], "failed")     # nothing on fal's pages
+        self.assertEqual((self.money(), self.totals()), (("failed", 0, True), {"fal_usd": 0}))
+        self.assertEqual(self.do("reconcile", attempt, ticket=self.TICKET)["state"], "running")       # ... and there it is
+        # "nothing was charged" was said of a failure: a job that is being made will cost what a clip costs
+        self.assertEqual((self.money(), self.totals()), (("submitted", 2.838, False), {"fal_usd": 2.838}))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "succeeded")
+        self.assertEqual((self.money(), self.totals()), (("accepted", 2.838, False), {"fal_usd": 2.838}))
+        row = self.run_("video:A02")["video:A02"]   # which the budget of 3 has no second one of
+        self.assertEqual(row["state"], "missing")
+        self.assertIn("would take fal_usd past its budget of 3 (2.838 set aside or spent)", row["error"])
+        self.assertEqual(len(self.http.sent("POST")), 1)
+
+    def test_what_a_result_came_to_can_be_put_on_record_afterwards(self):
+        attempt = self.unanswered()
+        self.do("reconcile", attempt, ticket=self.TICKET)
+        self.assertEqual(self.do("reconcile", attempt, amount=2.61)["state"], "running")     # read off fal's pages while it is made
+        self.assertEqual(self.money(), ("submitted", 2.61, True))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "succeeded")
+        self.assertEqual(self.money(), ("accepted", 2.61, True))                             # a figure that was read off stands
+        code, row, _ = self.call("reconcile", self.film_dir, "--job", attempt, "--charged", "2.7")   # and can be put right
+        self.assertEqual((code, row["state"], self.money(), self.totals()), (0, "succeeded", ("accepted", 2.7, True), {"fal_usd": 2.7}))
+        self.assertEqual((self.states()["video:A01"], len(self.http.sent("POST"))), ("accepted", 1))
+
+    def test_a_failure_that_was_charged_more_than_a_clip_costs_stays_at_that(self):
+        attempt = self.unanswered()
+        self.do("reconcile", attempt, failed=True, amount=3.5)
+        self.assertEqual(self.do("reconcile", attempt, ticket=self.TICKET)["state"], "running")
+        self.assertEqual(self.money(), ("submitted", 3.5, True))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "succeeded")
+        self.assertEqual((self.money(), self.totals()), (("accepted", 3.5, True), {"fal_usd": 3.5}))
+
+    def test_a_job_on_record_is_not_replaced_by_another(self):
+        self.http.on("POST", FAL_QUEUE, fal_job(8))
+        self.http.on("GET", f"{FAL_JOB}r8/status$", ok({"status": "FAILED", "error": "the worker was lost"}), ok({"status": "COMPLETED"}))
+        self.run_("video:A01")
+        row = self.run_("video:A01")["video:A01"]
+        self.assertEqual((row["state"], self.money()), ("failed", ("failed", 2.838, False)))
+        attempt, own = row["attempt_id"], {**self.TICKET, "id": "r8", "status_url": f"{FAL_JOB}r8/status", "response_url": f"{FAL_JOB}r8"}
+        with self.assertRaises(FilmError) as caught:
+            self.do("reconcile", attempt, ticket=self.TICKET)       # r7 is some other request's job
+        self.assertIn("this attempt's job is on record already (r8); another job would be another request", str(caught.exception))
+        self.assertEqual(self.saved("attempts.json")[attempt]["ticket"]["id"], "r8")
+        # fal's pages show r8 was picked up again after all: it is asked after once more, under its own name
+        self.assertEqual(self.do("reconcile", attempt, ticket=own)["state"], "running")
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "succeeded")
+        self.assertEqual((self.money(), len(self.http.sent("POST"))), (("accepted", 2.838, False), 1))
+
+    def test_the_file_of_an_attempt_that_was_given_up_can_still_be_taken(self):
+        attempt = self.unanswered()
+        self.do("reconcile", attempt, failed=True, amount=0)
+        row = self.run_("video:A01")["video:A01"]
+        self.assertEqual(row["state"], "failed")
+        self.assertIn("PRODUCTION['takes']['video:A01'] = 2", row["next"])
+        self.assertIn(f"take it without asking again: python -m studio.produce import {planning._film_arg(self.film)} "
+                      f"--job {attempt} --file FILE", row["next"])
+        # the job is on fal's pages after all, finished: its clip is fetched there by hand
+        done = self.do("import_asset", attempt, clip(6, (640, 360), 30, sound=True), {"source_job_id": "r7"})
+        self.assertEqual((done["state"], done["file"]), ("succeeded", "clips/A01.mp4"))
+        self.assertEqual((self.money(), self.totals()), (("accepted", 2.838, False), {"fal_usd": 2.838}))
+        self.assertEqual(self.saved("attempts.json")[attempt]["ticket"], {"provider": "fal", "id": "r7"})
+        self.assertEqual((self.states()["video:A01"], len(self.http.sent("POST"))), ("accepted", 1))
+
+    def test_an_attempt_that_never_started_has_no_file_to_take(self):
+        self.http.on("POST", FAL_QUEUE, Response(422, {}, json.dumps({"detail": "prompt blocked"}).encode()))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "rejected")
+        attempt, before = self.job_of("video:A01"), self.saved("attempts.json")
+        for refused in (lambda: self.do("import_asset", attempt, clip(6, (640, 360), 30, sound=True)),
+                        lambda: self.do("reconcile", attempt, failed=True), lambda: self.do("reconcile", attempt, amount=1),
+                        lambda: self.do("reconcile", attempt, ticket=self.TICKET)):
+            with self.assertRaises(FilmError) as caught:
+                refused()
+            self.assertIn("refused before anything was started", str(caught.exception))
+        self.assertEqual((self.saved("attempts.json"), self.money()), (before, ("rejected", 0, False)))
+
+    def test_what_reconcile_has_to_be_told(self):
+        attempt = self.unanswered()
+        for told, needle in (({}, "say what the provider's own record shows"),
+                             ({"ticket": self.TICKET, "failed": True}, "say which"),
+                             ({"amount": -1}, "the charged amount"), ({"amount": float("nan")}, "the charged amount"),
+                             ({"failed": True, "amount": float("inf")}, "the charged amount")):
+            with self.assertRaises(FilmError) as caught:
+                self.do("reconcile", attempt, **told)
+            self.assertIn(needle, str(caught.exception))
+        with self.assertRaises(FilmError) as caught:
+            self.do("reconcile", "f" * 64, amount=1)
+        self.assertIn("no attempt", str(caught.exception))
+        self.assertEqual((self.states()["video:A01"], self.money()), ("outcome_unknown", ("reserved", 2.838, False)))
+        for text in ("null", "[]", '"r7"'):          # the job is one JSON object
+            code, out, err = self.call("reconcile", self.film_dir, "--job", attempt, "--ticket", self.put("incoming/ticket.json", text))
+            self.assertEqual((code, out), (2, None))
+            self.assertIn("--ticket: the file has to hold the provider's job as one JSON object", err)
+        code, out, err = self.call("reconcile", self.film_dir, "--job", attempt)
+        self.assertEqual(code, 2)
+        self.assertIn("say what the provider's own record shows", err)
+        self.assertEqual(self.states()["video:A01"], "outcome_unknown")
+        code, out, _ = self.call("reconcile", self.film_dir, "--job", attempt, "--ticket",
+                                 self.put("incoming/ticket.json", json.dumps(self.TICKET)))
+        self.assertEqual((code, out["state"]), (0, "running"))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "succeeded")
+        for told in ({"failed": True}, {"ticket": self.TICKET}):       # a result is not given up, nor asked after again
+            with self.assertRaises(FilmError) as caught:
+                self.do("reconcile", attempt, **told)
+            self.assertIn("this attempt has its result. Only what it was charged can still be put right", str(caught.exception))
+        self.assertEqual((self.money(), len(self.http.sent("POST"))), (("accepted", 2.838, False), 1))
 
 
 # ------------------------------------------------------------------------------------------------ how long is said when it is sent
@@ -2261,7 +2642,27 @@ class Loading(Studio):
         return store.pull("films", "demo", str(self.work))
 
     def journal(self) -> dict:
-        return {name: (self.work / "journal" / name).read_text() for name in JOURNAL_FILES}
+        return {name: (self.work / "journal" / name).read_text() for name in JOURNAL_FILES if (self.work / "journal" / name).exists()}
+
+    def elsewhere(self, before: dict):
+        """The work folder as another machine has it: its journal as it was at ``before``, knowing nothing since."""
+        for name in JOURNAL_FILES:
+            if name in before:
+                self.put(f"journal/{name}", before[name])
+            else:
+                (self.work / "journal" / name).unlink(missing_ok=True)
+
+    def refused_elsewhere(self):
+        """Another machine was refused the first clip twice, and saved a version: (the attempt, that version). This
+        folder is left as it was before, with the next submission to be taken as job r7."""
+        refusal = Response(429, {}, json.dumps({"detail": "rate limited, try again"}).encode())
+        before = self.journal()
+        self.http.on("POST", FAL_QUEUE, refusal, refusal, lambda call: fal_job(7))
+        for _ in range(2):                          # two refusals: four writes of the attempt's record
+            self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "rejected")
+        attempt, there = self.job_of("video:A01"), self.version()
+        self.elsewhere(before)
+        return attempt, there
 
     def test_what_was_started_since_the_version_stays_on_record(self):
         self.done(1)
@@ -2387,19 +2788,102 @@ class Loading(Studio):
         self.pull(version)
         self.assertTrue((self.work / "clips/A03.mp4").exists())
 
+    def test_nothing_is_saved_while_a_command_is_working_on_the_journal(self):
+        self.run_("video:A01")
+        with lock(self.film.SLUG):                  # between two of the journal's files, a version would be half a story
+            with self.assertRaises(StoreError) as caught:
+                self.version()
+        self.assertEqual(caught.exception.status, 409)
+        self.assertIn("another command is working on this film's journal", str(caught.exception))
+        self.assertTrue(set(storing.JOURNAL) <= set(self.version()["records"]))
+
+    def test_a_job_being_made_here_is_not_given_up_for_what_another_machine_was_refused(self):
+        attempt, there = self.refused_elsewhere()
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "running")     # here fal took it: job r7
+        mine = self.journal()
+        self.pull(there)                            # the version's record of the same attempt was written more often
+        self.assertEqual(self.journal(), mine)
+        self.assertEqual(self.engine().journal.ledger.totals(), {"fal_usd": 2.838})
+        row = self.run_("video:A01")["video:A01"]   # asked after, not sent a second time
+        self.assertEqual((row["state"], row["attempt_id"], self.saved("attempts.json")[attempt]["ticket"]["id"]),
+                         ("running", attempt, "r7"))
+        self.assertEqual(len(self.http.sent("POST")), 3)
+
+    def test_what_a_failure_was_charged_here_is_not_given_up_for_what_another_machine_was_refused(self):
+        attempt, there = self.refused_elsewhere()
+        self.http.on("POST", FAL_QUEUE, Response(502, {}, b"bad gateway"), lambda call: fal_job(9))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "outcome_unknown")
+        # fal's own pages show it failed, and what it was charged all the same
+        self.assertEqual(self.do("reconcile", attempt, failed=True, amount=1.25)["state"], "failed")
+        mine = self.journal()
+        self.pull(there)
+        self.assertEqual(self.journal(), mine)
+        self.assertEqual(self.engine().journal.ledger.totals(), {"fal_usd": 1.25})
+        row = self.run_("video:A01")["video:A01"]   # failed: a new take is the maker's to ask for, not the load's
+        self.assertEqual((row["state"], len(self.http.sent("POST"))), ("failed", 3))
+
+    def test_a_request_that_left_two_machines_is_counted_twice_and_said_so(self):
+        self.write(clip_model="fal:seedance-2.5", overrides={"video:A03": LOCAL["video"]})
+        before = self.journal()
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "running")     # the other machine sends it: job r1
+        attempt, there = self.job_of("video:A01"), self.version()
+        self.elsewhere(before)
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "running")     # and so does this one: job r2
+        self.assertEqual((self.job_of("video:A01"), self.saved("attempts.json")[attempt]["ticket"]["id"]), (attempt, "r2"))
+        self.pull(there)
+        self.assertIn("journal: 1 request(s) were sent from this folder and from the version's, each not knowing of the "
+                      "other. Both sendings stay in the budget", " ".join(self.log))
+        self.assertEqual(self.saved("attempts.json")[attempt]["ticket"]["id"], "r1")  # the one sent first is followed
+        self.assertEqual(self.engine().journal.ledger.totals(), {"fal_usd": 5.676})   # and both may be charged
+        code, status, _ = self.call("status", self.film_dir)
+        second, = status["sent_from_two_machines"]
+        self.assertEqual((code, second["attempt_id"], second["request_id"], second["job"], second["state"], second["set_aside"]),
+                         (0, attempt, "video:A01", "r2", "running", 2.838))
+        self.assertTrue(second["next"].endswith(f"reconcile --job {second['id']} --charged AMOUNT"))
+        for wrong in (("--failed",), ("--ticket", self.put("incoming/ticket.json", json.dumps({"provider": "fal", "id": "r2"})))):
+            code, _, err = self.call("reconcile", self.film_dir, "--job", second["id"], *wrong)
+            self.assertEqual(code, 2)               # its attempt's record follows the other sending
+            self.assertIn("Only what it was charged can be put on record", err)
+        # fal's own pages show the second job was cancelled before anything was made
+        code, settled, _ = self.call("reconcile", self.film_dir, "--job", second["id"], "--charged", "0")
+        self.assertEqual((code, settled["attempt_id"], settled["charged"]), (0, attempt, 0))
+        code, status, _ = self.call("status", self.film_dir)
+        self.assertNotIn("sent_from_two_machines", status)
+        self.assertEqual(self.engine().journal.ledger.totals(), {"fal_usd": 2.838})
+        before = self.journal()
+        self.pull(there)                            # loading the version again brings the second sending's money not back
+        self.assertEqual(self.journal(), before)
+        self.assertNotIn("were sent from this folder and from the version's", " ".join(self.log))    # settled: not said again
+        row = self.run_("video:A01")["video:A01"]   # the job that is followed is asked after; nothing is sent
+        self.assertEqual((row["state"], len(self.http.sent("POST"))), ("running", 2))
+
 
 class Merging(unittest.TestCase):
     """studio.journal.merge on its own: two journals of one film, one here and one saved."""
+
+    SENT = 1765600000.25    # when the request was begun: a record begun at another time is of another sending
+    FRAME = {"id": "image:A01", "path": "stills/A01.png", "sha256": "1" * 64, "fingerprint": "f" * 64,
+             "media": {"width": 640, "height": 360, "format": "png", "mime_type": "image/png"}}
+    CLIP = {"id": "video:A01", "path": "journal/media/video-A01.2222222222222222.mp4", "sha256": "2" * 64,
+            "media": {"duration": 6.0, "codec": "h264", "format": "mov,mp4,m4a,3gp,3g2,mj2", "width": 640, "height": 360,
+                      "fps": 30.0, "has_audio": True, "mime_type": "video/mp4"}}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.work = Path(self.tmp.name)
 
-    @staticmethod
-    def job(state, rev, key="a1", **more):
-        return {key: {"id": key, "state": state, "rev": rev, "request": {"id": "video:A01"},
-                      "route_spec": {"name": "fal:seedance-2.5", "unit": "fal_usd"}, **more}}
+    @classmethod
+    def job(cls, state, rev, key="a1", **more):
+        """A record of an attempt as Journal.begin writes one, in the given state: {its id: the record}."""
+        route = routes.catalog()["fal:seedance-2.5"]
+        request = planning.VideoRequest("video:A01", route.name, "A boat leaves the shore.", ("image:A01",), 1,
+                                        {"aspect_ratio": "16:9", "speech": [], "image_mode": "start_frame", "resolution": "720p"},
+                                        route.version(), {"seconds": 6, "needed": 5.5})
+        record = {"id": key, "request": dataclasses.asdict(request), "state": state, "ticket": None, "created_at": cls.SENT,
+                  "asset": {**cls.CLIP, "fingerprint": key} if state == "succeeded" else None,
+                  "inputs": {"image:A01": cls.FRAME}, "route_spec": dataclasses.asdict(route), "execution": "api", "rev": rev}
+        return json.loads(json.dumps({key: {**record, **more}}))
 
     @staticmethod
     def money(state, amount, key="a1", **more):
@@ -2420,7 +2904,8 @@ class Merging(unittest.TestCase):
         made = {"attempts.json": self.job("succeeded", 3), "spend.json": self.money("accepted", 2.838)}
         counts, now = self.merge(making, made)
         self.assertEqual((now["attempts.json"], now["spend.json"]), (made["attempts.json"], made["spend.json"]))
-        self.assertEqual((counts["attempts"], counts["spend"]), ({"taken": 1, "only_here": 0}, {"taken": 1, "only_here": 0}))
+        self.assertEqual((counts["attempts"], counts["spend"]),
+                         ({"taken": 1, "only_here": 0}, {"taken": 1, "only_here": 0, "second_sendings": 0}))
         counts, now = self.merge(made, making)
         self.assertEqual((now["attempts.json"], now["spend.json"]), (made["attempts.json"], made["spend.json"]))
         self.assertEqual(counts["attempts"], {"taken": 0, "only_here": 0})
@@ -2444,13 +2929,53 @@ class Merging(unittest.TestCase):
         _, now = self.merge(made, later)            # of two that are in, the one written last
         self.assertEqual(now["attempts.json"], later["attempts.json"])
 
+    def test_a_record_that_says_it_was_sent_is_never_given_up_for_one_that_was_only_refused(self):
+        # the other machine was refused twice (four writes); here the request was taken, or may have been
+        refused = {"attempts.json": self.job("rejected", 4, rejections=["HTTP 429"], error="fal refused the request (HTTP 429)"),
+                   "spend.json": self.money("rejected", 0)}
+        for state, money in (("running", "submitted"), ("outcome_unknown", "reserved"), ("submitting", "reserved"),
+                             ("waiting_for_asset", "reserved"), ("failed", "failed")):
+            sent = {"attempts.json": self.job(state, 2, ticket={"provider": "fal", "id": "r7"}),
+                    "spend.json": self.money(money, 2.838)}
+            for here, saved in ((sent, refused), (refused, sent)):
+                _, now = self.merge(here, saved)
+                self.assertEqual((now["attempts.json"], now["spend.json"]), (sent["attempts.json"], sent["spend.json"]), state)
+        charged = {"attempts.json": self.job("failed", 3),
+                   "spend.json": self.money("failed", 1.25, confirmed=True, price_is_estimate=False)}
+        for here, saved in ((charged, refused), (refused, charged)):    # nor is what it was charged
+            _, now = self.merge(here, saved)
+            self.assertEqual((now["attempts.json"]["a1"]["state"], now["spend.json"]), ("failed", charged["spend.json"]))
+
+    def test_a_record_that_names_the_providers_job_is_never_given_up_for_one_that_does_not_know_it(self):
+        # One submission got no answer. On one machine its job was found on the provider's pages and is being made;
+        # on the other the attempt was given up at no charge, or its kept answer was read again and again.
+        found = {"attempts.json": self.job("running", 3, ticket={"provider": "fal", "id": "r7"}), "spend.json": self.money("submitted", 2.838)}
+        given_up = {"attempts.json": self.job("failed", 30, error="reconciled as failed"),
+                    "spend.json": self.money("failed", 0, confirmed=True, price_is_estimate=False)}
+        asking = {"attempts.json": self.job("outcome_unknown", 9, error="fal took the request but gave no job id"),
+                  "spend.json": self.money("reserved", 2.838)}
+        for unknowing in (given_up, asking):
+            for here, saved in ((found, unknowing), (unknowing, found)):
+                _, now = self.merge(here, saved)
+                self.assertEqual((now["attempts.json"], now["spend.json"]), (found["attempts.json"], found["spend.json"]))
+        # where both know the job, a load of an earlier day does not open again what has ended since
+        ended = {"attempts.json": self.job("failed", 4, ticket={"provider": "fal", "id": "r7"}, error="fal's job did not complete"),
+                 "spend.json": self.money("failed", 2.838)}
+        for here, saved in ((ended, found), (found, ended)):
+            _, now = self.merge(here, saved)
+            self.assertEqual((now["attempts.json"], now["spend.json"]), (ended["attempts.json"], ended["spend.json"]))
+        for here, saved in ((given_up, asking), (asking, given_up)):    # nor, where neither does, what a person settled
+            _, now = self.merge(here, saved)
+            self.assertEqual(now["attempts.json"], given_up["attempts.json"])
+
     def test_each_keeps_what_only_it_has(self):
         here = {"attempts.json": self.job("running", 2, "a1"), "spend.json": self.money("submitted", 2.838, "a1")}
         saved = {"attempts.json": self.job("succeeded", 3, "b2"), "spend.json": self.money("accepted", 1.5, "b2")}
         counts, now = self.merge(here, saved)
         self.assertEqual(now["attempts.json"], {**here["attempts.json"], **saved["attempts.json"]})
         self.assertEqual(now["spend.json"], here["spend.json"] + saved["spend.json"])
-        self.assertEqual((counts["attempts"], counts["spend"]), ({"taken": 1, "only_here": 1}, {"taken": 1, "only_here": 1}))
+        self.assertEqual((counts["attempts"], counts["spend"]),
+                         ({"taken": 1, "only_here": 1}, {"taken": 1, "only_here": 1, "second_sendings": 0}))
         counts, now = self.merge(here, {})          # a version from before there was a journal
         self.assertEqual((now["attempts.json"], counts["attempts"]), (here["attempts.json"], {"taken": 0, "only_here": 1}))
         counts, now = self.merge({}, saved)         # a folder that has none yet
@@ -2458,21 +2983,103 @@ class Merging(unittest.TestCase):
 
     def test_a_charge_read_off_the_providers_record_is_not_replaced_by_an_estimate(self):
         charged = dict(confirmed=True, price_is_estimate=False)
-        failed = {"attempts.json": self.job("failed", 3), "spend.json": self.money("failed", 2.5, **charged)}
+        asked = {"attempts.json": self.job("running", 3), "spend.json": self.money("submitted", 2.5, **charged)}
         made = {"attempts.json": self.job("succeeded", 3), "spend.json": self.money("accepted", 2.838, confirmed=False, price_is_estimate=True)}
-        for here, saved in ((failed, made), (made, failed)):
+        for here, saved in ((asked, made), (made, asked)):
             _, now = self.merge(here, saved)
             record, = now["spend.json"]
             self.assertEqual(now["attempts.json"]["a1"]["state"], "succeeded")
             self.assertEqual((record["state"], record["amount"], record["confirmed"], record["price_is_estimate"]), ("accepted", 2.5, True, False))
         both = {"attempts.json": self.job("succeeded", 4), "spend.json": self.money("accepted", 3.0, **charged)}
-        _, now = self.merge(failed, both)           # of two confirmed figures, the one of the record that is kept
+        _, now = self.merge(asked, both)            # of two confirmed figures, the one of the record that is kept
         self.assertEqual(now["spend.json"][0]["amount"], 3.0)
+
+    def test_what_a_failure_was_charged_does_not_stand_for_an_attempt_that_went_on(self):
+        # Settled as failed with nothing charged on one machine; on the other its job turned up and the clip came.
+        # "Nothing was charged" was said of the failure: it is not what the clip cost.
+        nothing = {"attempts.json": self.job("failed", 3), "spend.json": self.money("failed", 0, confirmed=True, price_is_estimate=False)}
+        made = {"attempts.json": self.job("succeeded", 5), "spend.json": self.money("accepted", 2.838, confirmed=False, price_is_estimate=True)}
+        making = {"attempts.json": self.job("running", 4), "spend.json": self.money("submitted", 2.838, confirmed=False)}
+        for further in (made, making):
+            for here, saved in ((nothing, further), (further, nothing)):
+                _, now = self.merge(here, saved)
+                self.assertEqual((now["attempts.json"], now["spend.json"]), (further["attempts.json"], further["spend.json"]))
+        more = {"attempts.json": self.job("failed", 3), "spend.json": self.money("failed", 3.2, confirmed=True, price_is_estimate=False)}
+        for here, saved in ((more, made), (made, more)):    # ... unless the failure was charged more than that
+            _, now = self.merge(here, saved)
+            record, = now["spend.json"]
+            self.assertEqual((now["attempts.json"]["a1"]["state"], record["state"], record["amount"], record["confirmed"]),
+                             ("succeeded", "accepted", 3.2, True))
+
+    def two(self, mine, theirs, mine_money, theirs_money, later=60.0):
+        """The same request sent from here (first) and from the saved version's machine (``later`` seconds after)."""
+        here = {"attempts.json": self.job(*mine, ticket={"provider": "fal", "id": "r7"}), "spend.json": self.money(*mine_money)}
+        saved = {"attempts.json": self.job(*theirs, ticket={"provider": "fal", "id": "r9"}, created_at=self.SENT + later),
+                 "spend.json": self.money(*theirs_money)}
+        return here, saved
+
+    def test_a_request_that_left_two_machines_is_set_aside_for_twice(self):
+        here, saved = self.two(("running", 2), ("running", 7), ("submitted", 2.838), ("submitted", 2.838))
+        other = f"a1+{self.SENT + 60.0!r}"
+        counts, now = self.merge(here, saved)
+        self.assertEqual(now["attempts.json"], here["attempts.json"])       # the one sent first is followed, here and there
+        mine, second = now["spend.json"]
+        self.assertEqual(mine, here["spend.json"][0])
+        self.assertEqual({k: second[k] for k in ("attempt_id", "second_sending_of", "sent_at", "amount", "state", "attempt_state", "request_id")},
+                         {"attempt_id": other, "second_sending_of": "a1", "sent_at": self.SENT + 60.0, "amount": 2.838,
+                          "state": "submitted", "attempt_state": "running", "request_id": "video:A01"})
+        self.assertEqual((second["job"]["id"], counts["spend"]["second_sendings"]), ("r9", 1))
+        again, same = self.merge(now, saved)        # loading it a second time changes nothing
+        self.assertEqual((same, again["spend"]["second_sendings"]), (now, 1))
+        _, there = self.merge(saved, here)          # and the other machine, loading this one's, comes to the same
+        self.assertEqual(there["attempts.json"], here["attempts.json"])
+        self.assertEqual(sorted(r["attempt_id"] for r in there["spend.json"]), ["a1", other])
+        self.assertEqual(sum(r["amount"] for r in there["spend.json"]), 2 * 2.838)
+        _, both = self.merge(now, there)            # each then loads what the other has made of it
+        self.assertEqual(both, now)
+
+    def test_of_two_sendings_the_one_that_can_still_end_in_a_result_is_followed(self):
+        # theirs has its clip: it is followed whatever was written how often, and what was sent from here still counts
+        here, saved = self.two(("running", 9), ("succeeded", 3), ("submitted", 2.838), ("accepted", 2.838))
+        _, now = self.merge(here, saved)
+        self.assertEqual(now["attempts.json"], saved["attempts.json"])
+        self.assertEqual([(r["attempt_id"], r["state"], r["amount"]) for r in now["spend.json"]],
+                         [("a1", "accepted", 2.838), (f"a1+{self.SENT!r}", "submitted", 2.838)])
+        # here it was settled as failed, at no charge; there it is being made: that one is followed
+        here, saved = self.two(("failed", 5), ("running", 2), ("failed", 0, "a1"), ("submitted", 2.838))
+        here["spend.json"][0].update(confirmed=True, price_is_estimate=False)
+        for mine, theirs in ((here, saved), (saved, here)):
+            _, now = self.merge(mine, theirs)
+            self.assertEqual(now["attempts.json"], saved["attempts.json"])
+            self.assertEqual(sorted((r["attempt_id"], r["amount"], bool(r.get("confirmed"))) for r in now["spend.json"]),
+                             [("a1", 2.838, False), (f"a1+{self.SENT!r}", 0, True)])
+        # a sending whose money did not come with it is set aside for at its estimate
+        here, saved = self.two(("running", 2), ("running", 2), ("submitted", 2.838), ("submitted", 2.838))
+        _, now = self.merge(here, {"attempts.json": saved["attempts.json"]})
+        second = now["spend.json"][1]
+        self.assertEqual((second["amount"], second["state"], second["restored"], second["unit"]), (2.838, "reserved", True, "fal_usd"))
+
+    def test_the_sending_an_attempt_follows_is_counted_once(self):
+        here, saved = self.two(("running", 2), ("running", 2), ("submitted", 2.838), ("submitted", 2.838))
+        _, first = self.merge(here, saved)          # followed: ours; theirs under a name of its own
+        other = f"a1+{self.SENT + 60.0!r}"
+        self.assertEqual([r["attempt_id"] for r in first["spend.json"]], ["a1", other])
+        # theirs then got its clip, and what it cost was read off the provider's pages there
+        done = {"attempts.json": self.job("succeeded", 4, ticket={"provider": "fal", "id": "r9"}, created_at=self.SENT + 60.0),
+                "spend.json": self.money("accepted", 2.9, confirmed=True, price_is_estimate=False)}
+        _, now = self.merge(first, done)
+        self.assertEqual(now["attempts.json"], done["attempts.json"])
+        self.assertEqual(sorted((r["attempt_id"], r["state"], r["amount"]) for r in now["spend.json"]),
+                         [("a1", "accepted", 2.9), (f"a1+{self.SENT!r}", "submitted", 2.838)])
+        # a charge put on record for the second sending stands when the version is loaded again
+        first["spend.json"][1].update(amount=1.0, confirmed=True, price_is_estimate=False)
+        _, now = self.merge(first, saved)
+        self.assertEqual((now["spend.json"][1]["amount"], now["spend.json"][1]["confirmed"]), (1.0, True))
 
     def test_which_file_answers_a_request_is_read_off_the_file_in_place(self):
         (self.work / "stills").mkdir()
         (self.work / "stills/A01.png").write_bytes(b"the picture in place")
-        in_place = {"id": "image:A01", "path": "stills/A01.png", "sha256": file_hash(self.work / "stills/A01.png")}
+        in_place = {**self.FRAME, "sha256": file_hash(self.work / "stills/A01.png")}
         other = {**in_place, "sha256": "0" * 64}
         for here, saved, kept in ((other, in_place, in_place), (in_place, other, in_place), (other, {**other, "note": 1}, other),
                                   (in_place, {**in_place, "accepted_at": 5}, in_place), (other, {**in_place, "path": "../x"}, other)):
@@ -2482,12 +3089,28 @@ class Merging(unittest.TestCase):
         self.assertEqual((set(now["accepted.json"]), counts["accepted"]), ({"image:A01", "image:A02"}, {"taken": 1, "only_here": 1}))
 
     def test_a_journal_that_cannot_be_read_is_not_merged(self):
-        good = {"attempts.json": self.job("running", 2), "spend.json": self.money("submitted", 2.838)}
+        good = {"attempts.json": self.job("running", 2), "spend.json": self.money("submitted", 2.838),
+                "accepted.json": {"image:A01": self.FRAME}}
+        job = good["attempts.json"]["a1"]
+        without = lambda record, key: {k: v for k, v in record.items() if k != key}
         for name, bad in (("attempts.json", "{"), ("attempts.json", []), ("attempts.json", {"a1": {"id": "zz"}}),
-                          ("attempts.json", {"a1": {**self.job("running", 2)["a1"], "rev": "2"}}), ("spend.json", {}),
+                          ("attempts.json", {"a1": {**job, "rev": "2"}}),
+                          # records with an id, a state and a request id - and not what the readers go on to use
+                          ("attempts.json", {"a1": {**job, "route_spec": {"name": "fal:seedance-2.5", "unit": "fal_usd"}}}),
+                          ("attempts.json", {"a1": {**job, "request": {"id": "video:A01"}}}),
+                          ("attempts.json", {"a1": {**job, "request": {**job["request"], "ask": {"seconds": "six"}}}}),
+                          ("attempts.json", {"a1": {**job, "request": {**job["request"], "settings": {"aspect_ratio": "wide"}}}}),
+                          ("attempts.json", {"a1": {**job, "inputs": {}}}), ("attempts.json", {"a1": {**job, "ticket": "r7"}}),
+                          ("attempts.json", {"a1": {**job, "state": "succeeded", "asset": None}}),
+                          ("attempts.json", {"a1": {**job, "state": "succeeded", "asset": without(self.CLIP, "media")}}),
+                          ("attempts.json", {"a1": {**job, "created_at": "yesterday"}}),
+                          ("spend.json", {}),
                           ("spend.json", [{"attempt_id": "a1", "unit": "fal_usd", "state": "reserved", "amount": -1}]),
                           ("spend.json", [{"attempt_id": "a1", "unit": "fal_usd", "state": "reserved", "amount": float("nan")}]),
-                          ("accepted.json", {"image:A01": "a path"})):
+                          ("spend.json", [{"attempt_id": "a1", "unit": "fal_usd", "state": "reserved", "amount": 1, "sent_at": [1]}]),
+                          ("accepted.json", {"image:A01": "a path"}), ("accepted.json", {"image:A01": without(self.FRAME, "sha256")}),
+                          ("accepted.json", {"image:A01": without(self.FRAME, "media")}),
+                          ("accepted.json", {"image:A01": {**self.FRAME, "media": {"mime_type": "image/png"}}})):
             with self.assertRaises(FilmError) as caught:
                 self.merge(good, {**good, name: bad})
             self.assertIn(f"the saved version's journal/{name}: unreadable", str(caught.exception))
@@ -2498,7 +3121,6 @@ class Merging(unittest.TestCase):
         made = {"attempts.json": self.job("succeeded", 3), "spend.json": self.money("accepted", 2.838)}
         counts, now = self.merge(good, made, write=False)       # only looked at
         self.assertEqual((now["attempts.json"], counts["attempts"]["taken"]), (good["attempts.json"], 1))
-
 
 
 # ------------------------------------------------------------------------------------------------ the command line
@@ -2537,6 +3159,62 @@ class CommandLine(Studio):
             code, out, err = self.call("status", self.film_dir)
         self.assertEqual(code, 2)
         self.assertIn("another command", err)
+
+    def test_a_journal_no_command_could_use_is_called_unreadable(self):
+        self.write(clip_model="fal:seedance-2.5", overrides={"video:A03": LOCAL["video"]})
+        self.allow(budgets={"fal_usd": 50})
+        self.local()
+        self.http.on("POST", FAL_QUEUE, fal_job(1))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "running")
+        attempt = self.job_of("video:A01")
+        good = {name: self.saved(name) for name in JOURNAL_FILES}
+        job, frame = good["attempts.json"][attempt], good["accepted.json"]["image:A01"]
+        without = lambda record, key: {k: v for k, v in record.items() if k != key}
+        # each has an id, a state and a request id, as a record should - and not what the commands go on to use
+        for name, bad in (("accepted.json", {**good["accepted.json"], "image:A01": "stills/A01.png"}),
+                          ("accepted.json", {**good["accepted.json"], "image:A01": without(frame, "sha256")}),
+                          ("accepted.json", {**good["accepted.json"], "image:A01": {**frame, "media": {"duration": 6.0}}}),
+                          ("attempts.json", {attempt: {**job, "route_spec": {"name": "fal:seedance-2.5", "unit": "fal_usd"}}}),
+                          ("attempts.json", {attempt: {**job, "state": "succeeded", "asset": None}}),
+                          ("attempts.json", {attempt: {**job, "inputs": {}}}),
+                          ("spend.json", [{**good["spend.json"][0], "amount": "2.838"}])):
+            self.put(f"journal/{name}", json.dumps(bad))
+            for argv in (("status", self.film_dir), ("resume", self.film_dir, "--job", attempt),
+                         ("run", self.film_dir, "--max-new-jobs", "0"), ("install", self.film_dir, "--job", attempt)):
+                code, out, err = self.call(*argv)
+                self.assertEqual((code, out), (2, None), (name, argv, err))        # refused in plain words: not a fault (3)
+                self.assertIn(f"{self.work / 'journal' / name}: unreadable", err)
+                self.assertNotIn("Traceback", err)
+            self.put(f"journal/{name}", json.dumps(good[name]))
+        code, status, _ = self.call("status", self.film_dir)
+        self.assertEqual((code, status["summary"]["running"]), (0, 1))
+
+    def test_a_saved_answer_that_cannot_be_read_is_said_so_and_its_file_can_still_be_taken(self):
+        self.write(image_model="gemini:gemini-nano-banana-3")
+        self.allow(budgets={"gemini_usd": 5})
+        self.http.on("POST", ":generateContent$", gemini_picture())
+        with mock.patch.object(Journal, "complete", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(OSError):
+                self.run_("image:A01")
+        attempt = self.job_of("image:A01")
+        receipt = self.work / f"journal/receipts/{attempt}.json"
+        good = json.loads(receipt.read_text())
+        for text in ("[]", "null", "{ half", json.dumps({**good, "fingerprint": "0" * 64}), json.dumps({**good, "sha256": 7}),
+                     json.dumps({k: v for k, v in good.items() if k != "path"})):
+            receipt.write_text(text)
+            code, out, err = self.call("resume", self.film_dir, "--job", attempt)
+            self.assertEqual((code, out), (2, None), text)
+            self.assertIn(f"journal/receipts/{attempt}.json: unreadable (not the record of an answer saved for this attempt)", err)
+            self.assertIn(f"import --job {attempt} --file FILE", err)
+            code, out, err = self.call("run", self.film_dir, "--only", "image:A01", "--max-new-jobs", "0")
+            self.assertEqual((code, out["requests"][0]["state"]), (1, "outcome_unknown"), text)   # the run goes on; the row says why
+            self.assertIn("unreadable (not the record of an answer saved for this attempt)", out["requests"][0]["error"])
+        self.assertEqual(self.saved("attempts.json")[attempt]["state"], "submitting")
+        saved, = (self.work / "journal/media").glob("image-A01.*.png")          # the picture itself is on this machine
+        code, out, _ = self.call("import", self.film_dir, "--job", attempt, "--file", saved)
+        self.assertEqual((code, out["state"], out["file"]), (0, "succeeded", "stills/A01.png"))
+        code, out, _ = self.call("run", self.film_dir, "--only", "image:A01")
+        self.assertEqual((code, out["summary"], len(self.http.sent("POST"))), (0, {"cached": 1}, 1))
 
     def test_a_handoff_from_the_command_line(self):
         (self.film_dir / "film.py").write_text((HERE / "demo_film.py").read_text()

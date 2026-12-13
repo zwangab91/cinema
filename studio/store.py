@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import base64
 import concurrent.futures as cf
+import contextlib
 import fnmatch
 import hashlib
 import json
@@ -257,14 +258,25 @@ def collect(film_dir: str, work: str, slug: str, extra_renders=()) -> Plan:
     for r in sorted(extra - set(local)):
         raise StoreError(400, f"{r}: no such file in {work}")
     renders = [p.format(slug=slug) for p in RENDERS]
+    # The journal's three files are read as one: never between two of them while a command is writing them
+    # (docs/MODELS.md). A version saved half way through a request would say it was never answered.
+    held = contextlib.ExitStack()
+    if any(rel in JOURNAL for rel in local):
+        try:
+            held.enter_context(journal.lock_at(work))
+        except FilmError as e:
+            raise StoreError(409, f"{e}") from None
+    with held:
+        for rel in sorted(local):
+            text = _text(os.path.join(work, rel)) if rel in WORK_RECORDS else None
+            if text is not None and (not rel.endswith(".json") or _json_ok(text)):  # a half-written one waits
+                plan.records[rel] = text
     for rel, (size, _) in sorted(local.items()):
         full = os.path.join(work, rel)
         stem = os.path.splitext(rel.rsplit("/", 1)[-1])[0]
         if rel in WORK_RECORDS:
-            text = _text(full)
-            if text is not None and (not rel.endswith(".json") or _json_ok(text)):  # a half-written one waits
-                plan.records[rel] = text
-        elif rel in extra or (_match(rel, renders) and rel not in TEMP):
+            continue    # read above
+        if rel in extra or (_match(rel, renders) and rel not in TEMP):
             plan.renders[rel] = full
         elif _match(rel, MEDIA) and not (rel.startswith("face/") and (stem not in shots if shots else "_" in stem)):
             plan.files["media/" + rel] = full
@@ -649,6 +661,11 @@ class Store:
                 self.log(f"[store] journal: merged, not replaced. {merged['attempts']['taken']} attempts and "
                          f"{merged['accepted']['taken']} accepted files taken from the version"
                          + (f"; {kept} attempts started here that it does not have stay on record" if kept else ""))
+            twice = merged["spend"]["second_sendings"]
+            if twice:
+                self.log(f"[store] journal: {twice} request(s) were sent from this folder and from the version's, "
+                         "each not knowing of the other. Both sendings stay in the budget; `python -m studio.produce "
+                         "status` lists them under sent_from_two_machines, with what settles each")
         self.log(f"[store] pulled {ref_text(area, film, rec['version'])} into {work} "
                  f"({len(jobs)} files, {total / 1e6:.1f} MB)")
         return rec

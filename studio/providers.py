@@ -173,16 +173,57 @@ def usable_key(key: str, variable: str) -> str:
     return key
 
 
+LEAST = 8     # this many characters of a key in a row are taken out; anything shorter is found in ordinary words
+
+
+def _runs(data, piece) -> list:
+    """Where ``data`` repeats LEAST or more characters of ``piece`` in a row, as [start, end) pairs."""
+    spans = []
+    for i in range(len(piece) - LEAST + 1):
+        window = piece[i:i + LEAST]
+        at = data.find(window)
+        while at != -1:
+            start, k = at, i
+            while start > 0 and k > 0 and data[start - 1] == piece[k - 1]:
+                start, k = start - 1, k - 1
+            end, k = at + LEAST, i + LEAST
+            while end < len(data) and k < len(piece) and data[end] == piece[k]:
+                end, k = end + 1, k + 1
+            spans.append((start, end))
+            at = data.find(window, at + 1)
+    return spans
+
+
+def _taken_out(data, keys, mark):
+    """``data`` (text or bytes) without the keys: whole, and wherever LEAST or more of their characters stand in
+    a row - a provider that quotes a key back may cut it short, or mask its middle."""
+    spans = []
+    for key in (*keys, os.environ.get("GEMINI_API_KEY", ""), os.environ.get("FAL_KEY", "")):
+        # in the runs a message may quote it in when something in it had to be escaped
+        for piece in set(re.split(r"[^\x21-\x7e]+", (key or "").strip())):
+            if len(piece) >= LEAST:
+                spans += _runs(data, piece.encode() if isinstance(data, bytes) else piece)
+    if not spans:
+        return data
+    out, last = [], 0
+    for start, end in sorted(spans):
+        if start > last:
+            out += [data[last:start], mark]
+        elif not out:
+            out.append(mark)
+        last = max(last, end)
+    out.append(data[last:])
+    return mark[:0].join(out)
+
+
 def scrub(text: str, *keys: str) -> str:
     """A message without the keys in it, whoever wrote it: messages are printed, and kept in the journal."""
-    pieces = set()
-    for key in (*keys, os.environ.get("GEMINI_API_KEY", ""), os.environ.get("FAL_KEY", "")):
-        key = (key or "").strip()
-        # whole, and in the runs a message may quote it in when something in it had to be escaped
-        pieces.update(x for x in (key, *re.split(r"[^\x21-\x7e]+", key)) if len(x) >= 8)
-    for piece in sorted(pieces, key=len, reverse=True):     # anything shorter is no key, and is found in ordinary words
-        text = text.replace(piece, "[key]")
-    return text
+    return _taken_out(text, keys, "[key]")
+
+
+def scrub_bytes(raw: bytes, *keys: str) -> bytes:
+    """An answer without the keys in it, before it is kept: what is kept is saved with the film."""
+    return _taken_out(raw, keys, b"[key]")
 
 
 class Gemini:
@@ -242,7 +283,12 @@ class Fal:
         for key in ("status_url", "response_url"):
             address = ticket.get(key) if isinstance(ticket, dict) else None
             parsed = urlparse(address if isinstance(address, str) else "")
-            if parsed.scheme != "https" or parsed.hostname != FAL_QUEUE:
+            try:
+                elsewhere = parsed.port not in (None, 443) or parsed.username is not None or parsed.password is not None
+            except ValueError:
+                elsewhere = True
+            if parsed.scheme != "https" or parsed.hostname != FAL_QUEUE or elsewhere:
+                # the key is sent there: to the queue itself, not to whatever else answers on that host or beside it
                 raise FilmError("fal's job addresses must be on its own HTTPS queue host")
 
     def submit(self, endpoint: str, args: dict) -> Response:
@@ -275,7 +321,9 @@ class Fal:
             raise FilmError(f"fal calls the job {str(state)[:40]!r}, which the studio cannot read; look at fal's own "
                             "record of it, then resume or reconcile. Nothing is sent again")
         response = self.http.get(ticket["response_url"], headers=self.headers(), timeout=120)
-        if response.status_code in (400, 422):      # done, and what it came to is an error: the request was at fault
+        if response.status_code in (400, 422) and _reason(response):
+            # done, and what it came to is an error fal puts into words: the request was at fault. Without those
+            # words it is only an answer the studio cannot read, and the job stays open to be asked after again
             raise Failed(f"fal's job ended in an error (HTTP {response.status_code}){_reason(response)}")
         return _answer(response, "fal", sent=False)
 
@@ -565,6 +613,16 @@ class Adapters:
         """A message fit to be printed or kept: no key in it, whoever wrote it."""
         return scrub(str(text), self.gemini.key, self.fal.key)
 
+    def cleaned(self, value):
+        """What a provider reports about a result, fit to be kept: the same, without a key in any of its words."""
+        if isinstance(value, str):
+            return self.clean(value)
+        if isinstance(value, list):
+            return [self.cleaned(v) for v in value]
+        if isinstance(value, dict):
+            return {self.clean(k): self.cleaned(v) for k, v in value.items()}
+        return value
+
     def check_access(self, route):
         if route.execution != "api":
             return
@@ -629,8 +687,9 @@ class Adapters:
         if not target.is_file() or file_hash(target) != sha:
             atomic_bytes(target, raw)       # whole and on the disk before the receipt that names it
         receipt = {"path": target.relative_to(self.work).as_posix(), "sha256": sha, "amount": amount,
-                   "confirmed": confirmed, "reported_model": _text(reported_model),
-                   "source_job_id": _text(source_job_id), "usage": usage if isinstance(usage, dict) else None,
+                   "confirmed": confirmed, "reported_model": self.cleaned(_text(reported_model)),
+                   "source_job_id": self.cleaned(_text(source_job_id)),
+                   "usage": self.cleaned(usage) if isinstance(usage, dict) else None,
                    "fingerprint": job["id"], "saved_at": time.time()}
         atomic_json(self.work / FOLDER / "receipts" / f"{job['id']}.json", receipt)
         return receipt
@@ -729,7 +788,9 @@ class Adapters:
         provider, kind, streaming = self.shape(request, route)
         if provider == "fal":
             ticket = self.fal.ticket(response)
-            return {"ticket": {"provider": "fal", "id": ticket["request_id"], **ticket}}
+            # what names the job, under the studio's own words for it; whatever else the answer holds is not kept
+            return {"ticket": {"provider": "fal", "id": ticket["request_id"], "request_id": ticket["request_id"],
+                               "status_url": ticket["status_url"], "response_url": ticket["response_url"]}}
         if kind == "content":
             return {"receipt": self._content_output(request, route, job, response, streaming)}
         try:
@@ -757,10 +818,12 @@ class Adapters:
         return self.work / FOLDER / "answers" / f"{job['id']}.{'sse' if self.shape(request, route)[2] else 'json'}"
 
     def keep(self, request, route, job, response: Response) -> str:
+        """Keep an answer as it came - but for a key: an answer may quote what it was sent, and what is kept here
+        is saved with the film."""
         target = self.answer_file(request, route, job)
         try:
             if not target.exists():
-                atomic_bytes(target, response.content)
+                atomic_bytes(target, scrub_bytes(response.content, self.gemini.key, self.fal.key))
         except OSError:
             return ""           # why it could not be read is the error to report
         return f"; the answer is kept as {target.relative_to(self.work).as_posix()}"
@@ -849,6 +912,11 @@ class Adapters:
             status = answer.get("status")
             if status in PENDING:
                 return None
+            if status == "completed":
+                # Done, Google says - and nothing where the studio reads a result. No file was looked at, so
+                # nothing is said against the job: it stays open, to be asked after again or collected by hand.
+                raise FilmError("Gemini says the job is done, but its result is not where the studio reads one"
+                                f"{_why_not(answer)}; the job stays as it is. Nothing is sent again")
             if status in ENDED:
                 raise Failed(f"Gemini's job ended without a result: {status}{_why_not(answer)}")
             raise FilmError(f"Gemini calls the job {str(status)[:40]!r}, which the studio cannot read; look at Google's "

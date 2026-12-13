@@ -8,12 +8,18 @@
     python -m studio.produce run films/tianmu --only video:A05 [--max-new-jobs N] [--handoff]
     python -m studio.produce resume films/tianmu --job ATTEMPT
     python -m studio.produce import films/tianmu --job ATTEMPT --file FILE [--receipt FILE]
-    python -m studio.produce reconcile films/tianmu --job ATTEMPT (--ticket FILE | --failed) [--charged AMOUNT]
+    python -m studio.produce reconcile films/tianmu --job ATTEMPT [--ticket FILE | --failed] [--charged AMOUNT]
     python -m studio.produce install films/tianmu --job ATTEMPT
 
 plan needs nothing but the film script. Nothing is sent to a provider before the film's maker has said so in the
 work folder's production.json, a price is known for the route and its unit has a budget; then ``run`` starts one
-new request at a time unless told otherwise, asks after the jobs it already knows, and never sends a request twice.
+new request at a time unless told otherwise, asks after the jobs it already knows, takes in an answer that is on
+this machine already, and never sends a request twice.
+
+reconcile puts on record what the provider's own pages show of an attempt: its job (--ticket, a JSON file; the job
+is asked after from then on), that it failed or was never started (--failed), and what it was charged (--charged,
+alone or with either; also for an attempt that has its result, and for a second sending listed under
+sent_from_two_machines). import takes a file for any attempt that was started, one settled as failed included.
 
 --only takes request ids (video:A05), a line's or cue's takes (speech:u05, music:M3) or a whole job (image, video,
 speech, music). --handoff writes the request out for a connected tool or a person instead of sending it.
@@ -34,7 +40,7 @@ from pathlib import Path
 
 from . import load_film
 from . import plan as planning
-from .journal import RECEIPT_FIELDS, Journal, Unusable, atomic_json, file_hash, inside, lock, settle_hint
+from .journal import RECEIPT_FIELDS, Journal, Unusable, atomic_json, file_hash, inside, is_receipt, lock, settle_hint
 from .plan import MAX_TAKE, Plan, prompt_as_sent, request_from
 from .providers import Adapters, Failed, NotSent, Rejected, Response, scrub
 from .routes import CAPABILITIES, FilmError, Route, describe
@@ -81,7 +87,7 @@ class Engine:
         film = planning._film_arg(self.plan.film)
         earlier = self.journal.unsettled(request.id, besides=state.get("attempt_id") or state.get("fingerprint"))
         if earlier:     # at an earlier form of this request: still open, and what was set aside for them still held
-            row["earlier_attempts"] = [{"attempt_id": j["id"], "state": j["state"], "next": settle_hint(j)}
+            row["earlier_attempts"] = [{"attempt_id": j["id"], "state": self._shown(j), "next": self._settles(j)}
                                        for j in earlier]
         if route.local:
             if state.get("unchecked"):      # not looked at: nothing is said of the file
@@ -134,27 +140,58 @@ class Engine:
             else:
                 row["next"] = settle_hint(job)
             kept = self._kept(job)
-            if kept:    # an answer did come: what is usable in it can be taken by hand
+            if self._saved(ident).exists():     # the answer is here already: nothing of the provider's is needed
+                row["next"] = self._settles(job)
+            elif kept:  # an answer did come: what is usable in it can be taken by hand
                 row["kept_answer"] = kept.relative_to(self.journal.work).as_posix()
                 row["next"] = (f"take what is usable in the kept answer: python -m studio.produce import {film} "
                                f"--job {ident} --file FILE   or settle the attempt: {row['next']}")
         elif state == "waiting_for_asset":
             row["next"] = f"python -m studio.produce import {film} --job {ident} --file FILE --receipt FILE"
         elif state == "failed":
-            row["next"] = self._new_take(request_from(job["request"]))
+            row["next"] = (f"{self._new_take(request_from(job['request']))}; or, if this attempt's own file can "
+                           f"still be had (from the provider's pages, or journal/media), take it without asking "
+                           f"again: python -m studio.produce import {film} --job {ident} --file FILE")
         return row
+
+    def _settles(self, job: dict) -> str:
+        """What settles an open attempt: what is on this machine already, before the provider's own record."""
+        film, ident = planning._film_arg(self.plan.film), job["id"]
+        if job.get("execution") == "api" and not job.get("review_file"):
+            if self._saved(ident).exists():
+                return (f"its answer is saved on this machine; it is taken in, and nothing is sent, by: "
+                        f"python -m studio.produce resume {film} --job {ident}")
+            kept = self._kept(job)
+            if kept:
+                return (f"an answer did come and is kept as {kept.relative_to(self.journal.work).as_posix()}: read "
+                        f"it again (python -m studio.produce resume {film} --job {ident}), take what is usable in "
+                        f"it by hand (import --job {ident} --file FILE), or give the attempt up "
+                        f"(reconcile --job {ident} --failed)")
+        return settle_hint(job)
 
     def _after_error(self, job: dict) -> str:
         """What to do about an attempt that could not be moved on just now."""
         film, ident = planning._film_arg(self.plan.film), job["id"]
-        if self._saved(ident).exists() and job["state"] != "succeeded":
+        if job["state"] == "succeeded":
+            return (f"its result is in ({job['asset']['path']}) and only has to be put in place: run the command "
+                    f"again, or python -m studio.produce install {film} --job {ident}. Nothing is sent again")
+        if job["state"] == "failed":
+            return self._explain({}, job)["next"]
+        if self._saved(ident).exists():
             return (f"its result is saved, and is taken in when the command is run again "
                     f"(python -m studio.produce resume {film} --job {ident}); nothing is sent again")
         if job["state"] == "running" and job.get("execution") == "api":
             return (f"ask again later (python -m studio.produce resume {film} --job {ident}); or, from the "
                     f"provider's own record, take the result by hand (import --job {ident} --file FILE) or settle "
                     f"the attempt as failed (reconcile --job {ident} --failed)")
-        return settle_hint(job)
+        return self._settles(job)
+
+    @staticmethod
+    def _shown(job: dict) -> str:
+        """An attempt's state as a request's row words it (journal.survey)."""
+        if job["state"] == "waiting_for_asset" and job.get("review_file"):
+            return "review"
+        return {"succeeded": "made", "submitting": "outcome_unknown"}.get(job["state"], job["state"])
 
     def _strays(self, states: dict) -> list:
         """Open attempts that no row of the film shows: at an earlier form of a request (its prompt, or what it
@@ -168,9 +205,9 @@ class Engine:
         rows = []
         for job in self._strays(states):
             row = {"attempt_id": job["id"], "request_id": job["request"]["id"], "route": job["request"]["route"],
-                   "state": "review" if job.get("review_file") and job["state"] == "waiting_for_asset" else job["state"],
+                   "state": self._shown(job),
                    "why": "an attempt at an earlier form of this request" if job["request"]["id"] in self.plan.slots
-                   else "the film no longer makes this request", "next": settle_hint(job)}
+                   else "the film no longer makes this request", "next": self._settles(job)}
             if job.get("error"):
                 row["last_error"] = job["error"]
             if job["id"] in self.stray_errors:
@@ -247,6 +284,30 @@ class Engine:
         """Where a provider's answer to an attempt is written down once its file is saved (providers.save_output)."""
         return self.journal.root / "receipts" / f"{job_id}.json"
 
+    def _saved_answer(self, job_id: str) -> dict | None:
+        """The saved answer to an attempt, if there is one. One that cannot be read is said so, not guessed at."""
+        path = self._saved(job_id)
+        if not path.exists():
+            return None
+        try:
+            receipt = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            receipt = None
+        if not is_receipt(job_id, receipt):
+            raise FilmError(f"{path.relative_to(self.journal.work).as_posix()}: unreadable (not the record of an "
+                            f"answer saved for this attempt). The file it named may still be in journal/media: it "
+                            f"can be taken by hand (import --job {job_id} --file FILE). Nothing is sent again")
+        return receipt
+
+    def _in_hand(self, job: dict) -> bool:
+        """Whether the attempt's result is on this machine, saved whole, and only waits to be taken in."""
+        try:
+            receipt = self._saved_answer(job["id"])
+            path = inside(self.journal.work, receipt["path"]) if receipt else None
+            return bool(path) and path.is_file() and file_hash(path) == receipt["sha256"]
+        except FilmError:
+            return False
+
     def _kept(self, job) -> Path | None:
         """An answer to this attempt that arrived and could not be read, kept as it came (providers.keep)."""
         if job.get("execution") != "api":
@@ -263,7 +324,7 @@ class Engine:
 
     def _report(self, job) -> dict:
         row = {"attempt_id": job["id"], "request_id": job["request"]["id"], "route": job["request"]["route"],
-               "state": job["state"]}
+               "state": "outcome_unknown" if job["state"] == "submitting" else job["state"]}
         if job.get("review_file") and job["state"] == "waiting_for_asset":
             row.update(state="review", review_file=job["review_file"])
         if job.get("error"):
@@ -285,7 +346,7 @@ class Engine:
             pass    # waiting to be looked at and imported, or over
         elif self._saved(job_id).exists():
             # The provider's answer was saved, but the command ended before it was taken in: that is done now.
-            self._receipt(job, json.loads(self._saved(job_id).read_text()))
+            self._receipt(job, self._saved_answer(job_id))
         elif job["state"] in ("submitting", "outcome_unknown"):
             kept = self._kept(job)
             if not kept:
@@ -347,7 +408,10 @@ class Engine:
         # Attempts no row shows are asked after first: what they came to is known before anything new is started.
         self.stray_errors = {}
         for job in self._strays(states):
-            if job["state"] == "running" and job.get("execution") == "api" and (not only or job["request"]["id"] in selected):
+            # ... and an answer that is on this machine already (saved, or kept unread) is taken in: nothing is sent
+            waits = job["state"] == "running" or self._saved(job["id"]).exists() or self._kept(job) is not None
+            if waits and job.get("execution") == "api" and not job.get("review_file") \
+                    and (not only or job["request"]["id"] in selected):
                 try:
                     self.resume(job["id"])
                 except OSError:
@@ -394,8 +458,9 @@ class Engine:
             except Exception as e:      # this one could not be moved on just now; the others still can
                 stale = True
                 row["error"] = self._say(e)
-                if job and "next" not in row:
-                    row["next"] = self._after_error(job)
+                if job and (self._shown(job) != row["state"] or "next" not in row):
+                    # the row says where the attempt stands now - which may be further than where it stood
+                    row.update(state=self._shown(job), next=self._after_error(job))
             return row
 
         order = [r for r in self.plan.requests if r.id in selected]
@@ -484,8 +549,9 @@ class Engine:
         job = self.journal.jobs.get(job_id)
         if not job:
             raise FilmError(f"no attempt {job_id!r}: a file is imported for a request that was exported (run --handoff)")
-        if job["state"] not in ("waiting_for_asset", "running", "submitting", "outcome_unknown", "succeeded"):
-            raise FilmError(f"{job['request']['id']}: this attempt {job['state']}; a file for it needs a new take")
+        if job["state"] == "rejected":
+            raise FilmError(f"{job['request']['id']}: this attempt was refused before anything was started, so there "
+                            "is no file of it to take; `run` sends the request again")
         if metadata is not None and not isinstance(metadata, dict):
             raise FilmError("the receipt must be one JSON object, like the \"receipt\" of the exported request")
         metadata = dict(metadata or {})
@@ -501,27 +567,57 @@ class Engine:
             if metadata.get(key) is not None and (not isinstance(metadata[key], str) or not metadata[key].strip()):
                 raise FilmError(f"{key} must be text, or left out when the tool did not report it")
         source_job_id = metadata.get("source_job_id")
-        if source_job_id:
-            if job.get("ticket") and job["ticket"].get("id") != source_job_id:
-                raise FilmError("the receipt names another job than the one on record for this attempt")
-            if not job.get("ticket"):
-                self.journal.note(job, ticket={"provider": job["request"]["route"].split(":")[0], "id": source_job_id})
+        if source_job_id and job.get("ticket") and job["ticket"].get("id") != source_job_id:
+            raise FilmError("the receipt names another job than the one on record for this attempt")
         self.journal.complete(job, Path(source), **metadata)
+        if source_job_id and not job.get("ticket"):
+            # on record only now that its file is: a file that was refused leaves nothing of its receipt behind
+            self.journal.note(job, ticket={"provider": job["request"]["route"].split(":")[0], "id": source_job_id})
         self._install(job)
         self.prepare()
         return self._report(job)
 
+    def sent_twice(self) -> list:
+        """Sendings of a request that are not the one its attempt's record follows: the request left two machines
+        (journal.merge). Each may be charged, and stays in the budget until what it came to is put on record."""
+        rows = []
+        for record in self.journal.ledger.records:
+            if record.get("second_sending_of") and not record.get("confirmed"):
+                rows.append({"id": record["attempt_id"], "request_id": record.get("request_id"),
+                             "attempt_id": record["second_sending_of"], "job": (record.get("job") or {}).get("id"),
+                             "state": record.get("attempt_state"), "unit": record["unit"], "set_aside": record["amount"],
+                             "next": "what the provider's own record shows it was charged (0 if nothing): "
+                                     f"reconcile --job {record['attempt_id']} --charged AMOUNT"})
+        return rows
+
     def reconcile(self, job_id: str, *, ticket=None, failed=False, amount=None) -> dict:
-        """Settle an attempt whose outcome the studio does not know, from the provider's own record."""
-        job = self.journal.jobs.get(job_id)
-        if not job or job["state"] in ("succeeded", "rejected"):
-            raise FilmError("only an unsettled attempt can be reconciled")
-        if (ticket is not None) == bool(failed):
-            raise FilmError("say which: the provider's job (--ticket FILE) or that it failed (--failed)")
+        """Settle an attempt from the provider's own record: its job, that it failed, or what it was charged."""
+        if ticket is not None and failed:
+            raise FilmError("say which: the provider's job (--ticket FILE) or that it failed (--failed), not both")
+        if ticket is None and not failed and amount is None:
+            raise FilmError("say what the provider's own record shows: the job (--ticket FILE), that it failed "
+                            "(--failed), or what was charged (--charged AMOUNT)")
         if amount is not None:
             planning.number(amount, "the charged amount")
+        job = self.journal.jobs.get(job_id)
+        if not job:
+            record = self.journal.ledger.record_for(job_id)
+            if not record or not record.get("second_sending_of"):
+                raise FilmError(f"no attempt {job_id!r} in this film's journal")
+            if ticket is not None or failed:
+                raise FilmError("this is a second sending of a request that left two machines: its attempt's record "
+                                "follows the other one. Only what it was charged can be put on record (--charged AMOUNT)")
+            self.journal.ledger.charged(job_id, amount)
+            return {"id": job_id, "request_id": record.get("request_id"), "attempt_id": record["second_sending_of"],
+                    "state": record.get("attempt_state"), "unit": record["unit"], "charged": record["amount"]}
+        rid = job["request"]["id"]
+        if job["state"] == "rejected":
+            raise FilmError(f"{rid}: this attempt was refused before anything was started: nothing is owed for it, "
+                            "and `run` sends the request again")
+        if job["state"] == "succeeded" and (ticket is not None or failed):
+            raise FilmError(f"{rid}: this attempt has its result. Only what it was charged can still be put right "
+                            f"(reconcile --job {job_id} --charged AMOUNT)")
         if ticket is not None:
-            rid = job["request"]["id"]
             if job.get("execution") != "api":
                 # Nothing here could ask after a job a connected tool started: its file is what settles it.
                 raise FilmError(f"{rid}: this request was written out for a connected tool or a person. Its file is "
@@ -530,12 +626,22 @@ class Engine:
             if job["state"] not in ("submitting", "outcome_unknown", "failed"):
                 raise FilmError(f"{rid}: this attempt is {job['state'].replace('_', ' ')}, with its job on record "
                                 f"already: ask after it (resume --job {job_id})")
-            self.journal.submitted(job, self.adapters.check_ticket(request_from(job["request"]),
-                                                                   Route(**job["route_spec"]), ticket))
-        else:
+            named = self.adapters.check_ticket(request_from(job["request"]), Route(**job["route_spec"]), ticket)
+            known = (job.get("ticket") or {}).get("id")
+            if known and known != named["id"]:
+                # a job named by hand is this sending's own job, found again - never a second one in its place
+                raise FilmError(f"{rid}: this attempt's job is on record already ({known}); another job would be "
+                                "another request. To ask after the one on record again, name it")
+            self.journal.submitted(job, named)
+        elif failed:
+            if job["state"] != "failed" and not job.get("review_file") and self._in_hand(job):
+                # Its answer is on this machine, whole. That is not an attempt whose outcome nobody knows.
+                raise FilmError(f"{rid}: this attempt's result is saved on this machine and only waits to be taken "
+                                f"in: python -m studio.produce resume {planning._film_arg(self.plan.film)} --job "
+                                f"{job_id}. If the film cannot use it, that says so and settles the attempt")
             self.journal.fail(job, job.get("error") or "reconciled as failed")
         if amount is not None:      # what the provider's own record says was charged
-            self.journal.ledger.finish(job_id, amount, confirmed=True, state="failed" if failed else "submitted")
+            self.journal.ledger.charged(job_id, amount)
         return self._report(job)
 
     def install(self, job_id: str) -> dict:
@@ -566,7 +672,7 @@ def main(argv=None) -> int:
                        ("prepare", "write the open requests to journal/requests.json"),
                        ("run", "ask after known jobs; start at most --max-new-jobs new requests"),
                        ("resume", "ask after one job"), ("import", "take a file made for an exported request"),
-                       ("reconcile", "settle an attempt whose outcome is not known"),
+                       ("reconcile", "settle an attempt from the provider's own record: its job, a failure, a charge"),
                        ("install", "put a finished attempt's file (back) in its place")):
         cmd = sub.add_parser(name, help=text)
         cmd.add_argument("film")
@@ -587,9 +693,9 @@ def main(argv=None) -> int:
             cmd.add_argument("--file", type=Path, required=True)
             cmd.add_argument("--receipt", type=Path)
         if name == "reconcile":
-            cmd.add_argument("--ticket", type=Path)
-            cmd.add_argument("--failed", action="store_true")
-            cmd.add_argument("--charged", type=float)
+            cmd.add_argument("--ticket", type=Path, help="the provider's job, as JSON: it is asked after from now on")
+            cmd.add_argument("--failed", action="store_true", help="the provider's record shows it failed, or no such job")
+            cmd.add_argument("--charged", type=float, help="what the provider's record shows was charged, in the route's unit")
     a = ap.parse_args(argv)
     troubled = []
     try:
@@ -606,9 +712,11 @@ def main(argv=None) -> int:
                         rows = engine.status(a.only)
                         out = {"film": plan.slug, "summary": summary(rows), "notes": plan.notes,
                                "requests": rows if a.all else [r for r in rows if r["state"] != "accepted"]}
-                        strays = engine.strays()
+                        strays, twice = engine.strays(), engine.sent_twice()
                         if strays:
                             out["open_attempts_not_shown_above"] = strays
+                        if twice:
+                            out["sent_from_two_machines"] = twice
                     elif a.command == "adopt":
                         rows = engine.adopt(a.only, force=a.force)
                         out = {"film": plan.slug, "adopted": sum(r["state"] in ("accepted", "unfit") for r in rows),
@@ -620,17 +728,21 @@ def main(argv=None) -> int:
                         rows = engine.run(a.only, max_new_jobs=a.max_new_jobs, handoff=a.handoff)
                         out = {"film": plan.slug, "summary": summary(rows), "spent": engine.journal.ledger.totals(),
                                "requests": [r for r in rows if r["state"] != "cached"]}
-                        strays = engine.strays()
+                        strays, twice = engine.strays(), engine.sent_twice()
                         if strays:
                             out["open_attempts_not_shown_above"] = strays
+                        if twice:
+                            out["sent_from_two_machines"] = twice
                         troubled = [r["request_id"] for r in rows + strays if r.get("error")]
                     elif a.command == "resume":
                         out = engine.resume(a.job)
                     elif a.command == "import":
                         out = engine.import_asset(a.job, a.file, json.loads(a.receipt.read_text()) if a.receipt else None)
                     elif a.command == "reconcile":
-                        out = engine.reconcile(a.job, ticket=json.loads(a.ticket.read_text()) if a.ticket else None,
-                                               failed=a.failed, amount=a.charged)
+                        ticket = json.loads(a.ticket.read_text()) if a.ticket else None
+                        if a.ticket and not isinstance(ticket, dict):
+                            raise FilmError("--ticket: the file has to hold the provider's job as one JSON object")
+                        out = engine.reconcile(a.job, ticket=ticket, failed=a.failed, amount=a.charged)
                     else:
                         out = engine.install(a.job)
         print(json.dumps(out, ensure_ascii=False, indent=1, allow_nan=False))
