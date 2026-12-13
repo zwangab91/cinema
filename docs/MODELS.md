@@ -262,6 +262,10 @@ python -m studio.produce status films/tianmu
 python -m studio.produce adopt films/tianmu
 ```
 
+The steps take a key frame at whatever size it has, so a provider's frame goes through `depth`, `flow`, `face` and
+`motion` like one of the studio's own. Changing a route changes the end credits: `plan` notes when `timeline.json`
+wants building again.
+
 `adopt` refuses a file the studio's own records speak against (a frame encoded from another prompt than the film
 has now, a file already taken for an earlier form of its request). `--force --only <id>` takes it all the same and
 writes what spoke against it into the record (`taken_despite`). A correction taken over with `studio.stills accept`
@@ -312,6 +316,12 @@ unanswered submission never repeated; separate budget units and the dollar ceili
 cut; a changed frame, recording or cue remaking only what depends on it; and a cut assembled by ffmpeg from clips
 of three makers (the local step, fal, a connected tool). Building the plan of 《梦游天姥吟留别》 loads no model library
 and opens no connection.
+
+**Checked with the studio's own models, in a scratch work folder**: one key frame of the film (`B08`) given to
+`gemini:gemini-nano-banana-3` and answered by a stand-in for what that route returns (the film's own frame as a
+1376 × 768 JPEG), through `run --handoff` and `import`; then `studio.depth` and `studio.motion` on the imported
+frame. The clip came out at the film's size and length (1920 × 1080, 216 frames), looks like the film's own, and
+was adopted as `video:B08` made from a frame of the Gemini route. No provider was involved.
 
 **The film**: 《梦游天姥吟留别》 chooses the four local routes. Its existing work folder was adopted: 219 requests
 (84 key frames, 50 voice takes, 23 score takes, 62 clips), all `accepted`, every clip and cue measured against the
