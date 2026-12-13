@@ -126,7 +126,7 @@ whole job (`image`, `video`, `speech`, `music`).
 | 0 | done; no row has an `error` |
 | 1 | `run` went through, and one or more requests could not be moved on: each such row says why under `error` (one line on stderr counts them) |
 | 2 | the command was refused, or could not go on (a failing disk): said in plain words on stderr. A refusal changes nothing |
-| 3 | a fault in the studio: the traceback is printed, with any key taken out of it |
+| 3 | a fault in the studio: the traceback is printed, with any key taken out of it. A journal record the studio could not read back itself is such a fault: it is not written, and the journal on disk stays as it was |
 
 `run` goes through the chosen requests in the order they can be made. It asks after the jobs it already knows,
 puts finished results in place, and lets **one** new request leave this machine unless `--max-new-jobs` says more.
@@ -163,7 +163,9 @@ a dated quote in `prices`); its unit has no budget, or the request would take th
 `budget_usd`; the provider's key is missing or is not something that can be sent (below, "Keys"); the shot lengths
 are still estimates (clips are not ordered before the recitation is measured); or an earlier attempt at it is
 unsettled. That includes an attempt at an earlier form of the request, one whose prompt or pictures have changed
-since: it may still be made and charged, so the request is `held` until that attempt is settled.
+since: it may still be made and charged, so the request is `held` until that attempt is settled. A request that
+left two machines is `held` the same way while the sending this journal does not follow is still open ("In the
+bucket").
 
 With `"execution_mode": "unattended"`, `run` refuses outright, before anything is sent, if any chosen request still
 needs a person, a connected tool or one of the studio's own steps, or is a clip someone speaks in (it has to be
@@ -182,7 +184,7 @@ looked at before it is taken, below).
 | `changed`, `lost` | the accepted file was replaced by another, or is gone: `adopt` (local), `install`, or `studio.store pull` |
 | `missing` | nothing yet |
 | `blocked` | something it is made from is not accepted yet |
-| `held` | (in `run`) an earlier attempt at it is still open: settle that one first; the row names it under `earlier_attempts` |
+| `held` | (in `run`) an earlier attempt at it is still open, or a sending of it that no attempt follows is: settle that first; the row names it under `earlier_attempts` or `second_sendings` |
 | `running` | sent; the provider's job is on record and is asked after by `run` or `resume` |
 | `made` | its result is saved but not in place: `install` (`run` does it) |
 | `waiting_for_asset` | written out for a connected tool or a person: `import` |
@@ -216,11 +218,15 @@ Before a request is sent, its intent is written to `journal/attempts.json` and i
   it may have been paid for and it comes only once, so it is kept in `journal/answers/<attempt>.json` (`.sse` for
   a stream), as it came but for any key in it. `run` and `resume` read it again, which settles it once the reader
   has been put right, and what is usable in it can be taken by hand with `import --job ATTEMPT --file FILE`.
+- **A job that only something holding a key would name** (a provider sends the key back as the job's id, or inside
+  the job's address): the job is not written down, because the journal is saved and shared. The attempt stays
+  `outcome_unknown`, with the answer kept and the key taken out of it. Nothing is sent again; settle it from the
+  provider's own record, or take its file by hand with `import`.
 - **Refused outright** (HTTP 400, 401, 403, 404, 405, 413, 415, 422, 429), or the request could not even be put
   together: `rejected`. Nothing was started, what was set aside is released, and it may be sent again. The row
   keeps the provider's words (`last_error`).
-- **The job failed** at the provider, or what it returned is not usable media or is too short for the cut:
-  `failed`. The returned file is kept. Asking again takes a deliberate new take (`takes={"video:A05": 2}`); after
+- **The job failed** at the provider, or what it returned is not usable media (a sound file of a single sample is
+  not: there is nothing in it to measure) or is too short for the cut: `failed`. The returned file is kept. Asking again takes a deliberate new take (`takes={"video:A05": 2}`); after
   take 9 the request itself has to change. A failed attempt stays open to what turns up later: its own file can
   still be taken with `import`, and its job named with `reconcile --ticket` when it is found to exist after all.
   Either sets its estimate aside again.
@@ -380,6 +386,11 @@ was imported, has the estimate set aside again until the provider's record is re
 charged more than the estimate stays at that. A request that left two machines counts twice until its second
 sending is settled ("In the bucket").
 
+Two things are counted in the records so that a load can tell an earlier day's figure from a later one: every
+reading of a charge (`read`, in the spend record), and every time an attempt goes on from a failure (`reopened`, on
+the attempt and on its money). A figure that was put right is not put wrong again by a version of an earlier day,
+and a figure that was withdrawn because the attempt went on stays withdrawn.
+
 ## Keys
 
 `api` routes read `GEMINI_API_KEY` and `FAL_KEY` from the environment. A key goes only to its own provider's host
@@ -398,10 +409,16 @@ A provider's job is asked after only at the provider's own addresses: fal's queu
 with no user name in the address. A ticket keeps the job's id and those addresses and nothing else an answer
 holds.
 
+What names a job is written to the journal, so it gets the same care as a message: an id or an address that holds
+a key, or eight characters in a row of one, is not put on record ("Sent once"). Neither is what a receipt written
+by hand says of the model, its revision or the job. So that this cannot stand in the way of every job, a key that
+shares eight characters in a row with fal's own addresses for the route is refused before anything is sent.
+
 In a Claude Code cloud session a key is better not put in a variable at all: save it as a network secret of the
 environment for that host (Gemini: header `x-goog-api-key`; fal: header `Authorization` with the prefix `Key`),
 and give the variable a placeholder so that the studio's own check passes; the session's proxy puts the real key
-on the request. Where an environment limits the network, the hosts fal serves results from have to be allowed
+on the request. The placeholder is treated as a key, so it should not be made of the provider's own words (not
+`queue.fal.run-placeholder`, say): the studio would refuse it, for the reason above. Where an environment limits the network, the hosts fal serves results from have to be allowed
 in its settings as well. This path has not been tried yet.
 
 ## In the bucket
@@ -428,11 +445,30 @@ the work folder, under the journal's lock:
   stays in `spend.json` under a name of its own (`second_sending_of`), with the provider's job where one is
   known, and counts against the budget, because it may be charged as well. The load says so, `status` and `run`
   list it under `sent_from_two_machines`, and `reconcile --job <its id> --charged AMOUNT` (0 if the provider's
-  record shows nothing) settles it;
+  record shows nothing) settles it. While it is open no new take of the request is started (`held`): it may
+  still end in the result, and a file it made can be taken for the attempt by hand (`import --job ATTEMPT
+  --file FILE`);
+- the record of a second sending is what this journal last heard of it: its state, its job and its money as they
+  stood in the record it was read off. Whenever that sending's own record is met again in a load, it is read off
+  anew, so a job that was found after the sending had been given up is set aside for again on every machine.
+  Which sending the attempt follows is decided by the latest word either journal has of each. Where the one that
+  is followed is known here only by an earlier copy of its record, the copy is brought up to that word (given up,
+  or its job found): what a journal has learned of a sending it does not unlearn;
 - which file answers a request is taken from the version where its record names the file now in place and the one
   here does not.
 
-Loading the same version again changes nothing.
+Loading the same version again changes nothing. Two machines that load each other's versions end with the same
+records: where nothing in two records says which is the later one, both machines choose the same way, and for
+money on the careful side.
+
+The merge has no clock that two machines share. It orders two records of one sending by how far along they are
+and how often they were written, which is right when a request is worked on from one machine at a time (load
+before starting, save when done). Three things follow when that is not kept to. Two machines that both work on
+the *same* job between loads can each hold a later step; the merge keeps the record that is further along and
+cannot know more. Loading a version that still holds the whole record of another sending can move a *failed*
+attempt over to that sending; nothing is sent and the totals stay as they were. And a charge read off for an
+attempt that was given up stands if its job is later found to have failed already on another machine; it is
+withdrawn only when the attempt is seen to go on.
 
 If either journal cannot be read, or holds a record without what the commands go on to use, the load stops before
 anything is written; a command given such a journal says it is unreadable and ends (exit 2) without assuming that
@@ -440,7 +476,9 @@ nothing was sent. The `production.json` in the work folder is kept when it diffe
 the go-ahead and the budgets given here.
 
 Saving takes the journal's lock as well, so a version never holds a journal caught between two of its files. While
-a command is working on the journal, `studio.store save` stops and says so; run it again afterwards.
+a command is working on the journal, `studio.store save` stops and says so; run it again afterwards. `studio.store
+plan` and `save` only read the work folder: the lock is one that readers share, taken on the journal's lock file
+where there is one, and nothing is created. A folder that cannot be written (a read-only copy) can still be saved.
 
 ## Status (December 2026)
 
@@ -449,7 +487,7 @@ requests), `studio/journal.py` (attempts, spending, accepted files), `studio/pro
 `studio/produce.py` (the commands). The steps `stills`, `voice`, `score`, `face` and `motion` leave other routes'
 work alone; the end credits follow the routes; the store keeps the journal.
 
-**Checked, offline** (`python -m unittest tests.test_models`: 153 tests against recorded provider answers and real
+**Checked, offline** (`python -m unittest tests.test_models`: 171 tests against recorded provider answers and real
 pictures, sound and video made with ffmpeg, on a six-shot film in `tests/demo_film.py`): refusal of a wrong
 capability, too many references and a wrong duration before anything is sent; silent shots, a speaking close-up
 and a shot with an off-camera speaker; the selected recording required, timed and checked; export to and import
@@ -503,6 +541,34 @@ name, on fal's host; a fal result answering 400 without a word of why read as a 
 provider's figure on record for a finished attempt; a load dropping a record that names the provider's job for one
 written more often; a second job named for an attempt that has one; and a load repeating its warning about a
 second sending that had been settled.
+
+The third reading, of the code with those fixes in, found eight:
+
+| Found | Now |
+|---|---|
+| a voice take holding a single sample was taken as a result and written to the journal as a record no command could read afterwards: every command ended with "unreadable" | such a file is not usable media (`failed`, the file kept); and a record the studio could not read back is never written (exit 3, the journal as it was) |
+| a second sending given up at 0, whose job then turned up on the machine that sent it, stayed at 0 on the other machine: one sending went uncounted | the record of a second sending is read off anew whenever its sending's own record is met; what was set aside comes back with the job |
+| the job of a second sending, found later by the machine that sent it, was dropped from the other machine's record | the same: the later word stands, and a job on record stays on record |
+| loading an earlier version put "failed, nothing charged" back for an attempt that had gone on since and failed again | every going-on from a failure is counted (`reopened`), on the attempt and on its money; an earlier day's figure does not outlast it |
+| a new take could leave while a sending that no attempt follows was still open: a third charge for one clip | `held` until that sending is settled |
+| a job named by something holding the key (the key as the job's id, or inside its address) was written to `attempts.json` | not put on record; the attempt stays `outcome_unknown`, its kept answer without the key |
+| a journal record whose state was a list or an object, or which held a number too large for a float, ended commands with a traceback | called unreadable in plain words (exit 2) |
+| `studio.store plan` and `save` wrote into the work folder (they created the journal's lock file), so a read-only folder could not be saved | they only read |
+
+To look for more of the same, the merge was then run over random histories: three machines that send the same
+request, find its job, give it up, find it again and read charges off, loading and saving each other's versions in
+any order. Three things were asked of every history: that all machines end with the same records, that no sending
+drops out of the budget, and that loading one of a machine's own earlier days changes no figure on record. That
+closed six more gaps: two machines keeping different records where nothing said which was later; a figure that
+was put right being put wrong again by an earlier day (readings are counted, `read`); a figure withdrawn when the
+attempt went on coming back once the attempt had failed again; an attempt following a sending by an earlier copy
+of its record although the journal knew better; a receipt written by hand whose fields held a key; and a `FAL_KEY`
+placeholder made of fal's own words, which would have kept every fal job from being put on record after it was
+sent (now refused before anything is sent).
+
+The fixes for the third reading, and those six, have not been read by an independent reviewer. They are covered
+by the tests in the count above and by the random histories (about 6,000 of them on the final code, none failing),
+and what the merge cannot know is said under "In the bucket".
 
 **Checked against fal's published API descriptions** (read on 13 December 2026): the bodies the studio builds
 for the test film's requests to all six fal endpoints in the catalog (a clip from a start frame, from a first and

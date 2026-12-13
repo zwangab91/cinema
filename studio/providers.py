@@ -216,14 +216,17 @@ def _taken_out(data, keys, mark):
     return mark[:0].join(out)
 
 
+MARK = "[key]"      # what stands where a key was taken out
+
+
 def scrub(text: str, *keys: str) -> str:
     """A message without the keys in it, whoever wrote it: messages are printed, and kept in the journal."""
-    return _taken_out(text, keys, "[key]")
+    return _taken_out(text, keys, MARK)
 
 
 def scrub_bytes(raw: bytes, *keys: str) -> bytes:
     """An answer without the keys in it, before it is kept: what is kept is saved with the film."""
-    return _taken_out(raw, keys, b"[key]")
+    return _taken_out(raw, keys, MARK.encode())
 
 
 class Gemini:
@@ -633,6 +636,28 @@ class Adapters:
         if not client.key:
             raise FilmError(f"{route.name} needs {variable} in the environment")
         usable_key(client.key, variable)
+        if route.provider == "fal":
+            # A job is put on record by its addresses, and nothing that holds a key is put on record (named). A
+            # key - or what stands in for one where a proxy adds the real key - that shares a run of characters
+            # with fal's own addresses would make every job unrecordable, and that is better found out before a
+            # request is sent than after.
+            own = " ".join(f"https://{FAL_QUEUE}/{route.transport[k]}/requests/status"
+                           for k in ("endpoint", "edit", "t2i") if isinstance(route.transport.get(k), str))
+            if self.clean(own) != own:
+                raise FilmError(f"GEMINI_API_KEY or FAL_KEY holds {LEAST} characters in a row that fal's own addresses "
+                                "hold as well, so the studio could not tell a job's address from the key: set it to "
+                                "something else. Nothing was sent")
+
+    def named(self, ticket: dict) -> dict:
+        """A provider's job, fit to be put on record. Its id and its addresses are written to the journal as they
+        are - they are what the job is asked after by - so none of them may hold a key, or a piece of one."""
+        # ... nor the mark a key was taken out for, in an answer that was kept and is read again: that is no
+        # longer what the provider called the job
+        if any(self.clean(value) != value or MARK in value for value in ticket.values()):
+            raise FilmError("what names the provider's job holds an API key, or a piece of one, and no key is put on "
+                            "record: the job is not written down. Look at the provider's own record of it, then "
+                            "reconcile. Nothing is sent again")
+        return ticket
 
     def check_ticket(self, request, route, ticket) -> dict:
         """A provider's job as its own record names it (reconcile --ticket), in the form the studio asks after."""
@@ -644,14 +669,14 @@ class Adapters:
             if not isinstance(ident, str) or not INTERACTION_ID.fullmatch(ident):
                 raise FilmError("fal's job is named by its request id, as text")
             self.fal.check(ticket)
-            return {"provider": "fal", "id": ident, "request_id": ident, "status_url": ticket["status_url"],
-                    "response_url": ticket["response_url"]}
+            return self.named({"provider": "fal", "id": ident, "request_id": ident, "status_url": ticket["status_url"],
+                               "response_url": ticket["response_url"]})
         if route.provider != "gemini" or kind == "content":
             raise FilmError(f"{route.name} answers in the request itself: there is no job to ask after. Take its "
                             "result by hand (import) or settle the attempt as failed (reconcile --failed)")
         if not isinstance(ticket.get("id"), str) or not INTERACTION_ID.fullmatch(ticket["id"]):
             raise FilmError("a Gemini job is named by its interaction id, as text")
-        return {"provider": "gemini", "id": ticket["id"]}
+        return self.named({"provider": "gemini", "id": ticket["id"]})
 
     def references(self, job) -> list:
         """(id, bytes, mime type) of what the request is made from, each checked against the hash it was planned with."""
@@ -789,8 +814,8 @@ class Adapters:
         if provider == "fal":
             ticket = self.fal.ticket(response)
             # what names the job, under the studio's own words for it; whatever else the answer holds is not kept
-            return {"ticket": {"provider": "fal", "id": ticket["request_id"], "request_id": ticket["request_id"],
-                               "status_url": ticket["status_url"], "response_url": ticket["response_url"]}}
+            return {"ticket": self.named({"provider": "fal", "id": ticket["request_id"], "request_id": ticket["request_id"],
+                                          "status_url": ticket["status_url"], "response_url": ticket["response_url"]})}
         if kind == "content":
             return {"receipt": self._content_output(request, route, job, response, streaming)}
         try:
@@ -810,7 +835,7 @@ class Adapters:
                 if not ident:
                     raise       # with a job on record, the result is asked after there instead
         if ident:               # not there yet, or over without a result: asked after like any job
-            return {"ticket": {"provider": "gemini", "id": ident}}
+            return {"ticket": self.named({"provider": "gemini", "id": ident})}
         raise FilmError("Gemini's answer held no result and no job to ask after")
 
     def answer_file(self, request, route, job) -> Path:

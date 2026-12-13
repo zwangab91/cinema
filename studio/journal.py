@@ -37,12 +37,13 @@ A file is held against an attempt only once it was looked at. Where the tool tha
 attempts.json is written before spend.json. A command that ends between the two leaves them apart; the next one
 to open the journal puts that right from the attempt's own record (Journal._heal). A record that lacks what the
 commands go on to use is not guessed at: the journal is called unreadable (``is_attempt``, ``is_accepted``,
-``is_spend``), and nothing is assumed about what was sent.
+``is_spend``), and nothing is assumed about what was sent. The same checks are made before each of the three
+files is written (``Unwritable``): the studio never leaves a journal on disk that it could not read back.
 
 And a journal never goes back: ``merge`` lays a saved version's journal into this one without dropping an attempt
 or what was set aside for it. A request that left two machines, neither knowing of the other, stays in spend.json
-twice: once under its attempt, once as a record with ``second_sending_of``, until what that sending came to is
-put on record.
+twice: once under its attempt, once as a record with ``second_sending_of`` (what was last heard of the other
+sending), until what that sending came to is put on record.
 """
 from __future__ import annotations
 
@@ -83,7 +84,23 @@ class Unchecked(FilmError):
     does not read the kind of picture): that says nothing about the file."""
 
 
+class Unwritable(OSError):
+    """One of the journal's files was about to be written with a record its own readers refuse (``is_attempt``,
+    ``is_accepted``, ``is_spend``): a fault of the studio's. It is met before the write, so what is on disk is the
+    journal as it last read well, and it ends the command as a disk that cannot be written does: nothing goes on
+    from a record that was never kept."""
+
+
 # ------------------------------------------------------------------------------------------------ files
+def _kept_readable(path: Path, unreadable) -> None:
+    """Call before one of the journal's files is written, with the records its readers would refuse."""
+    bad = next(iter(unreadable), None)
+    if bad is not None:
+        raise Unwritable(f"{path}: not written. Its record of {bad} is not one the journal could read back, and a "
+                         "journal that cannot be read stops every command. The file is left as it was. This is a "
+                         "fault in the studio, not in the film: nothing was lost, and nothing is sent again")
+
+
 def atomic_json(path: Path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}-", dir=path.parent)
@@ -138,6 +155,26 @@ def lock_at(work: Path):
     with open(root / ".lock", "w") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise FilmError("another command is working on this film's journal; try again when it is done") from None
+        yield
+
+
+@contextmanager
+def reading_at(work: Path):
+    """For a command that only reads the journal (studio.store plan and save): not while another is writing it.
+
+    It holds the file the writing commands lock, opened for reading, so nothing is written to a work folder that
+    is only read - one that perhaps cannot be written at all. Where there is no such file, no command has worked
+    on a journal here, and there is nothing to wait for."""
+    try:
+        f = open(Path(work) / FOLDER / ".lock", "rb")
+    except FileNotFoundError:
+        yield
+        return
+    with f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             raise FilmError("another command is working on this film's journal; try again when it is done") from None
         yield
@@ -263,6 +300,10 @@ def probe(path: Path, capability: str) -> dict:
             meta.update(sample_rate=int(stream["sample_rate"]), channels=int(stream["channels"]),
                         mime_type={"wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac",
                                    "ogg": "audio/ogg"}.get(fmt, "audio/" + fmt.split(",")[0]))
+        if not is_media(capability if capability in CAPABILITIES else None, meta):
+            # What is written down here is what the journal is read back by: a take too short to have a length
+            # (one sample), or a stream without a size or a rate, is not media the film could use.
+            raise ValueError("nothing measurable in it")
         return meta
     except (ValueError, KeyError, StopIteration, ZeroDivisionError, TypeError, AttributeError) as e:
         raise FilmError(f"{path.name}: not usable {kind} ({type(e).__name__})") from None
@@ -428,6 +469,8 @@ class Ledger:
             raise FilmError(f"{self.path}: unreadable ({e}); not assuming nothing was spent") from None
 
     def save(self):
+        _kept_readable(self.path, (r.get("attempt_id", "an attempt") if isinstance(r, dict) else "an attempt"
+                                   for r in self.records if not is_spend(r)))
         atomic_json(self.path, self.records)
 
     def totals(self) -> dict:
@@ -496,6 +539,8 @@ class Ledger:
                       evidence_source=route.get("evidence_source", ""), confirmed=False, restored=True)
         if price is None:
             record["price_unknown"] = True
+        if job.get("reopened"):     # how often it went on from a failure is on its money too (Journal._reopened)
+            record["reopened"] = max(int(record.get("reopened", 0)), int(job["reopened"]))
 
     def charged(self, attempt_id, amount):
         """What the provider's own record says was charged, wherever the attempt stands."""
@@ -504,6 +549,9 @@ class Ledger:
             raise FilmError("nothing was set aside for this attempt")
         record.update(amount=number(amount, "charged amount"), price_is_estimate=False, confirmed=True)
         record.pop("price_unknown", None)
+        # Counted, so that of two figures read off for one sending the later reading is known (merge, _reading):
+        # a figure put right is not put wrong again by a version of an earlier day.
+        record["read"] = int(record.get("read", 0)) + 1
         self.save()
         return record
 
@@ -516,7 +564,14 @@ class Ledger:
 
 
 def _is_number(value, least=0) -> bool:
-    return type(value) in (int, float) and value == value and least <= value < float("inf")
+    """A number the studio's sums can take: not a truth value, not NaN, not endless - and not a whole number so
+    large that no float holds it, which JSON can spell and which would end a sum with an error of its own."""
+    return type(value) in (int, float) and value == value and least <= value < 1e15
+
+
+def _is_count(value) -> bool:
+    """A whole number of things - pixels, channels, samples in a second: one or more, and no more than fit."""
+    return type(value) is int and 0 < value < 2 ** 31
 
 
 def _is_hash(value) -> bool:
@@ -528,8 +583,7 @@ def is_media(capability, media) -> bool:
     if not isinstance(media, dict) or not isinstance(media.get("mime_type"), str):
         return False
     if capability == "image":
-        return (media.get("format") in ("png", "jpeg", "webp")
-                and all(type(media.get(k)) is int and media[k] > 0 for k in ("width", "height")))
+        return media.get("format") in ("png", "jpeg", "webp") and all(_is_count(media.get(k)) for k in ("width", "height"))
     if capability not in CAPABILITIES:      # a file something is made from, such as a selected recording
         return all(_is_number(media[k]) for k in ("duration", "width", "height", "fps", "sample_rate", "channels")
                    if k in media)
@@ -537,9 +591,9 @@ def is_media(capability, media) -> bool:
             and media["format"] and isinstance(media.get("codec"), (str, type(None)))):
         return False
     if capability == "video":
-        return (all(type(media.get(k)) is int and media[k] > 0 for k in ("width", "height"))
+        return (all(_is_count(media.get(k)) for k in ("width", "height"))
                 and _is_number(media.get("fps")) and type(media.get("has_audio")) is bool)
-    return all(type(media.get(k)) is int and media[k] > 0 for k in ("sample_rate", "channels"))
+    return all(_is_count(media.get(k)) for k in ("sample_rate", "channels"))
 
 
 def _is_file_record(record, capability=None) -> bool:
@@ -586,7 +640,8 @@ def is_attempt(key, job) -> bool:
     as they were sent, what the request was made from, the provider's job if there is one, and its result once
     it has one. A record that does not is not guessed at: the journal is called unreadable."""
     if not (isinstance(key, str) and key and isinstance(job, dict) and job.get("id") == key
-            and job.get("state") in STATES and type(job.get("rev", 0)) is int and job.get("rev", 0) >= 0
+            and isinstance(job.get("state"), str) and job["state"] in STATES
+            and all(type(job.get(k, 0)) is int and job.get(k, 0) >= 0 for k in ("rev", "reopened"))
             and is_request(job.get("request")) and is_route(job.get("route_spec"))):
         return False
     request, inputs = request_from(job["request"]), job.get("inputs")
@@ -615,7 +670,9 @@ def is_spend(record) -> bool:
             and isinstance(record.get("unit"), str) and bool(record["unit"]) and isinstance(record.get("state"), str)
             and _is_number(amount) and isinstance(record.get("second_sending_of"), (str, type(None)))
             and (record.get("sent_at") is None or _is_number(record["sent_at"]))
-            and isinstance(record.get("job"), (dict, type(None))))
+            and isinstance(record.get("job"), (dict, type(None))) and isinstance(record.get("seen", []), list)
+            and all(type(v) in (bool, int) for v in record.get("seen", []))
+            and all(type(record.get(k, 0)) is int and record.get(k, 0) >= 0 for k in ("reopened", "read")))
 
 
 def is_receipt(key, receipt) -> bool:
@@ -628,6 +685,13 @@ def estimate_of(job: dict) -> float | None:
     """What an attempt was expected to cost when it was sent, from its own record; None when no price was known."""
     request, route = request_from(job["request"]), Route(**job["route_spec"])
     return route.estimate(request.ask.get("seconds", 0), sum(k.startswith("image:") for k in request.references))
+
+
+def second_hint(record: dict) -> str:
+    """What settles a sending of a request that no attempt's record follows."""
+    return ("what the provider's own record shows it was charged (0 if nothing): "
+            f"reconcile --job {record['attempt_id']} --charged AMOUNT. A file it made can be taken for the attempt "
+            f"by hand: import --job {record['second_sending_of']} --file FILE")
 
 
 def settle_hint(job: dict) -> str:
@@ -689,6 +753,13 @@ class Journal:
         return [j for j in self.jobs.values() if j["state"] in UNRESOLVED and j["id"] != besides
                 and (request_id is None or j["request"]["id"] == request_id)]
 
+    def second_sendings(self, request_id: str) -> list:
+        """What is on record of sendings of a request that no attempt's record follows (the request left two
+        machines, ``merge``) and whose outcome is still open: each may still be charged, and may still end in the
+        result. Like an attempt that is open, it holds a new attempt at the request back until it is settled."""
+        return [r for r in self.ledger.records if r.get("second_sending_of") and r.get("request_id") == request_id
+                and r.get("attempt_state") in UNRESOLVED and not r.get("confirmed")]
+
     def note(self, job: dict, **fields):
         """Write something down about an attempt."""
         job.update(fields)
@@ -711,9 +782,11 @@ class Journal:
         return value
 
     def save(self):
+        _kept_readable(self.root / "attempts.json", (k for k, v in self.jobs.items() if not is_attempt(k, v)))
         atomic_json(self.root / "attempts.json", self.jobs)
 
     def save_slots(self):
+        _kept_readable(self.root / "accepted.json", (k for k, v in self.slots.items() if not is_accepted(k, v)))
         atomic_json(self.root / "accepted.json", self.slots)
         self.hashes.save()
 
@@ -886,6 +959,9 @@ class Journal:
             # an attempt at an earlier form of this request (its prompt or what it is made from has changed since)
             raise FilmError(f"{request.id}: an earlier attempt at it is {earlier['state'].replace('_', ' ')} and "
                             f"may still be charged; settle it first: {settle_hint(earlier)}")
+        for second in self.second_sendings(request.id):
+            raise FilmError(f"{request.id}: it left two machines, and the sending this journal does not follow is "
+                            f"still open and may still be charged; settle it first: {second_hint(second)}")
         if request.capability == "video" and self.plan.estimated:
             raise FilmError(f"{request.id}: shot lengths are still estimates; record and measure the recitation first "
                             "(studio.voicecheck, studio.timeline)")
@@ -918,16 +994,22 @@ class Journal:
         What was put on record as charged for the failure no longer says what the attempt costs: its estimate is
         set aside again, unless more than that was charged already. Until the provider's own record is read off
         again (reconcile --charged), the attempt counts against the budget like any other that is under way."""
+        # Counted, on the attempt and on its money, so that a copy of either from before (an earlier version,
+        # another machine) is known for what it is: a failed attempt goes nowhere but on, so the record that went
+        # on is the later one however often the other was written (_place), and a figure read off for the failure
+        # says nothing of it any more (_void). The caller writes the attempt's record next.
+        job["reopened"] = int(job.get("reopened", 0)) + 1
         record = self.ledger.record_for(job["id"])
-        if not record or not record.get("confirmed"):
+        if not record:
             return
+        record["reopened"] = max(int(record.get("reopened", 0)) + 1, job["reopened"])
         price = estimate_of(job)
-        if price is None:
+        if not record.get("confirmed"):
+            pass
+        elif price is None:
             record.update(confirmed=False, price_is_estimate=True, price_unknown=True)
         elif record["amount"] < price:
             record.update(amount=price, confirmed=False, price_is_estimate=True)
-        else:
-            return
         self.ledger.save()
 
     def submitted(self, job: dict, ticket: dict):
@@ -1067,7 +1149,7 @@ ORDER = ("submitting", "rejected", "outcome_unknown", "running", "waiting_for_as
 # Of two sendings of one request, the one followed is the one more likely to end in a result the film can use.
 PROMISE = ("failed", "submitting", "outcome_unknown", "running", "waiting_for_asset", "succeeded")
 MERGED = (("attempts.json", dict), ("spend.json", list), ("accepted.json", dict))
-SECOND = ("second_sending_of", "sent_at", "attempt_state", "job")   # what only the record of a second sending has
+SECOND = ("second_sending_of", "sent_at", "attempt_state", "job", "seen")   # what only the record of a second sending has
 
 
 def _place(job: dict) -> tuple:
@@ -1077,11 +1159,12 @@ def _place(job: dict) -> tuple:
     sent (or may have been) never for one that was only refused; and one that names the provider's job never for
     one that does not know it. Any of those may simply have been written more often - every refusal, every failed
     look at a job and every answer read again is a write - and a job, once on record, is never taken off it, so
-    the record without one cannot be the later word. Then how often it was written, how often refused, and where
-    it stands."""
+    the record without one cannot be the later word. Nor can one that has not gone on from a failure as often
+    (``reopened``): a failed attempt goes nowhere else. Then how often it was written, how often refused, and
+    where it stands."""
     state = job["state"]
-    return (state == "succeeded", state != "rejected", isinstance(job.get("ticket"), dict), int(job.get("rev", 0)),
-            len(job.get("rejections") or []), ORDER.index(state))
+    return (state == "succeeded", state != "rejected", isinstance(job.get("ticket"), dict), int(job.get("reopened", 0)),
+            int(job.get("rev", 0)), len(job.get("rejections") or []), ORDER.index(state))
 
 
 def _two_sendings(a: dict, b: dict) -> bool:
@@ -1090,8 +1173,73 @@ def _two_sendings(a: dict, b: dict) -> bool:
     return a["state"] != "rejected" and b["state"] != "rejected" and a.get("created_at") != b.get("created_at")
 
 
-def _promise(job: dict) -> tuple:
-    return (PROMISE.index(job["state"]), -(job.get("created_at") or 0))     # between equals, the one sent first
+def _promise(job: dict, state: str | None = None) -> tuple:
+    state = state or job["state"]
+    return (PROMISE.index(state) if state in PROMISE else -1, -(job.get("created_at") or 0))    # between equals, the one sent first
+
+
+def _text(record: dict) -> str:
+    """A record as text. Where nothing else tells two records apart, the one that sorts later as text is kept:
+    that says nothing of the records, but two machines that load each other's journal then keep the same one."""
+    return json.dumps(record, sort_keys=True, ensure_ascii=False)
+
+
+def _void(old: dict, new: dict) -> bool:
+    """Whether what ``old`` says a sending was charged says nothing of the sending as ``new`` knows it.
+
+    A figure is read off the provider's record for a sending as it stood then. One read off for a failure does
+    not outlast the failure: once the sending has gone on (its job turned up, its file was taken - counted in
+    ``reopened`` - or it simply is not failed any more), its estimate is what is set aside, on every machine and
+    whichever version is loaded. A figure higher than that estimate is kept all the same: it errs on the careful
+    side."""
+    gone_on = int(old.get("reopened", 0)) < int(new.get("reopened", 0)) or (old["state"] == "failed" and new["state"] != "failed")
+    return gone_on and old["amount"] < new["amount"]
+
+
+def _reading(record: dict) -> tuple:
+    """When a record's figure was read off the provider's record, as far as two records of one sending can be
+    put in order: after how many times the sending went on from a failure, and as which reading (``charged``)."""
+    return int(record.get("reopened", 0)), int(record.get("read", 0))
+
+
+def _supersedes(old: dict, new: dict) -> bool:
+    """Whether the figure ``old`` holds, read off the provider's own record, stands in place of what ``new`` says.
+
+    Not once it is void (``_void``). Over another figure that was read off, only as the later reading. Over an
+    estimate, unless the record with the estimate has been read off later than that - then the figure was known
+    there, and has been put right or withdrawn since; a version of an earlier day does not bring it back."""
+    if not old.get("confirmed") or _void(old, new):
+        return False
+    if new.get("confirmed"):
+        return _reading(old) > _reading(new)
+    return int(old.get("read", 0)) >= int(new.get("read", 0))
+
+
+def _gone_on(new: dict, old: dict | None) -> dict:
+    """``new``, counted as having gone on from a failure as often as ``old`` knows its sending did - and once more
+    where the figure ``old`` holds was read off for a failure that ``new`` has left behind (``_void``).
+
+    What is known of a sending is not unlearned, whichever record its money follows, and a figure that is
+    withdrawn stays withdrawn. Without the count, nothing in ``new`` would say so once its sending has failed
+    again: a copy of ``old`` - a version of an earlier day, another machine's journal - would then put "read off
+    as charged" back in place of what is set aside."""
+    if not old:
+        return new
+    count = int(old.get("reopened", 0)) + bool(old.get("confirmed") and _void(old, new))
+    return new if int(new.get("reopened", 0)) >= count else {**new, "reopened": count}
+
+
+def _stands(a: dict, b: dict) -> dict:
+    """Of two records of what one sending came to, where the attempt's own record does not say which to keep.
+
+    A figure read off the provider's record before an estimate, where it stands in its place (``_supersedes``);
+    of two such figures the later reading, then the higher. Whichever machine does the choosing, the choice is
+    the same, and where nothing else decides the budget errs on the careful side."""
+    if bool(a.get("confirmed")) != bool(b.get("confirmed")):
+        read_off, other = (a, b) if a.get("confirmed") else (b, a)
+        return _gone_on(read_off, other) if _supersedes(read_off, other) else _gone_on(other, read_off)
+    kept = max(a, b, key=lambda r: (_reading(r), r["amount"], _text(r)))
+    return _gone_on(kept, b if kept is a else a)
 
 
 def _second_sending(job: dict, record: dict | None) -> dict:
@@ -1105,10 +1253,69 @@ def _second_sending(job: dict, record: dict | None) -> dict:
                   "price_is_estimate": True, "confirmed": False, "restored": True}
         if price is None:
             record["price_unknown"] = True
+        if job.get("reopened"):
+            record["reopened"] = int(job["reopened"])
     ticket = job.get("ticket")
     return {**record, "attempt_id": f"{job['id']}+{job.get('created_at')!r}", "second_sending_of": job["id"],
             "sent_at": job.get("created_at"), "request_id": job["request"]["id"], "route": job["request"]["route"],
-            "attempt_state": job["state"], "job": ticket if isinstance(ticket, dict) else None}
+            "attempt_state": job["state"], "job": ticket if isinstance(ticket, dict) else None,
+            "seen": list(_place(job))}      # how far along the record was that this was read off
+
+
+def _carried(new: dict, old: dict | None) -> dict:
+    """``new`` with what ``old`` knew of the same sending's cost, where that still holds.
+
+    A figure read off the provider's own record is not replaced by an estimate, nor by an earlier reading -
+    unless it was read off for a failure and the sending has gone on since: what a failure was charged says
+    nothing of a job that was found after all (``_supersedes``)."""
+    if old and _supersedes(old, new):
+        carried = {**new, "amount": old["amount"], "confirmed": True, "price_is_estimate": False}
+        carried.pop("price_unknown", None)
+        for count in ("reopened", "read"):      # the figure comes with when it was read
+            if count in old or count in carried:
+                carried[count] = max(int(old.get(count, 0)), int(carried.get(count, 0)))
+        return carried
+    return _gone_on(new, old)
+
+
+def _caught_up(job: dict, word: dict) -> dict:
+    """A sending's own record, brought up to what was last heard of it: ``word`` is a second-sending record that
+    was read off a later record of the same sending on another machine.
+
+    A journal may follow a sending by a copy of its record from an earlier day (a version of that day was loaded)
+    while it has been told since where the sending stands: its job was found, it failed. The record is not left
+    behind what the journal already knew - a job on record stays on record. A result is the one thing that cannot
+    be caught up with, because its file is on the machine that took it in: there the job is asked after again,
+    where one is known."""
+    state, ticket, seen = word.get("attempt_state"), word.get("job"), list(word.get("seen") or ())
+    if len(seen) != len(_place(job)) or job["state"] == "succeeded":
+        return job
+    if state == "succeeded":
+        if not isinstance(ticket, dict):
+            return job
+        state = "running"
+    elif state not in UNRESOLVED and state != "failed":
+        return job
+    out = {**job, "state": state, "reopened": max(int(job.get("reopened", 0)), int(seen[3])),
+           "rev": max(int(job.get("rev", 0)), int(seen[4]))}
+    if isinstance(ticket, dict):
+        out["ticket"] = ticket
+    if state == "failed":
+        out["error"] = job.get("error") or "failed, as another machine's journal last recorded it"
+    else:
+        out.pop("error", None)
+    if not out["reopened"] and "reopened" not in job:
+        del out["reopened"]
+    return out
+
+
+def _later(a: dict, b: dict) -> dict:
+    """Of two records of one second sending, the one read off the later record of it (``seen``), with what the
+    other knew of its cost carried over; where neither is later, the one that stands (``_stands``)."""
+    seen_a, seen_b = list(a.get("seen") or ()), list(b.get("seen") or ())
+    if seen_a == seen_b:
+        return _stands(a, b)
+    return _carried(a, b) if seen_a > seen_b else _carried(b, a)
 
 
 def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
@@ -1120,13 +1327,24 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
 
     Of two records of one attempt the one that is further along is kept: one whose result is in before any that
     is still open, one that says the request was sent before any that was only refused, and one that names the
-    provider's job before any that does not (``_place``). The money follows the record that is kept. A charge read off the provider's own record is never replaced by an
-    estimate - except one that was read off for a failure the attempt has since gone on from, where the higher
-    figure stands.
+    provider's job before any that does not (``_place``). The money follows the record that is kept. A charge
+    read off the provider's own record is never replaced by an estimate - except one that was read off for a
+    failure the attempt has since gone on from, where the higher figure stands. Of two charges read off, the
+    later reading stands (``_supersedes``): a figure that was put right stays right.
+
+    Where nothing tells two records apart (one step written on each machine in its own words; one record of the
+    attempt and two of its money) the choice is made so that it comes out the same whichever machine makes it
+    (``_text``, ``_stands``): two machines that load each other's journal end with the same records.
 
     Two records that were begun at different times are two sendings: the request left two machines. The one more
     likely to end in a result is followed (``_promise``); the other stays in spend.json under a name of its own
-    (``second_sending_of``), because it may be charged as well.
+    (``second_sending_of``), because it may be charged as well. That record is what this journal last heard of
+    the other sending: its state, its job and its money as they stood in the record it was read off (``seen``
+    says how far along that was). Whenever the sending's own record is met again it is read off anew, so a job
+    found after it was given up is set aside for again here too; and which sending to follow is decided by the
+    latest word either journal has of each. Where the sending that is followed is known here only by an earlier
+    copy of its record (a version of an earlier day was loaded), that record is brought up to the latest word
+    (``_caught_up``): what a journal has learned of a sending it does not unlearn.
 
     Which file answers a request is taken from the saved version only where its record names the file now in
     place and the one here does not.
@@ -1162,17 +1380,40 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
     mine = {name: read(name, kind) for name, kind in MERGED}
     theirs = {name: read(name, kind, saved[name]) if saved.get(name) is not None else kind() for name, kind in MERGED}
 
+    # What either journal has heard of a sending that it does not follow: kept beside the attempt, in spend.json.
+    heard = {}
+    for record in mine["spend.json"] + theirs["spend.json"]:
+        if record.get("second_sending_of") is not None:
+            at = (record["second_sending_of"], record.get("sent_at"))
+            heard[at] = _later(record, heard[at]) if at in heard else record
+
+    def stands_at(job) -> str:
+        """Where a sending stands as far as either journal knows: by its own record, or by what was read off a
+        later record of it on another machine (a job found, a failure) and kept beside the attempt."""
+        word = heard.get((job["id"], job.get("created_at")))
+        if word and isinstance(word.get("attempt_state"), str) and list(word.get("seen") or ()) > list(_place(job)):
+            return word["attempt_state"]
+        return job["state"]
+
     jobs, taken, twice = dict(mine["attempts.json"]), set(), {}
     for key, job in theirs["attempts.json"].items():
         here = jobs.get(key)
         if here is not None and _two_sendings(here, job):
-            better = _promise(job) > _promise(here)
+            better = (_promise(job, stands_at(job)), _text(job)) > (_promise(here, stands_at(here)), _text(here))
             twice[key] = here if better else job        # the sending that is not followed
         else:
-            better = here is None or _place(job) > _place(here)
+            better = here is None or (_place(job), _text(job)) > (_place(here), _text(here))
         if better:
             jobs[key] = job
             taken.add(key)
+    # A sending that is followed by an earlier copy of its record is brought up to the latest word on it.
+    caught = set()
+    for key, job in list(jobs.items()):
+        word = heard.get((key, job.get("created_at")))
+        if word is not None and job["state"] != "rejected" and list(word.get("seen") or ()) > list(_place(job)):
+            jobs[key] = _caught_up(job, word)
+            if jobs[key] is not job:
+                caught.add(key)
 
     ours = {r["attempt_id"]: r for r in mine["spend.json"]}
     other = {r["attempt_id"]: r for r in theirs["spend.json"]}
@@ -1187,19 +1428,21 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
             chosen = b if key in taken else a
             if chosen is None:
                 continue                # set aside again when the journal is next opened (Journal._heal)
+        elif a is not None and b is not None and a.get("second_sending_of") and b.get("second_sending_of"):
+            chosen = _later(a, b)       # a second sending, as each machine last heard of it
+        elif a is not None and b is not None and mine["attempts.json"].get(key) == theirs["attempts.json"].get(key):
+            chosen = _stands(a, b)      # one record of the attempt, two of its money
         else:
             chosen, left = (b, a) if a is None or (b is not None and key in taken) else (a, b)
-            if left and left.get("confirmed") and not chosen.get("confirmed") and not (
-                    left["state"] == "failed" and chosen["state"] != "failed" and left["amount"] < chosen["amount"]):
-                chosen = {**chosen, "amount": left["amount"], "confirmed": True, "price_is_estimate": False}
+            chosen = _carried(chosen, left)
         spend_taken += chosen is not a and chosen != a
         spend.append(chosen)
     at = {r["attempt_id"]: n for n, r in enumerate(spend)}
     for ident, extra in second.items():
         if ident not in at:
             spend.append(extra)
-        elif not spend[at[ident]].get("confirmed") and (extra.get("confirmed") or extra["amount"] > spend[at[ident]]["amount"]):
-            spend[at[ident]] = extra    # the later word on it, unless its charge was read off the provider's record
+        else:       # known as a second sending before: now read off its own record again, where that is the later word
+            spend[at[ident]] = _later(extra, spend[at[ident]])
     # The sending an attempt's record follows is counted under the attempt itself, not a second time.
     followed = {(key, job.get("created_at")) for key, job in jobs.items() if job["state"] != "rejected"}
     doubled = {r["second_sending_of"]: r for r in spend
@@ -1208,10 +1451,18 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
     known = {r["attempt_id"] for r in spend}
     for n, record in enumerate(spend):
         extra = doubled.get(record["attempt_id"])
-        if extra and extra.get("confirmed") and not record.get("confirmed"):
-            spend[n] = {**record, "amount": extra["amount"], "confirmed": True, "price_is_estimate": False}
+        if extra is None:
+            continue
+        if record["attempt_id"] in caught:      # what was kept beside the attempt is the later word on its money too
+            later = {**{k: v for k, v in extra.items() if k not in SECOND}, "attempt_id": record["attempt_id"]}
+            spend[n] = _carried(later, record)
+        else:                                   # what was read off the provider's record for it stands, as above
+            spend[n] = _carried(record, extra)
+    # Where the attempt's own money did not come along, what was kept beside it becomes it - if it still says what
+    # the attempt is: what a failure came to is not what an attempt that has gone on is set aside for (_heal does that).
     spend += [{**{k: v for k, v in extra.items() if k not in SECOND}, "attempt_id": key}
-              for key, extra in doubled.items() if key not in known]
+              for key, extra in doubled.items()
+              if key not in known and (extra["state"] == "failed") == (jobs[key]["state"] == "failed")]
 
     def in_place(record) -> bool:
         try:
@@ -1228,6 +1479,9 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
             slots_taken += 1
 
     merged = {"attempts.json": jobs, "spend.json": spend, "accepted.json": slots}
+    _kept_readable(root / "attempts.json", (k for k, v in jobs.items() if not is_attempt(k, v)))
+    _kept_readable(root / "spend.json", (r.get("attempt_id") for r in spend if not is_spend(r)))
+    _kept_readable(root / "accepted.json", (k for k, v in slots.items() if not is_accepted(k, v)))
     if write:
         for name, _ in MERGED:
             if merged[name] != mine[name] or (name in saved and not (root / name).exists()):

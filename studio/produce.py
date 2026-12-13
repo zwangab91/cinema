@@ -40,7 +40,8 @@ from pathlib import Path
 
 from . import load_film
 from . import plan as planning
-from .journal import RECEIPT_FIELDS, Journal, Unusable, atomic_json, file_hash, inside, is_receipt, lock, settle_hint
+from .journal import (RECEIPT_FIELDS, Journal, Unusable, Unwritable, atomic_json, file_hash, inside, is_receipt, lock,
+                      second_hint, settle_hint)
 from .plan import MAX_TAKE, Plan, prompt_as_sent, request_from
 from .providers import Adapters, Failed, NotSent, Rejected, Response, scrub
 from .routes import CAPABILITIES, FilmError, Route, describe
@@ -89,6 +90,9 @@ class Engine:
         if earlier:     # at an earlier form of this request: still open, and what was set aside for them still held
             row["earlier_attempts"] = [{"attempt_id": j["id"], "state": self._shown(j), "next": self._settles(j)}
                                        for j in earlier]
+        second = self.journal.second_sendings(request.id)
+        if second:      # it left two machines: a sending no attempt's record follows is still open
+            row["second_sendings"] = [self._second(record) for record in second]
         if route.local:
             if state.get("unchecked"):      # not looked at: nothing is said of the file
                 row["next"] = f"python -m studio.produce adopt {film} --only {request.id}"
@@ -445,6 +449,10 @@ class Engine:
                 elif row.get("earlier_attempts"):
                     row.update(state="held", detail="an earlier attempt at this request is still open and may "
                                "still be charged; nothing new is started for it until that one is settled")
+                elif row.get("second_sendings"):
+                    row.update(state="held", detail="this request left two machines, and the sending this journal "
+                               "does not follow is still open: it may still be charged, and may still end in the "
+                               "result. Nothing new is started for it until that one is settled")
                 elif started >= max_new_jobs:
                     row["state"] = "ready"
                 elif kind == "rejected" and not again and self.journal.jobs[state["fingerprint"]].get("refused_by_provider"):
@@ -566,6 +574,11 @@ class Engine:
         for key in ("reported_model", "reported_revision", "source_job_id"):
             if metadata.get(key) is not None and (not isinstance(metadata[key], str) or not metadata[key].strip()):
                 raise FilmError(f"{key} must be text, or left out when the tool did not report it")
+            if metadata.get(key) is not None and self.adapters.clean(metadata[key]) != metadata[key]:
+                # written to the journal as it is given - and the journal is saved with the film
+                raise FilmError(f"the receipt's {key} holds an API key, or a piece of one (eight characters in a row "
+                                "of what GEMINI_API_KEY or FAL_KEY is set to). No key is put on record: take it out "
+                                "of the receipt. Nothing was taken")
         source_job_id = metadata.get("source_job_id")
         if source_job_id and job.get("ticket") and job["ticket"].get("id") != source_job_id:
             raise FilmError("the receipt names another job than the one on record for this attempt")
@@ -580,15 +593,16 @@ class Engine:
     def sent_twice(self) -> list:
         """Sendings of a request that are not the one its attempt's record follows: the request left two machines
         (journal.merge). Each may be charged, and stays in the budget until what it came to is put on record."""
-        rows = []
-        for record in self.journal.ledger.records:
-            if record.get("second_sending_of") and not record.get("confirmed"):
-                rows.append({"id": record["attempt_id"], "request_id": record.get("request_id"),
-                             "attempt_id": record["second_sending_of"], "job": (record.get("job") or {}).get("id"),
-                             "state": record.get("attempt_state"), "unit": record["unit"], "set_aside": record["amount"],
-                             "next": "what the provider's own record shows it was charged (0 if nothing): "
-                                     f"reconcile --job {record['attempt_id']} --charged AMOUNT"})
-        return rows
+        return [self._second(record) for record in self.journal.ledger.records
+                if record.get("second_sending_of") and not record.get("confirmed")]
+
+    @staticmethod
+    def _second(record: dict) -> dict:
+        """A sending no attempt's record follows, as the person sees it."""
+        return {"id": record["attempt_id"], "request_id": record.get("request_id"),
+                "attempt_id": record["second_sending_of"], "job": (record.get("job") or {}).get("id"),
+                "state": record.get("attempt_state"), "unit": record["unit"], "set_aside": record["amount"],
+                "next": second_hint(record)}
 
     def reconcile(self, job_id: str, *, ticket=None, failed=False, amount=None) -> dict:
         """Settle an attempt from the provider's own record: its job, that it failed, or what it was charged."""
@@ -751,6 +765,9 @@ def main(argv=None) -> int:
                   f"{' ...' if len(troubled) > 6 else ''}); each row says why under \"error\"", file=sys.stderr)
             return 1
         return 0
+    except Unwritable:      # a fault of the studio's own, met before it reached the journal
+        print(scrub(traceback.format_exc()), file=sys.stderr)
+        return 3
     except (FilmError, OSError, ValueError) as e:
         print(scrub(f"studio.produce: {e}"), file=sys.stderr)
         return 2

@@ -260,12 +260,16 @@ def collect(film_dir: str, work: str, slug: str, extra_renders=()) -> Plan:
     renders = [p.format(slug=slug) for p in RENDERS]
     # The journal's three files are read as one: never between two of them while a command is writing them
     # (docs/MODELS.md). A version saved half way through a request would say it was never answered.
+    # Only read: the folder that is saved is not written to, and may be one that cannot be.
     held = contextlib.ExitStack()
     if any(rel in JOURNAL for rel in local):
         try:
-            held.enter_context(journal.lock_at(work))
+            held.enter_context(journal.reading_at(work))
         except FilmError as e:
             raise StoreError(409, f"{e}") from None
+        except OSError as e:
+            raise StoreError(403, f"{work}: the journal's lock cannot be read ({type(e).__name__}), so it is not "
+                                  "known whether a command is writing the journal; nothing was saved") from None
     with held:
         for rel in sorted(local):
             text = _text(os.path.join(work, rel)) if rel in WORK_RECORDS else None
