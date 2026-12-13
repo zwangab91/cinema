@@ -79,7 +79,7 @@ MEDIA = ("stills/*.png", "stills/old/*.png", "depth/*.npz", "flow/*.npy", "voice
          # takes set aside when another was put in their place, and what providers returned, as it came
          "voice/raw/old/*.wav", "score/takes/old/*.wav", "clips/old/*.mp4", "journal/media/*",
          "journal/receipts/*.json", "journal/handoffs/*.json", "journal/conditioning/*.mp3",
-         "journal/conditioning/*.json")
+         "journal/conditioning/*.json", "journal/answers/*.json", "journal/answers/*.sse")
 RENDERS = ("mix/*.wav", "out/{slug}.mp4")
 TEMP = ("mix/premaster.wav",)
 TEXT = (".json", ".md", ".txt", ".py", ".srt")  # a plain folder's top-level files of these kinds are its records

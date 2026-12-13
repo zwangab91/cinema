@@ -137,7 +137,7 @@ class Gemini:
         if response.status_code in REFUSALS:
             raise Rejected(f"Gemini refused the request (HTTP {response.status_code}){_reason(response)}")
         if response.status_code != 200:
-            raise FilmError(f"Gemini answered HTTP {response.status_code}; nothing is sent again by itself")
+            raise FilmError(f"Gemini answered HTTP {response.status_code}{_reason(response)}; nothing is sent again by itself")
         return response
 
     def interaction(self, ticket_id: str) -> dict:
@@ -179,8 +179,17 @@ class Fal:
             if parsed.scheme != "https" or parsed.hostname != FAL_QUEUE:
                 raise FilmError("fal's job addresses must be on its own HTTPS queue host")
 
-    def submit(self, endpoint: str, args: dict) -> dict:
+    def submit(self, endpoint: str, args: dict) -> Response:
+        """Put a request in fal's queue. A refusal or a non-answer raises; the answer itself is read by ``ticket``."""
         response = self.http.post(f"https://{FAL_QUEUE}/{endpoint}", args, headers=self.headers(), timeout=120)
+        if response.status_code in REFUSALS:
+            raise Rejected(f"fal refused the request (HTTP {response.status_code}){_reason(response)}")
+        if not 200 <= response.status_code < 300:
+            raise FilmError(f"fal answered HTTP {response.status_code}; nothing is sent again by itself")
+        return response
+
+    def ticket(self, response: Response) -> dict:
+        """The job fal's answer to a submission names."""
         ticket = _answer(response, "fal", sent=True)
         if not isinstance(ticket, dict) or not ticket.get("request_id"):
             raise FilmError("fal took the request but gave no job id")
@@ -245,6 +254,8 @@ def _why_not(answer: dict) -> str:
 def output_media(value, kind: str):
     """The first block of generated video or audio in an Interactions answer, wherever it sits."""
     if isinstance(value, dict):
+        if value.get("type") == "user_input":      # what was sent, not what was made
+            return None
         for key in (f"output_{kind}", f"output{kind.capitalize()}"):
             if isinstance(value.get(key), dict):
                 return value[key]
@@ -464,6 +475,17 @@ class Adapters:
         return receipt
 
     # ---- sending
+    @staticmethod
+    def shape(request, route) -> tuple:
+        """(provider, the kind of answer the request gets, whether that answer comes as a stream)."""
+        if route.provider == "fal":
+            return "fal", "job", False
+        if request.capability == "video":
+            return "gemini", "video", False
+        if request.capability == "music" and route.transport.get("surface") == "interactions":
+            return "gemini", "song", False
+        return "gemini", "content", request.capability == "music"
+
     def build(self, request, route, job) -> dict:
         """The request as it will be sent. Everything that can fail on this machine fails here, before anything is sent."""
         self.check_access(route)
@@ -480,10 +502,10 @@ class Adapters:
                         raise FilmError(f"{f['path']} changed after the request was prepared")
                     urls[name].append(self.fal.upload(raw, f["mime_type"]))
             self.fal.headers()
-            return {"provider": "fal", "kind": request.capability, "endpoint": prepared["endpoint_id"],
-                    "body": bind(prepared, urls)}
+            return {"provider": "fal", "endpoint": prepared["endpoint_id"], "body": bind(prepared, urls)}
         self.gemini.headers()
-        if request.capability == "video":
+        kind, streaming = self.shape(request, route)[1:]
+        if kind == "video":
             if any(key.startswith("part:") for key in request.references):
                 raise FilmError(f"{request.id}: {route.name} takes no voice recording")
             inputs = [{"type": "image", "mime_type": mime, "data": base64.b64encode(raw).decode()}
@@ -493,9 +515,9 @@ class Adapters:
                     "response_format": {"type": "video", "aspect_ratio": request.settings["aspect_ratio"],
                                         "duration": f"{request.ask['seconds']:g}s",
                                         "resolution": request.settings["resolution"]}}
-            return {"provider": "gemini", "kind": "video", "path": "/v1beta/interactions", "body": body, "timeout": 900}
-        if request.capability == "music" and route.transport.get("surface") == "interactions":
-            return {"provider": "gemini", "kind": "song", "path": "/v1beta/interactions",
+            return {"provider": "gemini", "path": "/v1beta/interactions", "body": body, "timeout": 900}
+        if kind == "song":
+            return {"provider": "gemini", "path": "/v1beta/interactions",
                     "body": {"model": route.native_model, "input": request.prompt},
                     "headers": {"Api-Revision": API_REVISION}, "timeout": 900}
         parts = []
@@ -518,36 +540,63 @@ class Adapters:
         body = {"contents": [{"role": "user", "parts": parts}]}
         if config is not None:
             body["generationConfig"] = config
-        streaming = request.capability == "music"
         method = "streamGenerateContent?alt=sse" if streaming else "generateContent"
-        return {"provider": "gemini", "kind": "content", "path": f"/v1beta/models/{route.native_model}:{method}",
-                "body": body, "streaming": streaming, "timeout": 600}
+        return {"provider": "gemini", "path": f"/v1beta/models/{route.native_model}:{method}", "body": body, "timeout": 600}
 
     def send(self, request, route, job, built: dict) -> dict:
-        """Send a built request, once: {"ticket": the provider's job} or {"receipt": its saved result}."""
+        """Send a built request, once, and read the answer: {"ticket": the provider's job} or {"receipt": its saved
+        result}. An answer that arrives and cannot be read is kept as it came."""
         if built["provider"] == "fal":
-            ticket = self.fal.submit(built["endpoint"], built["body"])
+            response = self.fal.submit(built["endpoint"], built["body"])
+        else:
+            response = self.gemini.post(built["path"], built["body"], timeout=built["timeout"], **built.get("headers", {}))
+        try:
+            return self.read(request, route, job, response)
+        except Exception as e:
+            # It answered, it may have charged, and this answer comes only once. So it is kept, to be read again
+            # (resume) or to have what is usable in it taken by hand (import). Nothing is sent a second time.
+            why = str(e) if isinstance(e, FilmError) else f"the answer could not be read ({type(e).__name__}: {e})"
+            raise FilmError(f"{why[:300]}{self.keep(request, route, job, response)}") from None
+
+    def read(self, request, route, job, response: Response) -> dict:
+        """What a provider's answer to a request comes to. Also reads an answer kept from an earlier run."""
+        provider, kind, streaming = self.shape(request, route)
+        if provider == "fal":
+            ticket = self.fal.ticket(response)
             return {"ticket": {"provider": "fal", "id": ticket["request_id"], **ticket}}
-        response = self.gemini.post(built["path"], built["body"], timeout=built["timeout"], **built.get("headers", {}))
-        if built["kind"] == "content":
-            return {"receipt": self._content_output(request, route, job, response, built["streaming"])}
+        if kind == "content":
+            return {"receipt": self._content_output(request, route, job, response, streaming)}
         try:
             answer = response.json()
         except ValueError:
             raise FilmError("Gemini answered with something that is not JSON") from None
-        if built["kind"] == "video":
-            if not isinstance(answer, dict) or not answer.get("id"):
-                raise FilmError("Gemini took the video request but gave no interaction id")
-            return {"ticket": {"provider": "gemini", "id": answer["id"]}}
-        audio = output_media(answer, "audio")
-        if audio:
-            return {"receipt": self._interaction_output(request, route, job, answer, audio)}
-        if isinstance(answer, dict) and answer.get("id"):   # not there yet, or over without music: asked after like any job
-            return {"ticket": {"provider": "gemini", "id": answer["id"]}}
-        raise FilmError("Gemini's answer held no music and no job to ask after")
+        ident = answer.get("id") if isinstance(answer, dict) else None
+        block = output_media(answer, "video" if kind == "video" else "audio")
+        if block:       # made while the request waited: the result is in the answer itself
+            try:
+                return {"receipt": self._interaction_output(request, route, job, answer, block)}
+            except Exception:
+                if not ident:
+                    raise       # with a job on record, the result is asked after there instead
+        if ident:               # not there yet, or over without a result: asked after like any job
+            return {"ticket": {"provider": "gemini", "id": ident}}
+        raise FilmError("Gemini's answer held no result and no job to ask after")
 
-    def submit(self, request, route, job) -> dict:
-        return self.send(request, route, job, self.build(request, route, job))
+    def answer_file(self, request, route, job) -> Path:
+        """Where an answer the studio could not read is kept."""
+        return self.work / FOLDER / "answers" / f"{job['id']}.{'sse' if self.shape(request, route)[2] else 'json'}"
+
+    def keep(self, request, route, job, response: Response) -> str:
+        target = self.answer_file(request, route, job)
+        try:
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                tmp = target.with_name(f".{target.name}.tmp")
+                tmp.write_bytes(response.content)
+                tmp.replace(target)
+        except OSError:
+            return ""           # why it could not be read is the error to report
+        return f"; the answer is kept as {target.relative_to(self.work).as_posix()}"
 
     def _content_output(self, request, route, job, response: Response, streaming: bool) -> dict:
         try:

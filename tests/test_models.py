@@ -727,6 +727,47 @@ class GeminiRoutes(Studio):
         self.assertEqual(len(self.http.calls), 1)
         self.assertEqual((self.spend()["image:A01"]["state"], self.spend()["image:A01"]["amount"]), ("accepted", IMAGE_PRICE))
 
+    def test_an_answer_the_studio_cannot_read_is_kept_and_read_again_without_asking(self):
+        self.choose(image_model="gemini:gemini-nano-banana-3")
+        self.allow(budgets={"gemini_usd": 5})
+        answer = gemini_picture()(None)
+        self.http.on("POST", ":generateContent$", answer)
+        with mock.patch.object(Adapters, "_content_output", side_effect=KeyError("candidates")):   # a reader with a fault
+            with self.assertRaises(FilmError) as caught:
+                self.run_("image:A01")
+        attempt = self.job_of("image:A01")
+        self.assertIn(f"could not be read (KeyError: 'candidates'); the answer is kept as journal/answers/{attempt}.json",
+                      str(caught.exception))
+        self.assertEqual((self.work / f"journal/answers/{attempt}.json").read_bytes(), answer.content)   # as it came
+        self.assertEqual((self.states()["image:A01"], self.spend()["image:A01"]["state"]), ("outcome_unknown", "reserved"))
+        row = self.run_("image:A01")["image:A01"]    # the reader put right: the kept answer is read; nothing is asked
+        self.assertEqual((row["state"], row["file"]), ("succeeded", "stills/A01.png"))
+        self.assertEqual(len(self.http.calls), 1)
+        self.assertEqual((self.spend()["image:A01"]["state"], self.spend()["image:A01"]["amount"]), ("accepted", IMAGE_PRICE))
+
+    def test_two_pictures_where_one_was_asked_for_are_kept_for_the_maker_to_choose_from(self):
+        self.choose(image_model="gemini:gemini-nano-banana-3")
+        self.allow(budgets={"gemini_usd": 5})
+        one, two = picture("one", (1344, 756)), picture("two", (1344, 756))
+        self.http.on("POST", ":generateContent$", ok({"candidates": [{"content": {"parts": [
+            {"inlineData": {"mimeType": "image/png", "data": b64(one)}},
+            {"inlineData": {"mimeType": "image/png", "data": b64(two)}}]}}]}))
+        with self.assertRaises(FilmError) as caught:
+            self.run_("image:A01")
+        self.assertIn("several results where one was asked for", str(caught.exception))
+        attempt = self.job_of("image:A01")
+        row = self.run_("image:A01")["image:A01"]    # read again, and still two: the studio does not choose
+        self.assertEqual((row["state"], row["kept_answer"]), ("outcome_unknown", f"journal/answers/{attempt}.json"))
+        self.assertIn("still cannot be read (Gemini returned several results", row["error"])
+        self.assertIn(f"import {planning._film_arg(self.film)} --job {attempt} --file FILE", row["next"])
+        kept = json.loads((self.work / f"journal/answers/{attempt}.json").read_text())
+        chosen = self.put("incoming/chosen.png", base64.b64decode(kept["candidates"][0]["content"]["parts"][1]["inlineData"]["data"]))
+        done = self.do("import_asset", attempt, chosen)
+        self.assertEqual((done["state"], done["file"]), ("succeeded", "stills/A01.png"))
+        self.assertEqual((self.work / done["original"]).read_bytes(), two)
+        self.assertEqual((self.states()["image:A01"], self.spend()["image:A01"]["state"]), ("accepted", "accepted"))
+        self.assertEqual(len(self.http.calls), 1)
+
     def test_voices(self):
         self.choose(speech_model="gemini:gemini-3.8-flash-tts", voices={"libai": "Charon", "friend": "Fenrir"})
         self.allow(budgets={"gemini_usd": 5})
@@ -880,6 +921,25 @@ class GeminiRoutes(Studio):
             self.assertEqual(call["follow"], not own)
         self.assertEqual(self.http.sent("GET", "storage.example.test")[0]["headers"], {})
 
+    def test_a_clip_that_comes_with_the_answer_is_taken_from_it(self):
+        self.choose(clip_model="gemini:gemini-omni-1.2-flash", overrides={"video:A03": LOCAL["video"], "video:A06": LOCAL["video"]})
+        self.allow(budgets={"gemini_usd": 5})
+        self.local()
+        film_clip = clip(6, (1280, 720), 30, sound=True).read_bytes()
+        sent_along = clip(4, (640, 360), 30).read_bytes()
+        self.http.on("POST", "/v1beta/interactions$", ok({     # the answer as Google's guide gives it for REST
+            "steps": [{"type": "user_input", "content": [{"type": "video", "mime_type": "video/mp4", "data": b64(sent_along)},
+                                                         {"type": "text", "text": "..."}]},
+                      {"type": "thought", "content": [{"text": "...", "type": "thought"}]},
+                      {"type": "model_output", "content": [{"type": "video", "mime_type": "video/mp4", "data": b64(film_clip)}]}],
+            "id": "v1_abc", "status": "completed", "model": "gemini-omni-1.2-flash", "object": "interaction"}))
+        row = self.run_("video:A01")["video:A01"]
+        self.assertEqual((row["state"], row["file"]), ("succeeded", "clips/A01.mp4"))
+        self.assertEqual((self.work / row["original"]).read_bytes(), film_clip)     # what was made, not what was sent
+        self.assertEqual(len(self.http.calls), 1)                                   # and not fetched a second time
+        record = self.saved("accepted.json")["video:A01"]
+        self.assertEqual((record["source_job_id"], record["reported_model"]), ("v1_abc", "gemini-omni-1.2-flash"))
+
 
 # ------------------------------------------------------------------------------------------------ fal
 class FalRoutes(Studio):
@@ -938,6 +998,19 @@ class FalRoutes(Studio):
         self.assertEqual({k: v for k, v in self.states().items() if v != "accepted"},
                          {k: "missing" for k in ("video:A04", "video:A05", "video:A06")})
 
+    def test_an_attempt_under_way_is_never_started_a_second_time(self):
+        self.http.on("POST", FAL_QUEUE, fal_job(1), fal_job(2))
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "running")
+        with lock(self.film.SLUG):                  # run would ask after it; whoever starts it instead is refused
+            engine = self.engine()
+            assets, _ = engine.journal.survey()
+            request = engine.plan.request("video:A01")
+            with self.assertRaises(FilmError) as caught:
+                engine._start(request, engine.plan.routes[request.route], assets, False)
+        self.assertIn("already running", str(caught.exception))
+        self.assertEqual(len(self.http.sent("POST")), 1)
+        self.assertEqual((self.states()["video:A01"], self.spend()["video:A01"]["state"]), ("running", "submitted"))
+
     def test_a_submission_without_an_answer_is_never_repeated(self):
         self.http.on("POST", FAL_QUEUE, Unreachable("no answer from queue.fal.run: TimeoutError"), fal_job(7))
         self.http.on("GET", f"{FAL_JOB}r7/status$", ok({"status": "COMPLETED"}))
@@ -958,6 +1031,21 @@ class FalRoutes(Studio):
         # the provider's own record shows the job after all
         ticket = {"provider": "fal", "id": "r7", "status_url": f"{FAL_JOB}r7/status", "response_url": f"{FAL_JOB}r7"}
         self.assertEqual(self.do("reconcile", row["attempt_id"], ticket=ticket)["state"], "running")
+        self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "succeeded")
+        self.assertEqual(len(self.http.sent("POST")), 1)
+
+    def test_an_answer_without_a_job_is_kept_and_settled_from_fals_own_record(self):
+        self.http.on("POST", FAL_QUEUE, ok({"detail": "accepted"}))
+        self.http.on("GET", f"{FAL_JOB}r7/status$", ok({"status": "COMPLETED"}))
+        with self.assertRaises(FilmError) as caught:
+            self.run_("video:A01")
+        attempt = self.job_of("video:A01")
+        self.assertIn(f"gave no job id; the answer is kept as journal/answers/{attempt}.json", str(caught.exception))
+        self.assertEqual(json.loads((self.work / f"journal/answers/{attempt}.json").read_text()), {"detail": "accepted"})
+        row = self.run_("video:A01")["video:A01"]
+        self.assertEqual((row["state"], len(self.http.sent("POST"))), ("outcome_unknown", 1))
+        ticket = {"provider": "fal", "id": "r7", "status_url": f"{FAL_JOB}r7/status", "response_url": f"{FAL_JOB}r7"}
+        self.assertEqual(self.do("reconcile", attempt, ticket=ticket)["state"], "running")
         self.assertEqual(self.run_("video:A01")["video:A01"]["state"], "succeeded")
         self.assertEqual(len(self.http.sent("POST")), 1)
 
@@ -1199,7 +1287,9 @@ class Handoff(Studio):
         made_elsewhere = self.put("incoming/runway.mp4", clip(6, (1280, 720), 30, sound=True))
         for wrong, receipt in ((self.put("incoming/p.png", picture("no clip")), None), (clip(3), None),
                                (made_elsewhere, {"cost": 70}), (made_elsewhere, {"confirmed": "yes"}),
-                               (made_elsewhere, {"confirmed": True}), (made_elsewhere, {"reported_model": ""})):
+                               (made_elsewhere, {"confirmed": True}), (made_elsewhere, {"reported_model": ""}),
+                               # nobody speaks in this shot: a receipt naming a recording is another clip's receipt
+                               (made_elsewhere, {"synced_audio_hashes": {"part:libai_intro": "0" * 64}})):
             with self.assertRaises(FilmError):
                 self.do("import_asset", attempt, wrong, receipt)
         with self.assertRaises(FilmError):

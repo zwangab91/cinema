@@ -286,10 +286,12 @@ class StoreTest(Base):
         files = {"journal/media/video-A01.0123456789abcdef.mp4": blob("as it came", 800),
                  "journal/receipts/ab12.json": '{"amount": 1}', "journal/handoffs/ab12.json": '{"attempt_id": "ab12"}',
                  "journal/conditioning/ab12.mp3": blob("guide", 200), "journal/conditioning/ab12.json": "{}",
+                 "journal/answers/cd34.json": '{"candidates": []}', "journal/answers/ef56.sse": "data: {}\n\n",
                  "clips/old/A01.1.mp4": blob("clip before", 600), "voice/raw/old/u01_t0.1.wav": blob("raw before", 300),
                  "score/takes/old/M1_s1.1.wav": blob("M1 before", 300), "stills/old/A01.1.png": blob("frame before", 400)}
         scratch = {"journal/hashes.json": "{}", "journal/requests.json": "{}"}
-        for rel, data in {**records, **files, **scratch, "journal/.lock": "", "journal/media/.asset-x1": "half"}.items():
+        for rel, data in {**records, **files, **scratch, "journal/.lock": "", "journal/media/.asset-x1": "half",
+                          "journal/answers/.cd34.json.tmp": "half"}.items():
             write(self.work, rel, data)
         p = self.plan()
         self.assertEqual(sorted(set(p.records) - set(before.records)), sorted(records))

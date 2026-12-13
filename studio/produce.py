@@ -30,7 +30,7 @@ from . import load_film
 from . import plan as planning
 from .journal import RECEIPT_FIELDS, Journal, Unusable, atomic_json, file_hash, inside, lock
 from .plan import Plan, request_from
-from .providers import Adapters, Failed, Rejected
+from .providers import Adapters, Failed, Rejected, Response
 from .routes import CAPABILITIES, FilmError, Route, describe
 
 
@@ -91,7 +91,13 @@ class Engine:
             elif kind == "failed":
                 row["next"] = f"a new take: PRODUCTION['takes'][{request.id!r}] = {request.take + 1}"
             elif kind == "outcome_unknown":
-                row["next"] = f"python -m studio.produce reconcile {film} --job {state['attempt_id']} (--ticket FILE | --failed)"
+                attempt = state["attempt_id"]
+                kept = self._kept(self.journal.jobs[attempt])
+                row["next"] = f"python -m studio.produce reconcile {film} --job {attempt} (--ticket FILE | --failed)"
+                if kept:    # an answer did come: what is usable in it can be taken by hand
+                    row["kept_answer"] = kept.relative_to(self.journal.work).as_posix()
+                    row["next"] = (f"take what is usable in the kept answer: python -m studio.produce import {film} "
+                                   f"--job {attempt} --file FILE   or settle the attempt: {row['next']}")
             elif kind in ("waiting_for_asset", "review"):
                 row["next"] = f"python -m studio.produce import {film} --job {state['attempt_id']} --file FILE --receipt FILE"
         return row
@@ -168,6 +174,20 @@ class Engine:
         """Where a provider's answer to an attempt is written down once its file is saved (providers.save_output)."""
         return self.journal.root / "receipts" / f"{job_id}.json"
 
+    def _kept(self, job) -> Path | None:
+        """An answer to this attempt that arrived and could not be read, kept as it came (providers.keep)."""
+        if job.get("execution") != "api":
+            return None
+        path = self.adapters.answer_file(request_from(job["request"]), Route(**job["route_spec"]), job)
+        return path if path.is_file() else None
+
+    def _took(self, job, output: dict):
+        """What a provider answered: its job goes on record to be asked after, or its saved result is taken in."""
+        if output.get("ticket"):
+            self.journal.submitted(job, output["ticket"])
+        else:
+            self._receipt(job, output["receipt"])
+
     def _report(self, job) -> dict:
         row = {"attempt_id": job["id"], "request_id": job["request"]["id"], "route": job["request"]["route"],
                "state": job["state"]}
@@ -194,8 +214,20 @@ class Engine:
             # The provider's answer was saved, but the command ended before it was taken in: that is done now.
             self._receipt(job, json.loads(self._saved(job_id).read_text()))
         elif job["state"] in ("submitting", "outcome_unknown"):
-            raise FilmError(f"{job['request']['id']}: whether the request arrived is not known; look at the provider's "
-                            f"own record of it, then: reconcile --job {job_id} (--ticket FILE | --failed)")
+            kept = self._kept(job)
+            if not kept:
+                raise FilmError(f"{job['request']['id']}: whether the request arrived is not known; look at the "
+                                f"provider's own record of it, then: reconcile --job {job_id} (--ticket FILE | --failed)")
+            # An answer did arrive and could not be read then. It is read again, as the studio reads such answers
+            # now; nothing is sent.
+            try:
+                output = self.adapters.read(request_from(job["request"]), Route(**job["route_spec"]), job,
+                                            Response(200, {}, kept.read_bytes()))
+            except Exception as e:
+                why = str(e) if isinstance(e, FilmError) else f"{type(e).__name__}: {e}"
+                raise FilmError(f"{job['request']['id']}: the answer that came still cannot be read ({why[:180]}); it "
+                                f"is kept as {kept.relative_to(self.journal.work).as_posix()}") from None
+            self._took(job, output)
         elif job["state"] == "running" and job.get("execution") == "api":
             # A job a connected tool started is collected through that tool, then imported: never asked for here.
             request, route = request_from(job["request"]), Route(**job["route_spec"])
@@ -235,7 +267,8 @@ class Engine:
                 row["state"] = "cached"
             elif route.local or kind in ("blocked", "unfit", "changed", "lost", "failed"):
                 pass    # not this command's to move: the row says what would
-            elif kind == "outcome_unknown" and not self._saved(state["attempt_id"]).exists():
+            elif kind == "outcome_unknown" and not self._saved(state["attempt_id"]).exists() \
+                    and not self._kept(self.journal.jobs[state["attempt_id"]]):
                 pass    # nor this: only the provider's own record can settle it (reconcile)
             elif kind == "made":
                 self.journal.install(self.journal.jobs[state["attempt_id"]], state["fingerprint"])
@@ -281,10 +314,7 @@ class Engine:
             raise
         # From here on the provider has answered; a result it returned is already saved with its receipt, and is
         # taken in from there by the next run or resume if this command ends before it is.
-        if output.get("ticket"):
-            self.journal.submitted(job, output["ticket"])
-        else:
-            self._receipt(job, output["receipt"])
+        self._took(job, output)
         return self._report(job)
 
     def _hand_off(self, request, route, job) -> dict:

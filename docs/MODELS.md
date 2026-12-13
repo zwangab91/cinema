@@ -177,6 +177,11 @@ Before a request is sent, its intent is written to `journal/attempts.json` and i
   `reconcile --job ATTEMPT --ticket FILE` (the job exists: `{"provider": "fal", "id": ..., "status_url": ...,
   "response_url": ...}` or `{"provider": "gemini", "id": ...}`) or `--failed`, with `--charged AMOUNT` when the
   record shows what was charged.
+- **An answer that came and could not be read** (two pictures where one was asked for, a kind of file the studio
+  does not know, a shape its reader trips over) is the same `outcome_unknown`, but the answer is not thrown away:
+  it may have been paid for and it comes only once, so it is kept as it came in `journal/answers/<attempt>.json`
+  (`.sse` for a stream). `run` and `resume` read it again, which settles it once the reader has been put right,
+  and what is usable in it can be taken by hand with `import --job ATTEMPT --file FILE`.
 - **Refused outright** (HTTP 400, 401, 403, 404, 405, 413, 415, 422, 429), or the request could not even be put
   together: `rejected`. Nothing was started, what was set aside is released, and it may be sent again.
 - **The job failed** at the provider, or what it returned is not usable media or is too short for the cut:
@@ -197,6 +202,7 @@ attempts.json            every request that was started: state, the provider's j
 spend.json               what was set aside and what was charged, per unit
 accepted.json            which file answers which request: route asked for, model reported, hashes, measurements
 receipts/<attempt>.json  what a provider's answer was saved as, with the usage it reported
+answers/<attempt>.json   an answer the studio could not read when it came, as it came (.sse for a stream)
 handoffs/<attempt>.json  a request written out for a connected tool or a person
 media/<request>.<hash16>.<ext>       every file a provider returned or a person imported, as it came
 conditioning/<attempt>.mp3 + .json   the timed voice guide a speaking clip was made to, and its recipe
@@ -299,7 +305,7 @@ path has not been tried yet.
 
 `studio.store` (docs/STORAGE.md) keeps the journal with the film: `production.json`, `journal/attempts.json`,
 `spend.json` and `accepted.json` as records of each version; `journal/media/`, `receipts/`, `handoffs/`,
-`conditioning/` and the `old/` folders as files that are never overwritten. `journal/hashes.json` and
+`conditioning/`, `answers/` and the `old/` folders as files that are never overwritten. `journal/hashes.json` and
 `journal/requests.json` are rebuilt and not saved.
 
 ## Status (December 2026)
@@ -309,13 +315,13 @@ requests), `studio/journal.py` (attempts, spending, accepted files), `studio/pro
 `studio/produce.py` (the commands). The steps `stills`, `voice`, `score`, `face` and `motion` leave other routes'
 work alone; the end credits follow the routes; the store keeps the journal.
 
-**Checked, offline** (`python -m unittest tests.test_models`: 63 tests against recorded provider answers and real
+**Checked, offline** (`python -m unittest tests.test_models`: 68 tests against recorded provider answers and real
 pictures, sound and video made with ffmpeg, on a six-shot film in `tests/demo_film.py`): refusal of a wrong
 capability, too many references and a wrong duration before anything is sent; silent shots, a speaking close-up
 and a shot with an off-camera speaker; the selected recording required, timed and checked; export to and import
 from a connected tool, and refusal in unattended mode; a job taken up again without being sent again; an
-unanswered submission never repeated; separate budget units and the dollar ceiling; takes measured against the
-cut; a changed frame, recording or cue remaking only what depends on it; and a cut assembled by ffmpeg from clips
+unanswered submission never repeated; an answer that cannot be read kept and read again without asking; separate
+budget units and the dollar ceiling; takes measured against the cut; a changed frame, recording or cue remaking only what depends on it; and a cut assembled by ffmpeg from clips
 of three makers (the local step, fal, a connected tool). Building the plan of 《梦游天姥吟留别》 loads no model library
 and opens no connection.
 
@@ -386,7 +392,11 @@ the pictures, voices, music and motion are like. Human review decides that; pass
   Lyria 3 models legacy and name `lyria-3.5` as the replacement for `lyria-3-pro-preview`, at the same price; no
   shutdown date is announced for either Lyria 3 model. It is asked for the same way.
 - **`gemini:gemini-omni-1.2-flash`**: 3 to 15 seconds (Google's guide; the reference catalog says 2) and one
-  starting picture.
+  starting picture. When the answer to the request already holds the clip (Google's guide shows it does, for a
+  request that waits), the clip is taken from it; the reference code always asks after the interaction instead.
+- **An answer that cannot be read is kept** (`journal/answers/`) and read again later; the reference code drops it.
+- **Parts a picture model marks as its thinking are not results**, as in Google's guide; the reference code takes
+  every inline part.
 - **`fal:seedance-2.5`** also sends the shot's second key frame as the last frame (`end_image_url` in fal's
   published schema).
 - **A `rejected` state** beside `failed`, for a request the provider refused outright or that was never sent: it

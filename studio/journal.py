@@ -587,8 +587,9 @@ class Journal:
             if existing["state"] == "failed":
                 raise FilmError(f"{request.id}: its attempt failed; a new attempt needs a new take "
                                 f"(PRODUCTION['takes'][{request.id!r}] = {request.take + 1})")
-            if existing["state"] != "rejected":
-                return existing
+            if existing["state"] != "rejected":     # under way or over: asked after, never started a second time
+                raise FilmError(f"{request.id}: its attempt is already {existing['state'].replace('_', ' ')}; ask after "
+                                f"it (resume --job {existing['id']}), it is not sent again")
         self.approved()
         if any(j["request"]["id"] == request.id and j["state"] in ("submitting", "outcome_unknown", "running")
                for j in self.jobs.values()):
@@ -662,6 +663,9 @@ class Journal:
         if request.fingerprint(job["inputs"]) != job["id"]:
             raise FilmError(f"{request.id}: the attempt's record no longer matches what it was made from")
         spoken = {key: job["inputs"][key]["sha256"] for key in request.references if key.startswith("part:")}
+        if not spoken and synced_audio_hashes:
+            raise FilmError(f"{request.id}: nobody speaks on camera in this request, but its receipt names a recording "
+                            "it was made to (synced_audio_hashes); that receipt belongs to another request")
         if spoken and synced_audio_hashes != spoken:
             raise FilmError(f"{request.id}: someone speaks in this clip; its receipt has to name the recording it was "
                             f"made to, after the clip was looked at: \"synced_audio_hashes\": {json.dumps(spoken)}")
