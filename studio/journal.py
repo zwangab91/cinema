@@ -890,8 +890,10 @@ MERGED = (("attempts.json", dict), ("spend.json", list), ("accepted.json", dict)
 
 
 def _place(job: dict) -> tuple:
-    """How far along a record of an attempt is: how often it was written, how often refused, where it stands."""
-    return (int(job.get("rev", 0)), len(job.get("rejections") or []), ORDER.index(job["state"]))
+    """How far along a record of an attempt is: whether its result is in, then how often it was written, how often
+    refused, and where it stands. A result that is in is never given up for a record that is still asking: that
+    one may only have been written more often (every failed look at a job is a write)."""
+    return (job["state"] == "succeeded", int(job.get("rev", 0)), len(job.get("rejections") or []), ORDER.index(job["state"]))
 
 
 def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
@@ -900,8 +902,9 @@ def merge(work: Path, saved: dict, *, write: bool = True) -> dict:
     A journal says what was sent and what it cost. That does not go back to an earlier day when a film's files
     do: an attempt on record here stays on record, with what was set aside for it, and an attempt only the saved
     version knows (another machine's) is added. Of two records of one attempt the one that is further along is
-    kept, and a confirmed charge is never replaced by an estimate. Which file answers a request is taken from the
-    saved version only where its record names the file now in place and the one here does not.
+    kept (one whose result is in before any that is still open), and a confirmed charge is never replaced by an
+    estimate. Which file answers a request is taken from the saved version only where its record names the file
+    now in place and the one here does not.
 
     ``saved`` maps attempts.json, spend.json and accepted.json to the saved version's text of each (one that is
     left out was not saved). Returns, per file, how many entries came from the saved version and how many here it

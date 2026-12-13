@@ -2434,6 +2434,15 @@ class Merging(unittest.TestCase):
         again = self.job("submitting", 2, rejections=["HTTP 422"])
         _, now = self.merge({"attempts.json": again}, {"attempts.json": self.job("rejected", 2)})
         self.assertEqual(now["attempts.json"], again)
+        # a result that is in is not given up for a record that is still asking, however often that one was written
+        # (another machine asked after the job nine times and never got through)
+        asking = {"attempts.json": self.job("running", 12, error="no answer"), "spend.json": self.money("submitted", 2.838)}
+        for here, saved in ((made, asking), (asking, made)):
+            _, now = self.merge(here, saved)
+            self.assertEqual((now["attempts.json"], now["spend.json"]), (made["attempts.json"], made["spend.json"]))
+        later = {"attempts.json": self.job("succeeded", 5, note="installed again"), "spend.json": made["spend.json"]}
+        _, now = self.merge(made, later)            # of two that are in, the one written last
+        self.assertEqual(now["attempts.json"], later["attempts.json"])
 
     def test_each_keeps_what_only_it_has(self):
         here = {"attempts.json": self.job("running", 2, "a1"), "spend.json": self.money("submitted", 2.838, "a1")}
