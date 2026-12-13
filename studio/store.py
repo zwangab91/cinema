@@ -375,8 +375,7 @@ class Store:
         with cf.ThreadPoolExecutor(WORKERS) as pool:
             hashes = dict(zip(paths, pool.map(hash_file, paths.values())))
         have = {it["name"]: it for it in self.b.list(f"{area}/{film}/")[0]}
-        if keep_renders:
-            have.update({it["name"]: it for it in self.b.list(f"renders/{area}/{film}/")[0]})
+        have.update({it["name"]: it for it in self.b.list(f"renders/{area}/{film}/")[0]})
 
         def entry(key, name, generation):
             sha, md5 = hashes[key]
@@ -403,13 +402,16 @@ class Store:
 
         upload = []
         for key, kind, name, create_only in todo:
-            it = have.get(name) if create_only else None
+            it = have.get(name)
+            same = it is not None and int(it.get("size") or -1) == stat[key].st_size
             if it is None:
                 upload.append((key, kind, name, create_only))
-            elif int(it.get("size") or -1) == stat[key].st_size and it.get("md5Hash") in (None, hashes[key][1]):
-                rec[kind][key] = entry(key, name, it.get("generation"))  # the same content was saved before
-            else:
+            elif same and it.get("md5Hash") in ((None, hashes[key][1]) if create_only else (hashes[key][1],)):
+                rec[kind][key] = entry(key, name, it.get("generation"))  # there already: saved before, or by a
+            elif create_only:                                            # save that was cut short
                 raise StoreError(500, f"{name} exists with other bytes; not overwriting it")
+            else:
+                upload.append((key, kind, name, create_only))  # a render: this one replaces the latest
         total = sum(stat[k].st_size for k, *_ in upload)
         self.log(f"[store] {ref_text(area, film)}: {len(plan.records)} records, {len(plan.files)} files, "
                  f"{len(plan.renders)} renders; to upload: {len(upload)} ({total / 1e6:.0f} MB)")

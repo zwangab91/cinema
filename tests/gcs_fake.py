@@ -304,4 +304,5 @@ class _Handler(BaseHTTPRequestHandler):
             s["data"] += body
             s["done"] = fake.put(s["name"], bytes(s["data"]), s["res"],
                                  {k: v for k, v in s["params"].items() if k == "ifGenerationMatch"})
+            s["data"] = bytearray()  # the object holds the bytes now
             return s["done"]

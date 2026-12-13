@@ -387,6 +387,23 @@ class StoreTest(Base):
         self.assertFalse(there & set(again))
         self.assertEqual(self.st.verify("films", "demo", download=True, plan=self.plan()), [])
 
+    def test_a_render_that_arrived_before_the_stop_is_not_sent_again(self):
+        self.fake.fault("503", lambda m, p, q: m == "POST" and "versions/" in q.get("name", ""))
+        self.st.b.retries = 1  # the bucket goes away just as the version is to be written
+        with self.assertRaises(StoreError):
+            self.save()
+        self.st.b.retries = 6
+        self.assertEqual(self.names("films/demo/versions/"), [])
+        self.assertEqual(len(self.names("renders/films/demo/")), 4)
+        asked = len(self.uploads())
+        self.assertEqual(self.save(), 1)
+        self.assertEqual([q["name"] for _, _, q in self.uploads()[asked:]], ["films/demo/versions/000001.json"])
+        self.assertEqual(self.fake.replaced, [])
+        self.assertEqual(self.st.verify("films", "demo", download=True, plan=self.plan()), [])
+        write(self.work, "out/demo.mp4", blob("a new cut", 9000))  # a render that did change replaces the latest
+        self.assertEqual(self.save("second"), 2)
+        self.assertEqual([o["name"] for o in self.fake.replaced], ["renders/films/demo/out/demo.mp4"])
+
     def test_a_name_taken_by_other_bytes_is_never_overwritten(self):
         sha = hashlib.sha256(blob("A01", 900)).hexdigest()
         self.fake.put(f"films/demo/media/stills/A01.{sha[:8]}.png", b"something else")
