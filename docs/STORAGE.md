@@ -1,0 +1,136 @@
+# Long-term storage for the films' outputs
+
+Asked for by the owner in December 2026: keep everything a film is made of (story, prompts, generated assets) in
+Google Cloud, following the convention of [storyvid's docs/STORAGE.md](https://github.com/zwangab91/storyvid/blob/main/docs/STORAGE.md).
+This file says how that convention is applied here and where it differs. "Status" at the end says what is built and
+what is in the bucket.
+
+## Why a bucket
+
+- This repository is public and holds code, docs, tests and the files that define a film (`films/<id>/film.py` and
+  its exports). A film's outputs are several gigabytes and private, so they do not belong in git.
+- The films are made in a cloud session whose machine is reclaimed when the session ends. What is not in the bucket
+  (or in git) is gone.
+
+**The rule** (storyvid's): the repository holds what defines a film; generated outputs live in object storage.
+
+## The store
+
+- **Google Cloud Storage**, one bucket, `gen-lang-client-0687362599-cinema` (us-east1), in the same Google Cloud
+  project as storyvid's bucket ("Paperwing Animation Production") and with the same settings.
+- **Its own bucket, not a folder in storyvid's.** The Paperwing site lists every folder under `films/` of its bucket
+  as a Paperwing film, and a film made here is not one. A bucket of its own also means the token a save uses can
+  see nothing else.
+- **Private**: uniform access, public access blocked. Nothing here hands out links.
+- **Keyless.** No key file exists and no long-lived secret is stored anywhere. A save needs a one-hour access token
+  for the store's service account, which the owner mints in Cloud Shell (see "Access").
+- Code reaches it through `studio/gcs.py` (the bucket over Cloud Storage's JSON API) and `studio/store.py`
+  (what is kept, versions, save, pull, verify). Settings: `studio/store.json`.
+
+## Layout
+
+The same as storyvid's, for the parts a film here needs:
+
+```text
+films/<film-id>/                 a film, kept forever
+  versions/000001.json           one record per save: the film on paper (film.py, screenplay, shot list with every
+                                 prompt, subtitles), the small JSON the steps write, and a map of every file
+  media/<path>/<stem>.<hash8>.<ext>   what the models made, content-named, never overwritten
+experiments/<run-id>/            a trial that is not the film (a model that was tried), laid out the same
+renders/films/<film-id>/<path>   what the edit assembles (the film, delivery copies, the mix): only the latest
+                                 is kept, the next save replaces it
+renders/films/<film-id>/<path>/<stem>.<hash8>.<ext>   an earlier cut, kept beside the latest (`save --keep-renders`)
+```
+
+- A film's id is its folder name in `films/` (`tianmu`).
+- Media files are never overwritten. Names are readable plus a short content hash
+  (`media/clips/P08.1a2b3c4d.mp4`), so a re-render adds a file and the console listing still makes sense. They carry
+  `Cache-Control: private, max-age=43200, immutable` and their SHA-256 as object metadata.
+- A version is written only if its number is free (a generation precondition), so two saves cannot both become
+  version N.
+- storyvid's drafts, checkpoints, locks, previews and `archive/` belong to its site and its runs; nothing here
+  writes them.
+
+## What is kept
+
+| Kind | Here | Kept |
+|---|---|---|
+| The film's record | `film.py`, `screenplay.md`, `shots.json`, `subtitles.srt` (from the repository); `timeline.json`, `stills/prompts.json`, `voice/voice.json`, `score/score.json`, `mix/mix.json` (from the work folder) | every version, forever, as text in the version record |
+| What the models made | key frames and their earlier takes (`stills/`, `stills/old/`), depth and masks, optical flow, every voice take and the chosen parts, every score take and the chosen cues, the acted faces, the clips | every take, forever (`media/`) |
+| Free to rebuild from those | the mix and its stems, the rendered film, delivery copies | latest only (`renders/`); an earlier cut only when asked |
+| Scratch | prompt-embedding caches (`stills/emb/`), previews and check images, rough cuts, the edit's parts, temp files, model downloads | never saved |
+
+`python -m studio.store plan films/<id>` lists all four for the work folder as it is, so nothing is left out
+silently. The rules are the `MEDIA`, `WORK_RECORDS` and `RENDERS` tables at the top of `studio/store.py`.
+
+Nothing here costs money to generate (every model runs locally), so "paid outputs" reads "what the models made":
+hours of computing, and not reproducible bit for bit.
+
+## Saving and loading
+
+- **A version is a deliberate checkpoint**: a cut that was delivered. It is a whole snapshot (it lists exactly what
+  the film was made of), and a file that did not change keeps its object, so a second version uploads only what
+  changed.
+- **Save**: `python -m studio.store save films/<id> --what "..."`. Files go up first, then renders, the version
+  record last, so no version ever points at a file that is not there. A save that is cut short (a dropped
+  connection, an expired token) carries on from what reached the bucket when it is run again.
+- **Load**: `python -m studio.store pull films/<id>[@N] [--renders]` writes a version back into the work folder,
+  checking every file's SHA-256; the steps then skip what is there.
+- **Check**: `python -m studio.store verify films/<id>[@N]` compares every object's size and MD5 with the version
+  (`--download` reads every byte and checks its SHA-256; `--local` also compares with the files on disk).
+  `python -m studio.store bucket` prints the bucket's settings and marks any that are not as documented here.
+- **Nothing is ever deleted from the bucket by the code or by Claude.** The code has no delete; the service account
+  could not delete or overwrite outside `renders/` if it tried.
+
+## Access
+
+storyvid's runs happen on GitHub's and Google's machines, which prove who they are without a key (Workload
+Identity Federation). A film here is made inside a Claude Code session, and its files exist only there, so the
+session itself has to upload them, and a session cannot sign in to Google Cloud. Hence:
+
+1. The owner runs `scripts/setup_storage.sh` in Cloud Shell (once to set up; again whenever a save needs a pass):
+
+   ```bash
+   bash <(curl -fsSL https://raw.githubusercontent.com/zwangab91/cinema/main/scripts/setup_storage.sh)
+   ```
+
+   It creates what is missing (the bucket, the service account, the owner's permission to act as it) and prints the
+   settings line and a **one-hour access token** for the service account.
+2. The owner pastes the token into the secure form the session shows for `storage.googleapis.com`. The session's
+   network proxy adds it to requests to that host; the code and the chat never see it. Outside a Claude Code
+   session, `CINEMA_GCS_TOKEN` holds it instead (storyvid's `PAPERWING_GCS_TOKEN`).
+3. The token can read and add files in this one bucket, replace files under `renders/`, and nothing else; after an
+   hour it is worthless. Remove it from the environment's network secrets afterwards: a request to that host with an
+   expired token is refused, even for public files.
+
+Keyless access from GitHub Actions (storyvid's way) is not set up: nothing here runs there yet.
+
+## Retention settings
+
+As storyvid's: **Autoclass on, final class Archive** (files nobody opens move to colder classes and stay; nothing
+is deleted for inactivity); **soft delete 30 days** (a replaced render can be restored for a month). Unlike
+storyvid's bucket this one has **no deletion rule at all**. The project's budget alert on Cloud Storage spending
+covers it. At Standard prices a film like 《梦游天姥吟留别》 (about 6 GB) costs about 12 cents a month, and less as
+it goes cold.
+
+## Browsing
+
+Google Cloud Console's Storage browser (the film and its delivery copies play there), or `gcloud storage` on a
+signed-in computer:
+
+```bash
+gcloud storage ls gs://gen-lang-client-0687362599-cinema/films/tianmu/versions/
+gcloud storage cp gs://gen-lang-client-0687362599-cinema/renders/films/tianmu/out/tianmu.mp4 .
+```
+
+## Status (December 2026)
+
+**Built** (tests: `tests/test_store.py`, offline against `tests/gcs_fake.py`): `studio/gcs.py`, `studio/store.py`
+(`python -m studio.store --help`), `scripts/setup_storage.sh`.
+
+**In the bucket:** nothing yet. The first save follows the owner's run of `scripts/setup_storage.sh`.
+
+**Differs from storyvid's convention:** its own bucket; no site, so no drafts, locks, previews or signed links; no
+deletion rule; a version is an exact snapshot (storyvid carries a deleted file's entry forward); large files go up
+in resumable pieces with their MD5 checked by Cloud Storage; each file's entry also records that MD5, so a listing
+alone can confirm what is stored; access by an owner-minted one-hour token instead of Workload Identity Federation.

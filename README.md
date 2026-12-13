@@ -102,6 +102,22 @@ python -m studio.cli export films/tianmu            # screenplay.md, shots.json,
 
 Each step skips what already exists; `--only <ids>` and `--force` redo single shots, lines or cues.
 
+## Storage
+
+Everything the film is made of is kept in a private Google Cloud Storage bucket, following
+[storyvid's storage convention](https://github.com/zwangab91/storyvid/blob/main/docs/STORAGE.md): the film on paper and
+every prompt as text in a version record, every key frame, voice take, score take, acted face and clip as a
+content-named file that is never overwritten, and the latest mix and rendered film. `docs/STORAGE.md` says what is
+kept, how a save gets its one-hour pass, and what is in the bucket.
+
+```bash
+python -m studio.store plan films/tianmu            # what a save would hold, and what it leaves out (no access needed)
+python -m studio.store save films/tianmu --what "second cut: Li Bai acts in five shots"
+python -m studio.store pull films/tianmu            # a later session: bring the work folder back (add --renders for the film)
+python -m studio.store verify films/tianmu          # every object against its record
+python -m unittest discover -s tests                # the store's tests, offline
+```
+
 ## Models and licences
 
 | Use | Model | Licence |

@@ -10,6 +10,7 @@ shot list and sound design.  The modules here turn it into picture and sound:
     foley     procedural ambience and spot effects
     titles    subtitles, cards and credits
     edit      timeline, mix and final export (ffmpeg)
+    store     keeps all of it in a private bucket, as versions (docs/STORAGE.md)
 
 Heavy assets live in a work directory outside git (``CINEMA_WORK``).
 """
