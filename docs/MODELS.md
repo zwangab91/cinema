@@ -112,7 +112,7 @@ python -m studio.produce adopt films/tianmu           # take what the studio's o
 python -m studio.produce run films/tianmu --only video:A05 [--max-new-jobs N] [--handoff]
 python -m studio.produce resume films/tianmu --job ATTEMPT       # ask after one job
 python -m studio.produce import films/tianmu --job ATTEMPT --file FILE [--receipt FILE]
-python -m studio.produce reconcile films/tianmu --job ATTEMPT (--ticket FILE | --failed) [--charged AMOUNT]
+python -m studio.produce reconcile films/tianmu --job ATTEMPT [--ticket FILE | --failed] [--charged AMOUNT]
 python -m studio.produce install films/tianmu --job ATTEMPT      # put a finished attempt's file (back) in its place
 python -m studio.produce prepare films/tianmu         # the open requests, written to journal/requests.json
 ```
@@ -187,8 +187,8 @@ looked at before it is taken, below).
 | `made` | its result is saved but not in place: `install` (`run` does it) |
 | `waiting_for_asset` | written out for a connected tool or a person: `import` |
 | `review` | a clip someone speaks in came back: look at it, then `import` it with its receipt |
-| `outcome_unknown` | it was sent and no answer came back: `reconcile` |
-| `failed` | the job failed, or its result cannot be used: only a new take asks again |
+| `outcome_unknown` | it was sent, and no answer came back or the one that came could not be read: `resume` reads a kept answer again; otherwise `reconcile` |
+| `failed` | the job failed, or its result cannot be used: only a new take asks again. The attempt's own file can still be taken (`import`) |
 | `rejected` | refused outright, or never sent: nothing was started, it may be sent again |
 
 In what `run` prints, a row can also be `cached` (accepted before, nothing done), `ready` (could be sent; this run's
@@ -196,8 +196,12 @@ In what `run` prints, a row can also be `cached` (accepted before, nothing done)
 
 An attempt that is still open is never out of sight. When a request has changed since it was sent, or the film no
 longer makes it, no row is the attempt's own, so `status` and `run` list it under `open_attempts_not_shown_above`,
-with what settles it, and `run` asks after such a job before anything new is started. What was set aside for it
-stays set aside until it is settled.
+with what settles it, and `run` asks after such a job before anything new is started. Where its answer is on this
+machine already (saved, or kept because it could not be read), `run` takes that in without asking the provider
+anything. What was set aside for it stays set aside until it is settled.
+
+A request that left two machines, neither knowing of the other, is listed under `sent_from_two_machines` until
+what the second sending came to is on record ("In the bucket").
 
 ## Sent once
 
@@ -206,39 +210,59 @@ Before a request is sent, its intent is written to `journal/attempts.json` and i
 
 - **No answer, or one the studio can make nothing of** (a timeout, a broken connection, a 5xx, a 200 without the
   picture that was asked for): `outcome_unknown`. The studio does not know what became of the request or whether
-  it was charged, so it does not send it again. Look at the provider's own record, then
-  `reconcile --job ATTEMPT --ticket FILE` (the job exists: `{"provider": "fal", "id": ..., "status_url": ...,
-  "response_url": ...}` or `{"provider": "gemini", "id": ...}`) or `--failed`, with `--charged AMOUNT` when the
-  record shows what was charged.
+  it was charged, so it does not send it again. Look at the provider's own record, then `reconcile` (below).
 - **An answer that came and could not be read** (two pictures where one was asked for, a kind of file the studio
   does not know, a shape its reader trips over) is the same `outcome_unknown`, but the answer is not thrown away:
-  it may have been paid for and it comes only once, so it is kept as it came in `journal/answers/<attempt>.json`
-  (`.sse` for a stream). `run` and `resume` read it again, which settles it once the reader has been put right,
-  and what is usable in it can be taken by hand with `import --job ATTEMPT --file FILE`.
+  it may have been paid for and it comes only once, so it is kept in `journal/answers/<attempt>.json` (`.sse` for
+  a stream), as it came but for any key in it. `run` and `resume` read it again, which settles it once the reader
+  has been put right, and what is usable in it can be taken by hand with `import --job ATTEMPT --file FILE`.
 - **Refused outright** (HTTP 400, 401, 403, 404, 405, 413, 415, 422, 429), or the request could not even be put
   together: `rejected`. Nothing was started, what was set aside is released, and it may be sent again. The row
   keeps the provider's words (`last_error`).
 - **The job failed** at the provider, or what it returned is not usable media or is too short for the cut:
   `failed`. The returned file is kept. Asking again takes a deliberate new take (`takes={"video:A05": 2}`); after
-  take 9 the request itself has to change.
+  take 9 the request itself has to change. A failed attempt stays open to what turns up later: its own file can
+  still be taken with `import`, and its job named with `reconcile --ticket` when it is found to exist after all.
+  Either sets its estimate aside again.
 - **A status the studio cannot read**, or a result that cannot be fetched just now: the job stays `running` and
-  the row carries the error; the other requests go on.
-- **A result that could not be measured** because ffprobe is missing, timed out or was stopped: that says nothing
-  about the file, so the attempt stays as it is and the file is measured when the command is run again. Only a
-  file that was looked at and is not usable media fails an attempt.
+  the row carries the error; the other requests go on. So does a job the provider calls finished whose result is
+  not where the studio reads it (a Gemini interaction that is `completed` without its clip or song), and a fal
+  result that answers 400 or 422 without a word of why: the result may be there, and paid for, so neither is
+  taken for a failure.
+- **A result that could not be looked at**, because the tool that would look cannot do its work here: ffprobe
+  missing, timing out, stopped, or unable to run at all; a Pillow built without the codec of the picture that
+  came. That says nothing about the file, so the attempt stays as it is and the file is looked at when the
+  command is run again, or taken with `import` once the tool works. Only a file that was looked at and is not
+  usable media fails an attempt.
 - **The command ends after an answer was saved** (a crash, a full disk): the next `run` or `resume` takes the
-  saved answer in. It is not asked for again.
+  saved answer in. It is not asked for again. That holds when the request has been changed since: the answer is
+  taken in all the same, and its file waits in the journal for a film that asks for exactly that.
+- **A result is in and could not be put in its place** (the copy in the form the studio's steps read could not be
+  written): the attempt has its result and its row is `made`, with the error; `run` again, or `install`, puts it
+  there. Nothing is sent again.
 - **The command ends between the journal's two files** (`attempts.json` is written first, then `spend.json`): the
   next command of any kind puts it right from the attempt's record. A refused attempt owes nothing; an attempt
   that is on record has its estimate set aside again (`restored` in its spend record), whatever the budget says.
 
 There are no automatic retries and no falling back to another route.
 
-`reconcile --ticket` names the provider's job for an attempt the studio sent itself and has no job for
-(`outcome_unknown`, or `failed` when the job turns up after all). The ticket is checked like one the provider gave:
-a fal job by its request id, as text, with addresses on fal's own queue; a Gemini interaction by its id. A Gemini
-picture, voice take or Lyria clip is answered in the request itself and has no job to name: such an attempt is
-settled with `--failed`, or with `import` when the result is at hand.
+`reconcile` puts on record what the provider's own pages show of an attempt. It is told one or more of:
+
+- `--ticket FILE`: the provider's job, for an attempt the studio sent itself and has no job for (`outcome_unknown`,
+  or `failed` when the job turns up after all). The file holds one JSON object: `{"provider": "fal", "id": ...,
+  "status_url": ..., "response_url": ...}` or `{"provider": "gemini", "id": ...}`. It is checked like a ticket the
+  provider gave: a fal job by its request id, as text, with addresses on fal's own queue (HTTPS, the usual port,
+  no user name in the address); a Gemini interaction by its id. Nothing else in the file is kept. The job is
+  asked after from then on. An attempt that has a job on record takes no other: another job would be another
+  request.
+- `--failed`: nothing came of it. Refused while the attempt's result is saved whole on this machine (`resume`
+  takes that in, and says so if the film cannot use it), and for an attempt that has its result.
+- `--charged AMOUNT`: what the provider's record shows was charged, in the route's unit. Alone or with either of
+  the others; also for an attempt that has its result, and for a second sending ("In the bucket").
+
+A Gemini picture, voice take or Lyria clip is answered in the request itself and has no job to name: such an
+attempt is settled with `--failed`, or with `import` when the result is at hand. An attempt that was refused
+outright owes nothing and takes none of this: `run` sends it again.
 
 ## Where results go
 
@@ -249,7 +273,7 @@ attempts.json            every request that was started: state, the provider's j
 spend.json               what was set aside and what was charged, per unit
 accepted.json            which file answers which request: route asked for, model reported, hashes, measurements
 receipts/<attempt>.json  what a provider's answer was saved as, with the usage it reported
-answers/<attempt>.json   an answer the studio could not read when it came, as it came (.sse for a stream)
+answers/<attempt>.json   an answer the studio could not read when it came, as it came but for any key in it (.sse for a stream)
 handoffs/<attempt>.json  a request written out for a connected tool or a person
 media/<request>.<hash16>.<ext>       every file a provider returned or a person imported, as it came
 conditioning/<attempt>.<recipe>.mp3 + .json   the timed voice guide a speaking clip was sent with, and its recipe
@@ -307,12 +331,14 @@ A receipt is one JSON object. It may hold `reported_model`, `reported_revision`,
 tool itself reported; the tool's own job id goes here, not into `reconcile --ticket`), `amount` with `confirmed`
 (true only for what was actually charged; the amount is what the attempt came to in the route's unit),
 `synced_audio_hashes` and `processing`. The file has to be the kind of media the request makes and long enough for
-the cut, and an attempt takes one result: a different file needs a new take. `--handoff` changes who sends a
-request, not what is asked: the fingerprint is the same. An abandoned handoff is settled with
-`reconcile --job ATTEMPT --failed --charged 0`, which frees what was set aside.
+the cut, and an attempt takes one result: a different file needs a new take. A file that is refused leaves nothing
+of its receipt on record. `--handoff` changes who sends a request, not what is asked: the fingerprint is the same.
+An abandoned handoff is settled with `reconcile --job ATTEMPT --failed --charged 0`, which frees what was set
+aside.
 
 `import` also settles an attempt the studio sent itself and got no answer for, when its result was fetched by hand
-from the provider's own pages.
+from the provider's own pages; and one settled as `failed`, when its file can be had after all. Only an attempt
+that was refused outright has no file to take: nothing was started.
 
 ## The studio's own steps
 
@@ -347,6 +373,13 @@ prices nothing: what was set aside stands. Only an amount given as `confirmed` (
 own report) is recorded as charged, and from then on no estimate replaces it. `plan` adds up the requests; it does
 not cover finishing passes, review or storage.
 
+`reconcile --job ATTEMPT --charged AMOUNT` puts a provider's own figure on record for any attempt that was
+started, a finished one included. One figure does not outlast what it was read for: an attempt settled as failed
+at less than its estimate (`--failed --charged 0`) that goes on after all, because its job turned up or its file
+was imported, has the estimate set aside again until the provider's record is read once more. A failure that was
+charged more than the estimate stays at that. A request that left two machines counts twice until its second
+sending is settled ("In the bucket").
+
 ## Keys
 
 `api` routes read `GEMINI_API_KEY` and `FAL_KEY` from the environment. A key goes only to its own provider's host
@@ -357,7 +390,13 @@ another HTTPS address, that address is asked once, without the key.
 A key is never written to the journal or printed. Blanks and a line end around it (a key pasted with its newline)
 are dropped. A key holding anything else that cannot go in a header is refused before a request is begun, by the
 name of its variable and without quoting it. Every message that is recorded or printed, a traceback included, has
-the keys taken out first.
+the keys taken out first. So has an answer that is kept (a provider may send a key back in its own words), and
+whatever a provider reports of itself in a receipt. Not only a whole key is taken out: any eight characters in a
+row of one are, so that a key which comes back cut short, or with something around it, is not kept either.
+
+A provider's job is asked after only at the provider's own addresses: fal's queue on HTTPS, at the usual port,
+with no user name in the address. A ticket keeps the job's id and those addresses and nothing else an answer
+holds.
 
 In a Claude Code cloud session a key is better not put in a variable at all: save it as a network secret of the
 environment for that host (Gemini: header `x-goog-api-key`; fal: header `Authorization` with the prefix `Key`),
@@ -379,13 +418,29 @@ the work folder, under the journal's lock:
 - an attempt started from this folder since the version was saved stays on record, with what was set aside for it,
   so it is asked after and not sent a second time;
 - an attempt only the version knows (another machine's) is added, with its spend record;
-- of two records of one attempt, the one that is further along is kept, and an amount that was confirmed is never
-  replaced by an estimate;
+- of two records of one attempt, the one that is further along is kept: one whose result is in before any that is
+  still open; one that says the request was sent before any that was only refused; one that names the provider's
+  job before any that does not; then the one written more often. The money follows the record that is kept, and
+  an amount that was confirmed is never replaced by an estimate (the one exception is the failure that went on
+  after all, under "Money");
+- two records of one attempt that were begun at different times are **two sendings**: the request left two
+  machines, neither knowing of the other. The attempt follows the one more likely to end in a result. The other
+  stays in `spend.json` under a name of its own (`second_sending_of`), with the provider's job where one is
+  known, and counts against the budget, because it may be charged as well. The load says so, `status` and `run`
+  list it under `sent_from_two_machines`, and `reconcile --job <its id> --charged AMOUNT` (0 if the provider's
+  record shows nothing) settles it;
 - which file answers a request is taken from the version where its record names the file now in place and the one
   here does not.
 
-If either journal cannot be read, the load stops before anything is written. The `production.json` in the work
-folder is kept when it differs from the version's: it holds the go-ahead and the budgets given here.
+Loading the same version again changes nothing.
+
+If either journal cannot be read, or holds a record without what the commands go on to use, the load stops before
+anything is written; a command given such a journal says it is unreadable and ends (exit 2) without assuming that
+nothing was sent. The `production.json` in the work folder is kept when it differs from the version's: it holds
+the go-ahead and the budgets given here.
+
+Saving takes the journal's lock as well, so a version never holds a journal caught between two of its files. While
+a command is working on the journal, `studio.store save` stops and says so; run it again afterwards.
 
 ## Status (December 2026)
 
@@ -394,7 +449,7 @@ requests), `studio/journal.py` (attempts, spending, accepted files), `studio/pro
 `studio/produce.py` (the commands). The steps `stills`, `voice`, `score`, `face` and `motion` leave other routes'
 work alone; the end credits follow the routes; the store keeps the journal.
 
-**Checked, offline** (`python -m unittest tests.test_models`: 121 tests against recorded provider answers and real
+**Checked, offline** (`python -m unittest tests.test_models`: 153 tests against recorded provider answers and real
 pictures, sound and video made with ffmpeg, on a six-shot film in `tests/demo_film.py`): refusal of a wrong
 capability, too many references and a wrong duration before anything is sent; silent shots, a speaking close-up
 and a shot with an off-camera speaker; the selected recording required, timed and checked; export to and import
@@ -404,9 +459,11 @@ budget units and the dollar ceiling; takes measured against the cut; a changed f
 only what depends on it; and a cut assembled by ffmpeg from clips of three makers (the local step, fal, a connected
 tool). Building the plan of 《梦游天姥吟留别》 loads no model library and opens no connection.
 
-**Reviewed** (13 December 2026): a second, independent reading of the code went looking for ways the studio could
-pay twice, lose track of something paid for, or leak a key. It found thirteen, each reproduced by a failing script
-before it was fixed, and each now covered by tests in the count above:
+**Reviewed** (13 December 2026) by independent readings of the code, each of which went looking for ways the
+studio could pay twice, lose track of something paid for, or leak a key. Every finding below was reproduced by a
+failing script before it was fixed, and is now covered by tests in the count above.
+
+The first reading found thirteen:
 
 | Found | Now |
 |---|---|
@@ -423,6 +480,29 @@ before it was fixed, and each now covered by tests in the count above:
 | a command ending between `attempts.json` and `spend.json` left a request that no command could move on | put right by the next command |
 | a confirmed charge was replaced by an estimate when the job was collected | a confirmed amount stands |
 | smaller ones: a result served as `application/octet-stream`; an unattended run buying a clip that needs looking at; a hint to ask for a tenth take; a receipt that is a list; a job id given as a number; a provider's ticket given for a handed-off request | each refused or handled in plain words |
+
+The second reading, of the code with those fixes in, found eleven:
+
+| Found | Now |
+|---|---|
+| loading a version kept "refused" for a request this folder had sent since (the refusal had simply been written more often): the sent request was forgotten, with what was set aside for it | a record that says the request was sent is never given up for one that was only refused, nor one that names the provider's job for one that does not |
+| an attempt settled as failed at 0 whose job then turned up went on with nothing set aside: the budget let out more than it holds | the estimate is set aside again; a failure charged more than the estimate stays at that |
+| an ffprobe that cannot run at all (a broken install) was read as "not usable media": a paid result marked `failed` | a tool that cannot do its work says nothing about the file; the same for a Pillow without the picture's codec |
+| a Gemini job answering `completed` with its result not where the studio reads it was marked `failed`, its clip never fetched | stays `running` with the error; nothing is given up |
+| a key that came back inside a provider's answer was kept with it, and a key cut short got past the scrubbing | kept answers and what a provider reports of itself are scrubbed; any eight characters in a row of a key are taken out |
+| an import that was refused (the wrong kind of file) had already put its receipt's job id on the attempt | on record only once the file is taken |
+| a saved answer was no longer taken in once its request had changed, and the hint sent its maker to the provider's pages | `run` takes it in; the hint names `resume` |
+| fields of fal's answer could replace the addresses a job is asked after | the job is the one fal's request id names; a ticket keeps its id and addresses only |
+| journal records of another shape (edited by hand, or written by other software) ended commands with a traceback | called unreadable in plain words; nothing is assumed about what was sent |
+| a result that was in and could not be put in its place showed as `running`, with a hint to settle it at the provider | `made`, with `install` |
+| a work folder written by this code as it stood before the first reading's fixes knows its Gemini requests by other fingerprints: an accepted picture shows as `missing` and would be asked for again | nothing changed, on purpose: no such folder exists. No request was ever sent with the earlier code, and the film's own journal holds local routes only (219 of 219 read as accepted before and after) |
+
+Looking for more of the same after that reading closed seven further gaps before anyone found them: `studio.store
+save` reading a journal while a command was between its two files; a fal ticket naming another port, or a user
+name, on fal's host; a fal result answering 400 without a word of why read as a failure; no way to put a
+provider's figure on record for a finished attempt; a load dropping a record that names the provider's job for one
+written more often; a second job named for an attempt that has one; and a load repeating its warning about a
+second sending that had been settled.
 
 **Checked against fal's published API descriptions** (read on 13 December 2026): the bodies the studio builds
 for the test film's requests to all six fal endpoints in the catalog (a clip from a start frame, from a first and
