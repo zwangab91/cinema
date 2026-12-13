@@ -35,6 +35,8 @@ The same as storyvid's, for the parts a film here needs:
 films/<film-id>/                 a film, kept forever
   versions/000001.json           one record per save: the film on paper (film.py, screenplay, shot list with every
                                  prompt, subtitles), the small JSON the steps write, and a map of every file
+  versions/000001/<record>       that version's records again as plain files (film/screenplay.md,
+                                 stills/prompts.json ...), to open and read in the console
   media/<path>/<stem>.<hash8>.<ext>   what the models made, content-named, never overwritten
 experiments/<run-id>/            a trial that is not the film (a model that was tried), laid out the same
 renders/films/<film-id>/<path>   what the edit assembles (the film, delivery copies, the mix): only the latest
@@ -48,6 +50,11 @@ renders/films/<film-id>/<path>/<stem>.<hash8>.<ext>   an earlier cut, kept besid
   `Cache-Control: private, max-age=43200, immutable` and their SHA-256 as object metadata.
 - A version is written only if its number is free (a generation precondition), so two saves cannot both become
   version N.
+- **Where the story and the prompts are.** In the version record, under `records`, and again as plain files beside
+  it, because nobody reads one 440 KB line of JSON in a console: `versions/000002/film/screenplay.md` (the story),
+  `film/shots.json` (every shot with its prompts), `stills/prompts.json` (the image prompts as they were sent),
+  `film/film.py` (the source of all of it, with the music prompts and the voice directions). The copies are written
+  once with the version and never changed; the version record stays the source, and `verify` compares them with it.
 - storyvid's drafts, checkpoints, locks, previews and `archive/` belong to its site and its runs; nothing here
   writes them.
 
@@ -55,7 +62,7 @@ renders/films/<film-id>/<path>/<stem>.<hash8>.<ext>   an earlier cut, kept besid
 
 | Kind | Here | Kept |
 |---|---|---|
-| The film's record | `film.py`, `screenplay.md`, `shots.json`, `subtitles.srt` (from the repository); `timeline.json`, `stills/prompts.json`, `voice/voice.json`, `score/score.json`, `mix/mix.json` (from the work folder) | every version, forever, as text in the version record |
+| The film's record | `film.py`, `screenplay.md`, `shots.json`, `subtitles.srt` (from the repository); `timeline.json`, `stills/prompts.json`, `voice/voice.json`, `score/score.json`, `mix/mix.json` (from the work folder) | every version, forever, as text in the version record and as plain files beside it |
 | What the models made | key frames and their earlier takes (`stills/`, `stills/old/`), depth and masks, optical flow, every voice take and the chosen parts, every score take and the chosen cues, the acted faces, the clips | every take, forever (`media/`) |
 | Free to rebuild from those | the mix and its stems, the rendered film, delivery copies | latest only (`renders/`); an earlier cut only when asked |
 | Scratch | prompt-embedding caches (`stills/emb/`), previews and check images, rough cuts, the edit's parts, temp files, model downloads | never saved |
@@ -76,6 +83,8 @@ hours of computing, and not reproducible bit for bit.
   connection, an expired token) carries on from what reached the bucket when it is run again.
 - **Load**: `python -m studio.store pull films/<id>[@N] [--renders]` writes a version back into the work folder,
   checking every file's SHA-256; the steps then skip what is there.
+- **Read**: the records of a version are plain files under `versions/<number>/`; `python -m studio.store readable
+  films/<id>[@N]` writes them for a version that lacks them (a save does it itself).
 - **Check**: `python -m studio.store verify films/<id>[@N]` compares every object's size and MD5 with the version
   (`--download` reads every byte and checks its SHA-256; `--local` also compares with the files on disk).
   `python -m studio.store bucket` prints the bucket's settings and marks any that are not as documented here.
@@ -129,7 +138,8 @@ gcloud storage cp gs://gen-lang-client-0687362599-cinema/renders/films/tianmu/ou
 **Built** (tests: `tests/test_store.py`, offline against `tests/gcs_fake.py`): `studio/gcs.py`, `studio/store.py`
 (`python -m studio.store --help`), `scripts/setup_storage.sh`.
 
-**In the bucket** (saved and checked on 13 December 2026: 436 objects, 6.04 GB):
+**In the bucket** (saved and checked on 13 December 2026: 461 objects, 6.04 GB; 25 of them are the three
+versions' records as plain files):
 
 | What | Version | Holds |
 |---|---|---|
@@ -140,14 +150,15 @@ gcloud storage cp gs://gen-lang-client-0687362599-cinema/renders/films/tianmu/ou
 How it was checked: the size and MD5 of every object in the bucket's listing against hashes taken from the files on
 disk before the upload (433 objects, plus the 3 version records); every byte of all three versions read back and
 its SHA-256 compared (`verify --download`); the trial and both cuts' records restored with `pull` and compared with
-the originals. The same commands had first been run full-size against `tests/gcs_fake.py`, including a restore of
-the whole first cut.
+the originals; the 25 plain copies of the records read back and compared with their originals. The same commands
+had first been run full-size against `tests/gcs_fake.py`, including a restore of the whole first cut.
 
 Not in the bucket, by the rules above: prompt-embedding caches, previews, check images and contact sheets of the
 work folder, rough cuts, the edit's parts, the first cut's delivery re-encodes (its master is kept), model weights
 and the CC0 sound library (both re-downloadable with `studio.fetch`).
 
-**Differs from storyvid's convention:** its own bucket; no site, so no drafts, locks, previews or signed links; no
+**Differs from storyvid's convention:** its own bucket; no site, so no drafts, locks, previews or signed links, and
+a version's records are also plain files beside it (the owner asked to be able to read them in the console); no
 deletion rule; a version is an exact snapshot (storyvid carries a deleted file's entry forward); large files go up
 in resumable pieces with their MD5 checked by Cloud Storage; each file's entry also records that MD5, so a listing
 alone can confirm what is stored; access by an owner-minted one-hour token instead of Workload Identity Federation.

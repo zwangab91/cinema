@@ -3,6 +3,7 @@
 The convention is the one of zwangab91/storyvid's docs/STORAGE.md, in this repository's own bucket:
 
     films/<id>/versions/000001.json                every save of a film, written once and never changed
+    films/<id>/versions/000001/<record>            that version's records again as plain files, to read in the console
     films/<id>/media/<path>/<stem>.<hash8><ext>    what the models made, named by content: never overwritten,
                                                    kept forever (every take)
     experiments/<id>/...                           the same for a trial that is not the film (a model that was tried)
@@ -36,6 +37,7 @@ CLI (python -m studio.store):
     show films/<id>[@N] [--files]                  one version's record (without the long texts)
     pull films/<id>[@N] [--renders] [--no-media]   write a version back into the work folder
     verify films/<id>[@N] [--download] [--local]   check every object of a version against its record
+    readable films/<id>[@N]                        write a version's records as plain files beside it, if missing
     bucket                                         the bucket's settings and what it holds (a check of the access)
 """
 from __future__ import annotations
@@ -133,6 +135,16 @@ def render_object(area: str, film: str, rel: str) -> str:
 
 def version_object(area: str, film: str, n: int) -> str:
     return f"{area}/{film}/versions/{n:06d}.json"
+
+
+def readable_object(area: str, film: str, n: int, key: str) -> str:
+    """A record as a plain file beside its version: films/tianmu/versions/000002/film/screenplay.md"""
+    return f"{area}/{film}/versions/{n:06d}/{safe_rel(key)}"
+
+
+def readable_type(key: str) -> str:
+    """Types a browser shows in a tab, with the charset said (the records are Chinese and English)."""
+    return "application/json; charset=utf-8" if key.endswith(".json") else "text/plain; charset=utf-8"
 
 
 def local_files(root: str) -> dict[str, tuple[int, float]]:
@@ -509,6 +521,7 @@ class Store:
             return None
         if latest and not force and same_content(latest, rec) and (note or None) == latest.get("note"):
             self.log(f"[store] {ref_text(area, film)}: nothing new since version {latest['version']}")
+            self.readable(area, film, latest["version"])  # a save that stopped before its plain copies were written
             return None
         parent = None
         if not latest and start:
@@ -516,7 +529,40 @@ class Store:
         n = self.write_version(area, film, rec, latest["version"] if latest else 0, by=by, what=what, parent=parent,
                                commit=commit, link=link, note=note, session=session)
         self.log(f"[store] saved {ref_text(area, film, n)}: {what}")
+        self.readable(area, film, n)
         return n
+
+    def readable(self, area: str, film: str, version: int | None = None) -> list[str]:
+        """Make sure a version's records are also there as plain files beside it (versions/000002/film/screenplay.md),
+        to open in the console: the version record holds them as text inside one long JSON line. Written once and
+        never changed; the version record stays the source. -> the names written now."""
+        rec = self.record(area, film, version)
+        if rec is None:
+            raise StoreError(404, f"{ref_text(area, film, version)}: no such version")
+        n = rec["version"]
+        have = {it["name"]: it for it in self.b.list(f"{area}/{film}/versions/{n:06d}/")[0]}
+        wrote = []
+        for key, text in sorted((rec.get("records") or {}).items()):
+            name = readable_object(area, film, n, key)
+            body = text.encode("utf-8")
+            md5 = base64.b64encode(hashlib.md5(body).digest()).decode("ascii")
+            it = have.get(name)
+            if it is None:
+                try:
+                    self.b.upload(name, body, create_only=True, md5=md5, ctype=readable_type(key),
+                                  cache_control=MEDIA_CACHE,
+                                  metadata={"sha256": hashlib.sha256(body).hexdigest(),
+                                            "copyOf": version_object(area, film, n)})
+                    wrote.append(name)
+                    continue
+                except PreconditionFailed:  # written a moment ago: by another save, or by this upload's first try
+                    it = self.b.meta(name) or {}
+            if int(it.get("size") or -1) != len(body) or it.get("md5Hash") != md5:
+                raise StoreError(500, f"{name} exists with other bytes; not overwriting it")
+        if wrote:
+            self.log(f"[store] {ref_text(area, film, n)}: {len(wrote)} records also written as plain files under "
+                     f"{area}/{film}/versions/{n:06d}/")
+        return wrote
 
     # ---- loading
     def pull(self, area: str, film: str, work: str, version: int | None = None, renders: bool = False,
@@ -599,6 +645,14 @@ class Store:
 
         with cf.ThreadPoolExecutor(WORKERS) as pool:
             problems += [p for p in pool.map(check, entries) if p]
+        for key, text in sorted((rec.get("records") or {}).items()):  # the records' plain copies beside the version
+            name, body = readable_object(area, film, rec["version"], key), text.encode("utf-8")
+            it = listed.get(name)
+            if not it:
+                problems.append(f"{key}: its plain copy {name} is missing (store readable writes it)")
+            elif int(it.get("size") or -1) != len(body) or \
+                    it.get("md5Hash") != base64.b64encode(hashlib.md5(body).digest()).decode("ascii"):
+                problems.append(f"{key}: its plain copy {name} differs from the record")
         if plan is not None:
             for key, text in sorted(plan.records.items()):
                 if (rec.get("records") or {}).get(key) != text:
@@ -740,6 +794,8 @@ def main(argv=None, store: Store | None = None) -> int:
     p = sub.add_parser("show")
     p.add_argument("ref")
     p.add_argument("--files", action="store_true", help="list every file and render")
+    p = sub.add_parser("readable", help="write a version's records as plain files beside it, if they are not there")
+    p.add_argument("ref")
     p = sub.add_parser("pull", help="write a version back into the work folder")
     p.add_argument("ref")
     p.add_argument("--work")
@@ -801,6 +857,11 @@ def main(argv=None, store: Store | None = None) -> int:
                 if a.files:
                     for k, e in sorted(m.items()):
                         print(f"  {e['bytes']:>12,}  {e['sha256'][:12]}  {e['object']}")
+            return 0
+        if a.cmd == "readable":
+            wrote = st.readable(area, film, version)
+            print(f"{ref_text(area, film, version)}: {len(wrote)} plain files written" if wrote else
+                  f"{ref_text(area, film, version)}: its records are already there as plain files")
             return 0
         if a.cmd == "pull":
             rec = st.pull(area, film, a.work or str(work_dir(film)), version, renders=a.renders,

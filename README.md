@@ -106,7 +106,7 @@ Each step skips what already exists; `--only <ids>` and `--force` redo single sh
 
 Everything the film is made of is kept in a private Google Cloud Storage bucket, following
 [storyvid's storage convention](https://github.com/zwangab91/storyvid/blob/main/docs/STORAGE.md): the film on paper and
-every prompt as text in a version record, every key frame, voice take, score take, acted face and clip as a
+every prompt as text in a version record (and as plain files beside it), every key frame, voice take, score take, acted face and clip as a
 content-named file that is never overwritten, and the latest mix and rendered film. `docs/STORAGE.md` says what is
 kept, how a save gets its one-hour pass, and what is in the bucket.
 

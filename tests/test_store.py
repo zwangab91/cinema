@@ -324,6 +324,37 @@ class StoreTest(Base):
         self.assertEqual(self.st.films(), ["demo"])
         self.assertEqual([(h["version"], h["what"]) for h in self.st.history("films", "demo")], [(1, "first cut")])
 
+    def test_records_are_also_plain_files_beside_the_version(self):
+        self.assertEqual(self.save(), 1)
+        plain = self.names("films/demo/versions/000001/")
+        self.assertEqual(plain, [f"films/demo/versions/000001/{k}" for k in sorted(self.plan().records)])
+        o = self.fake.objects["films/demo/versions/000001/film/film.py"]
+        self.assertEqual((o["data"].decode("utf-8"), o["contentType"]), ("TITLE = '梦'\n", "text/plain; charset=utf-8"))
+        self.assertEqual(self.fake.objects["films/demo/versions/000001/timeline.json"]["contentType"],
+                         "application/json; charset=utf-8")
+        self.assertEqual(o["metadata"]["copyOf"], "films/demo/versions/000001.json")
+        self.assertEqual([h["version"] for h in self.st.history("films", "demo")], [1])  # they are not versions
+        self.assertEqual(self.st.readable("films", "demo", 1), [])  # there already: nothing is written twice
+        self.assertEqual(self.st.verify("films", "demo", plan=self.plan()), [])
+
+    def test_a_save_that_stopped_before_its_plain_copies_is_completed(self):
+        self.fake.fault("503", lambda m, p, q: m == "POST" and "versions/000001/" in q.get("name", ""))
+        self.st.b.retries = 1
+        with self.assertRaises(StoreError):  # the version is written; the bucket goes away before the plain copies
+            self.save()
+        self.st.b.retries = 6
+        self.fake.faults.clear()
+        self.assertEqual(self.names("films/demo/versions/"), ["films/demo/versions/000001.json"])
+        self.assertTrue(any("plain copy" in p and "missing" in p for p in self.st.verify("films", "demo")))
+        self.assertIsNone(self.save())  # nothing new: no second version, and the copies are completed
+        self.assertEqual(len(self.names("films/demo/versions/000001/")), 9)
+        self.assertEqual(self.st.verify("films", "demo", plan=self.plan()), [])
+        self.fake.objects["films/demo/versions/000001/film/film.py"]["data"] = b"other"
+        self.fake.objects["films/demo/versions/000001/film/film.py"]["md5Hash"] = md5_b64(b"other")
+        self.assertTrue(any("differs from the record" in p for p in self.st.verify("films", "demo")))
+        with self.assertRaises(StoreError):  # a name that holds other bytes is never overwritten
+            self.st.readable("films", "demo", 1)
+
     def test_nothing_new_saves_nothing(self):
         self.save()
         before, asked = dict(self.fake.objects), len(self.uploads())
@@ -343,10 +374,13 @@ class StoreTest(Base):
         rec = json.loads(self.fake.objects["films/demo/versions/000002.json"]["data"])
         self.assertEqual(rec["parent"], {"area": "films", "film": "demo", "version": 1})
         new = [q["name"] for _, _, q in self.uploads()[asked:]]
+        plain = [n for n in new if n.startswith("films/demo/versions/000002/")]  # the records as plain files
+        self.assertEqual(len(plain), 9)
         sha = hashlib.sha256(blob("clip P08, acted", 3100)).hexdigest()
-        self.assertEqual(sorted(new), sorted([f"films/demo/media/clips/P08.{sha[:8]}.mp4",
-                                              rec["files"]["media/face/A01.npy"]["object"],
-                                              "renders/films/demo/out/demo.mp4", "films/demo/versions/000002.json"]))
+        self.assertEqual(sorted(set(new) - set(plain)),
+                         sorted([f"films/demo/media/clips/P08.{sha[:8]}.mp4",
+                                 rec["files"]["media/face/A01.npy"]["object"],
+                                 "renders/films/demo/out/demo.mp4", "films/demo/versions/000002.json"]))
         self.assertEqual(rec["files"]["media/clips/A01.mp4"], first["files"]["media/clips/A01.mp4"])
         self.assertEqual(rec["renders"]["mix/mix.wav"], first["renders"]["mix/mix.wav"])
         self.assertNotEqual(rec["renders"]["out/demo.mp4"]["generation"], first["renders"]["out/demo.mp4"]["generation"])
@@ -397,7 +431,9 @@ class StoreTest(Base):
         self.assertEqual(len(self.names("renders/films/demo/")), 4)
         asked = len(self.uploads())
         self.assertEqual(self.save(), 1)
-        self.assertEqual([q["name"] for _, _, q in self.uploads()[asked:]], ["films/demo/versions/000001.json"])
+        again = [q["name"] for _, _, q in self.uploads()[asked:]]  # the version and its records as plain files
+        self.assertEqual([n for n in again if not n.startswith("films/demo/versions/000001/")],
+                         ["films/demo/versions/000001.json"])
         self.assertEqual(self.fake.replaced, [])
         self.assertEqual(self.st.verify("films", "demo", download=True, plan=self.plan()), [])
         write(self.work, "out/demo.mp4", blob("a new cut", 9000))  # a render that did change replaces the latest
@@ -426,7 +462,8 @@ class StoreTest(Base):
     def test_a_version_whose_reply_was_lost_is_written_once(self):
         self.fake.fault("lose-reply", lambda m, p, q: m == "POST" and "versions/" in q.get("name", ""))
         self.assertEqual(self.save(), 1)
-        self.assertEqual(self.names("films/demo/versions/"), ["films/demo/versions/000001.json"])
+        self.assertEqual([n for n in self.names("films/demo/versions/") if n.count("/") == 3],
+                         ["films/demo/versions/000001.json"])
 
     def test_dry_run_writes_nothing(self):
         self.assertIsNone(self.save(dry_run=True))
