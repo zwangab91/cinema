@@ -53,9 +53,10 @@ PRODUCTION = dict(
     clip_model="fal:seedance-2.5",               # clips
     speech_model="local:qwen3-tts-customvoice",  # voices
     music_model="local:ace-step-1.5-xl-turbo",   # score
-    overrides={"video:P08": "local:studio-2.5d", # one request elsewhere ...
+    overrides={"video:P07": "local:studio-2.5d", "video:P08": "local:studio-2.5d",   # single requests elsewhere ...
+               "video:F05": "local:studio-2.5d",
                "music:M3": "gemini:lyria-3-pro-preview"},   # ... or all takes of one line or cue
-    voices={"libai": "Charon", "friend": "Fenrir", "eunuch": "Orus"},   # for a speech route that is not local
+    voices={"libai": "Charon", "friend": "Fenrir", "eunuch": "Orus"},   # read by a speech route that is not local
     speech_takes=2,                              # takes of every line, for studio.voicecheck to choose from
     music_takes={"default": 1, "M6": 3},         # takes of a cue, for studio.score pick
     takes={"video:A05": 2},                      # make this request again; the earlier attempt is kept
@@ -122,8 +123,8 @@ ask after what is still being made. Giving one shot to a video model looks like 
 
 ```bash
 # in film.py:  PRODUCTION["overrides"] = {"video:A05": "fal:seedance-2.5"}
-python -m studio.produce plan films/tianmu                  # the estimate, or what the route cannot do
-echo '{"production_approved": true, "budgets": {"fal_usd": 5}}' > "$CINEMA_WORK/tianmu/production.json"
+python -m studio.produce plan films/tianmu                  # the estimate (about $6 for its 13 seconds), or what the route cannot do
+echo '{"production_approved": true, "budgets": {"fal_usd": 10}}' > "$CINEMA_WORK/tianmu/production.json"
 python -m studio.produce run films/tianmu --only video:A05  # sent once: "running"
 python -m studio.produce run films/tianmu --only video:A05  # asked after; when it is done: clips/A05.mp4
 python -m studio.edit films/tianmu                          # the cut, with the new clip
@@ -277,8 +278,9 @@ Budgets are kept per unit and never added across units: `gemini_usd`, `fal_usd`,
 (`local_compute_seconds` is not counted). `budget_usd` is one more ceiling over the two dollar units together. A
 request's estimate is set aside before it is sent; from then on that, or what the request is later known to have
 come to, counts against the budget. Gemini reports the tokens a request used; the studio works out dollars from
-them at the catalog's list prices, which is still an estimate. Only an amount given as `confirmed` (from a provider's bill or a tool's own report)
-is recorded as charged. `plan` adds up the requests; it does not cover finishing passes, review or storage.
+them at the catalog's list prices, which is still an estimate. Only an amount given as `confirmed` (from a
+provider's bill or a tool's own report) is recorded as charged. `plan` adds up the requests; it does not cover
+finishing passes, review or storage.
 
 ## Keys
 

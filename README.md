@@ -81,9 +81,10 @@ another model, as a whole or request by request, in `PRODUCTION` in its `film.py
 
 ```python
 PRODUCTION = dict(
+    ...                                            # the other entries as they are
     clip_model="fal:seedance-2.5",                 # clips from a video model, started on the film's key frames
-    overrides={"video:P08": "local:studio-2.5d"},  # ... except this one
-)
+    overrides={k: "local:studio-2.5d" for k in ("video:P07", "video:P08", "video:F05")},   # ... except these:
+)                                                  # a line is spoken on camera, and the local step follows its recording
 ```
 
 ```bash
