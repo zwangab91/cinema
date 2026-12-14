@@ -299,6 +299,35 @@ class StoreTest(Base):
         self.assertEqual(sorted({r for r, _ in p.scratch} - {r for r, _ in before.scratch}), sorted(scratch))
         self.assertEqual(p.renders, before.renders)
 
+    def test_notes_are_records_and_their_pictures_are_files(self):
+        """notes/: what changed and why, and the prompts as sent, readable beside the version; pictures kept as files."""
+        before = self.plan()
+        notes = {"notes/CHANGES.md": "# v2\n梦游: the lions are gone\n", "notes/prompts.json": '{"C10": "a gate"}',
+                 "notes/rounds/v01.md": "first takes\n", "notes/make_patch.py": "PATCH = {}\n"}
+        pictures = {"notes/changes.jpg": blob("before and after", 900), "notes/frames.png": blob("sheet", 700)}
+        for rel, data in {**notes, **pictures, "notes/raw.bin": blob("other", 50),
+                          "notes/half.json": '{"C10": '}.items():
+            write(self.work, rel, data)
+        p = self.plan()
+        self.assertEqual(sorted(set(p.records) - set(before.records)), sorted(notes))
+        self.assertEqual(p.records["notes/CHANGES.md"], notes["notes/CHANGES.md"])
+        self.assertEqual(sorted(set(p.files) - set(before.files)), sorted("media/" + r for r in pictures))
+        self.assertEqual(sorted({r for r, _ in p.scratch} - {r for r, _ in before.scratch}),
+                         ["notes/half.json", "notes/raw.bin"])
+        n = self.save()
+        self.assertEqual(n, 1)
+        self.assertIn("films/demo/versions/000001/notes/CHANGES.md", self.fake.objects)
+        self.assertIn("films/demo/versions/000001/notes/rounds/v01.md", self.fake.objects)
+        self.assertTrue(any(k.startswith("films/demo/media/notes/changes.") for k in self.fake.objects))
+        back = os.path.join(self.tmp.name, "back")
+        self.st.pull("films", "demo", back)
+        for rel, text in notes.items():
+            with open(os.path.join(back, rel), encoding="utf-8") as f:
+                self.assertEqual(f.read(), text)
+        for rel, data in pictures.items():
+            with open(os.path.join(back, rel), "rb") as f:
+                self.assertEqual(f.read(), data)
+
     def test_a_half_written_record_waits(self):
         write(self.work, "score/score.json", '{"M1": ')
         self.assertNotIn("score/score.json", self.plan().records)

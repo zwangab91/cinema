@@ -20,9 +20,10 @@ A version record is one JSON object (format 1, as storyvid's):
 and carries a short summary as object metadata, so a film's history is one listing. A version is a whole snapshot: it
 lists exactly what the film was made of when it was saved, and a file that did not change keeps its object.
 
-What is kept, for a film made here (`collect`): the film on paper (film.py and its exports, from the repository) and
-the small JSON the steps write are records, held as text in the version; key frames, depth, flow, voice, score, acted
-faces and clips are files; the mix and the rendered film are renders. Everything else in the work folder is scratch
+What is kept, for a film made here (`collect`): the film on paper (film.py and its exports, from the repository),
+the small JSON the steps write and the text files of the work folder's notes/ are records, held as text in the
+version; key frames, depth, flow, voice, score, acted faces, clips and the notes' pictures are files; the mix and the
+rendered film are renders. Everything else in the work folder is scratch
 (caches, previews, check images) and is never saved; `plan` lists it, so nothing is skipped silently.
 
 Nothing is ever deleted or overwritten outside renders/: the code has no delete, every file and version is written
@@ -87,8 +88,17 @@ MEDIA = ("stills/*.png", "stills/old/*.png", "depth/*.npz", "flow/*.npy", "voice
 JOURNAL = {f"{journal.FOLDER}/{name}": name for name, _ in journal.MERGED}
 APPROVAL = "production.json"    # the maker's go-ahead and budgets: a load does not change the ones given here
 RENDERS = ("mix/*.wav", "out/{slug}.mp4")
+# A work folder's notes: what changed and why, the prompts as they were sent. Text files in notes/ (at any depth) are
+# records, kept in the version and as plain files beside it; its pictures (contact sheets, before and after) are files.
+NOTES = "notes/"
+NOTE_MEDIA = (".jpg", ".jpeg", ".png", ".webp")
 TEMP = ("mix/premaster.wav",)
 TEXT = (".json", ".md", ".txt", ".py", ".srt")  # a plain folder's top-level files of these kinds are its records
+
+
+def is_note(rel: str) -> bool:
+    """A text file of the work folder's notes/ (kept as a record)."""
+    return rel.startswith(NOTES) and rel.endswith(TEXT)
 
 
 class Conflict(StoreError):
@@ -272,17 +282,18 @@ def collect(film_dir: str, work: str, slug: str, extra_renders=()) -> Plan:
                                   "known whether a command is writing the journal; nothing was saved") from None
     with held:
         for rel in sorted(local):
-            text = _text(os.path.join(work, rel)) if rel in WORK_RECORDS else None
+            text = _text(os.path.join(work, rel)) if rel in WORK_RECORDS or is_note(rel) else None
             if text is not None and (not rel.endswith(".json") or _json_ok(text)):  # a half-written one waits
                 plan.records[rel] = text
     for rel, (size, _) in sorted(local.items()):
         full = os.path.join(work, rel)
         stem = os.path.splitext(rel.rsplit("/", 1)[-1])[0]
-        if rel in WORK_RECORDS:
+        if rel in WORK_RECORDS or rel in plan.records:
             continue    # read above
         if rel in extra or (_match(rel, renders) and rel not in TEMP):
             plan.renders[rel] = full
-        elif _match(rel, MEDIA) and not (rel.startswith("face/") and (stem not in shots if shots else "_" in stem)):
+        elif (_match(rel, MEDIA) and not (rel.startswith("face/") and (stem not in shots if shots else "_" in stem))) \
+                or (rel.startswith(NOTES) and rel.lower().endswith(NOTE_MEDIA)):
             plan.files["media/" + rel] = full
         else:
             plan.scratch.append((rel, size))
