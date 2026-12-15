@@ -252,8 +252,10 @@ class Bucket:
     def read_range(self, name: str, start: int, end: int) -> tuple[int, int, bytes, str]:
         """Bytes start..end (inclusive) of an object, as the local studio site hands media to a browser.
         -> (status 200 or 206, the object's size, the bytes, its content type)."""
-        status, h, body = self._call("GET", self._o(name), params={"alt": "media"}, ok=(200, 206),
+        status, h, body = self._call("GET", self._o(name), params={"alt": "media"}, ok=(200, 206, 416),
                                      headers={"Range": f"bytes={start}-{end}"})
+        if status == 416:  # the range starts past the end: the browser gets the same answer
+            raise StoreError(416, "requested range not satisfiable")
         total = len(body)
         rng = h.get("Content-Range") or ""
         if "/" in rng and rng.rsplit("/", 1)[1].isdigit():

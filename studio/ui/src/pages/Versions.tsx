@@ -7,12 +7,14 @@ import { api, ApiError } from '../api';
 import type { Area, ExperimentBranch, Me, VersionRow, Versions as V } from '../types';
 import type { Route } from '../util';
 import { bytes, clock, cx, when } from '../util';
+import { useAsk } from '../ask';
 
 export function Versions({ me, area, film, go }: { me: Me; area: Area; film: string; go: (r: Route) => void }) {
   const [v, setV] = useState<V | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [ask, asking] = useAsk();
   const load = useCallback(() => {
     api.versions(area, film).then(setV).catch((e) => setErr(e.message));
   }, [area, film]);
@@ -40,7 +42,7 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
       } catch (e) {
         const er = e as ApiError;
         if (er.status === 409 && er.body?.draftOpen) {
-          if (!confirm(`${er.message}\n\nReplace them?`)) return;
+          if ((await ask(`${er.message}\n\nReplace them?`, { ok: 'Replace' })) === null) return;
           await api.continueFrom(area, film, n, true);
         } else throw e;
       }
@@ -48,20 +50,21 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
     });
   const restore = (n: number) =>
     run(async () => {
-      if (!confirm(`Save version ${n} again, as version ${(v?.latest || 0) + 1}? Nothing is deleted.`)) return;
+      if ((await ask(`Save version ${n} again, as version ${(v?.latest || 0) + 1}? Nothing is deleted.`, { ok: 'Restore' })) === null) return;
       const r = await api.restore(area, film, n);
       return `Version ${n} is now version ${r.version}.`;
     });
   const promote = (e: ExperimentBranch, n?: number) =>
     run(async () => {
-      if (!confirm(`Make ${e.film}${n ? ` version ${n}` : ''} the next version of ${film}? Its files are used as they are, nothing is copied.`)) return;
+      if ((await ask(`Make ${e.film}${n ? ` version ${n}` : ''} the next version of ${film}? Its files are used as they are, nothing is copied.`, { ok: 'Promote' })) === null) return;
       const r = await api.promote(e.film, { version: n, target: film });
       return `${e.film} is now ${r.area}/${r.film} version ${r.version}.`;
     });
   const promoteSelf = (n?: number) =>
     run(async () => {
-      const target = v?.origin?.area === 'films' ? v.origin.film : prompt('The film this experiment becomes the next version of:') || '';
-      if (!target || !confirm(`Make ${film}${n ? ` version ${n}` : ''} the next version of films/${target}?`)) return;
+      const target = v?.origin?.area === 'films' ? v.origin.film
+        : await ask('The film this experiment becomes the next version of (its id in films/):', { ok: 'Next', input: '' });
+      if (!target || (await ask(`Make ${film}${n ? ` version ${n}` : ''} the next version of films/${target}?`, { ok: 'Promote' })) === null) return;
       const r = await api.promote(film, { version: n, target });
       return `Now films/${r.film} version ${r.version}.`;
     });
@@ -75,6 +78,7 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
     );
   return (
     <div className="mx-auto max-w-[1100px] px-6 py-8">
+      {asking}
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <div className="text-[12px] text-ink-faint">{area}</div>
@@ -99,7 +103,7 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
               {v.locked ? <LockOpen size={14} /> : <Lock size={14} />} {v.locked ? 'Unlock' : 'Lock as Golden Master'}
             </button>
           )}
-          {me.canEdit && area === 'experiments' && (
+          {me.canEdit && area === 'experiments' && !me.demo && (
             <button type="button" disabled={busy} onClick={() => promoteSelf()}
               className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">
               <GitMerge size={14} /> Promote into its film
@@ -135,7 +139,7 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
           </li>
         )}
         {v.versions.map((r) => (
-          <Row key={r.version} r={r} latest={v.latest} me={me} busy={busy} onOpen={() => open(r.version === v.latest ? null : r.version)}
+          <Row key={r.version} r={r} here={`${v.area}/${v.film}`} latest={v.latest} me={me} busy={busy} onOpen={() => open(r.version === v.latest ? null : r.version)}
             onContinue={() => continueFrom(r.version)} onRestore={() => restore(r.version)}
             onParent={(ref) => go({ page: 'versions', area: ref.area as Area, film: ref.film })} />
         ))}
@@ -191,12 +195,13 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
   );
 }
 
-function Row({ r, latest, me, busy, onOpen, onContinue, onRestore, onParent }: {
-  r: VersionRow; latest: number; me: Me; busy: boolean; onOpen: () => void; onContinue: () => void; onRestore: () => void;
+function Row({ r, here, latest, me, busy, onOpen, onContinue, onRestore, onParent }: {
+  r: VersionRow; here: string; latest: number; me: Me; busy: boolean; onOpen: () => void; onContinue: () => void; onRestore: () => void;
   onParent: (ref: { area: string; film: string }) => void;
 }) {
   const parent = r.parent ? /^(films|experiments)\/([^@]+)@(\d+)$/.exec(r.parent) : null;
-  const promoted = parent && parent[1] === 'experiments';
+  // promoted: the version's parent is another film's (an experiment's) version, not this film's own
+  const promoted = !!parent && `${parent[1]}/${parent[2]}` !== here;
   return (
     <li className="relative mb-3">
       <span className={cx('absolute -left-[33px] top-3.5 h-4 w-4 rounded-full border-2 bg-canvas',

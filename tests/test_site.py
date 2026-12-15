@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from studio import gcs as G  # noqa: E402
 from studio.webapp import films as F  # noqa: E402
+from studio.webapp import auth as AUTH  # noqa: E402
 from studio.webapp.auth import COOKIE, Auth, Settings  # noqa: E402
 from studio.webapp.demo import fake_store  # noqa: E402
 from studio.webapp.desk import BadSave, Desk, changes  # noqa: E402
@@ -127,6 +128,18 @@ class FilmViewTest(unittest.TestCase):
         self.assertEqual(changes(old, new), "note on A01 · verdict on A01 (retake) · frame marks on B02 · "
                                             "a note on the film")
         self.assertEqual(changes(new, new), "")
+
+    def test_prompts_from_the_model_journal(self):
+        rec = {"area": "experiments", "film": "x", "version": 1, "records": {
+            "timeline.json": json.dumps({"fps": 24, "shots": [{"id": "A01", "start": 0, "dur": 2}]}),
+            "journal/accepted.json": json.dumps({"image:A01": {"attempt_id": "f1", "requested_route": "fal:m"}}),
+            "journal/attempts.json": json.dumps({"f1": {"created_at": 0, "request": {
+                "id": "image:A01", "route": "fal:m", "prompt": "a lake at night", "references": ["image:REF"]}}}),
+            "stills/accepted.json": json.dumps({"A01": {"retouch": "no statues"}})},
+            "files": {"media/stills/A01.png": {"object": "experiments/x/media/stills/A01.png", "bytes": 1}}}
+        still = F.build(rec)["shots"][0]["stills"][0]
+        self.assertEqual((still["prompt"], still["route"], still["references"], still["asked"], still["made"]),
+                         ("a lake at night", "fal:m", ["REF"], "1970-01-01T00:00:00Z", "then retouched: no statues"))
 
     def test_notes_for_a_terminal(self):
         from studio.webapp.__main__ import print_notes
@@ -251,6 +264,42 @@ class CheckpointTest(unittest.TestCase):
         b = self.d.rebase("films", "demo", {"draftGen": r["draftGen"]})
         self.assertEqual(b["draft"]["base"], 3)
         self.assertFalse(self.d.film("films", "demo")["draft"]["stale"])
+
+    def test_rebase_keeps_notes_saved_in_between(self):
+        # version 3 (A01's note), a draft on it adds B01's; meanwhile version 4 adds A02's and a verdict on A01
+        self.d.commit("films", "demo", {"draftGen": self.note("A01", "a")["draftGen"]})
+        r = self.d.save("films", "demo", {"edits": {"shots": {"A01": {"note": "a"}, "B01": {"note": "b"}}},
+                                          "draftGen": self.d.film("films", "demo")["draftGen"], "base": 3})
+        other = Desk(self.st)
+        latest = other._record("films", "demo", 3)
+        other._write("films", "demo", latest, latest, F.clean_edits(
+            {"shots": {"A01": {"note": "a", "verdict": "retake"}, "A02": {"note": "c"}}}), base_version=3,
+            what="someone else's notes")
+        c = self.d.commit("films", "demo", {"draftGen": r["draftGen"], "rebase": True})
+        got = json.loads(self.st.record("films", "demo", c["version"])["records"][F.EDITS])["shots"]
+        self.assertEqual(got, {"A01": {"note": "a", "verdict": "retake"}, "A02": {"note": "c"}, "B01": {"note": "b"}})
+        self.assertEqual(self.st.history("films", "demo")[-1]["what"], "note on B01")
+
+    def test_rebase_refuses_when_both_changed_the_same_note(self):
+        r = self.note("A01", "mine")
+        other = Desk(self.st)
+        latest = other._record("films", "demo", 2)
+        other._write("films", "demo", latest, latest, F.clean_edits({"shots": {"A01": {"note": "theirs"}}}),
+                     base_version=2, what="x")
+        for call in (lambda: self.d.commit("films", "demo", {"draftGen": r["draftGen"], "rebase": True}),
+                     lambda: self.d.rebase("films", "demo", {"draftGen": r["draftGen"]})):
+            with self.assertRaises(BadSave) as e:
+                call()
+            self.assertEqual((e.exception.status, e.exception.extra["conflicts"]), (409, ["note on A01"]))
+        self.assertEqual(self.st.latest_number("films", "demo"), 3)
+
+    def test_merge_edits(self):
+        from studio.webapp.desk import merge_edits
+        m = {"frame": 5, "where": "film", "note": "seam"}
+        got, conflicts = merge_edits({"shots": {"A01": {"marks": [m]}}},
+                                     {"shots": {"A01": {"marks": []}}, "film": {"note": "slow"}},  # removed it
+                                     {"shots": {"A01": {"marks": [m, {**m, "frame": 9}]}}})          # added another
+        self.assertEqual((got["shots"]["A01"]["marks"], got["film"], conflicts), ([{**m, "frame": 9}], {"note": "slow"}, []))
 
     def test_lock_refuses_new_versions(self):
         r = self.note()
@@ -435,6 +484,59 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(s.get("/api/library")[0], 401)
 
 
+class HardeningTest(unittest.TestCase):
+    """What the review of the site found, each fixed: kept fixed."""
+
+    def setUp(self):
+        self.s = Site(shared_store(), env={"STUDIO_PASSWORD": "p"})
+        self.addCleanup(self.s.stop)
+
+    def raw(self, request: bytes, wait: float = 3.0) -> bytes:
+        import socket
+        c = socket.create_connection(("127.0.0.1", self.s.port), timeout=wait)
+        c.sendall(request)
+        out = b""
+        try:
+            while True:
+                b = c.recv(65536)
+                if not b:
+                    break
+                out += b
+        except socket.timeout:
+            pass
+        c.close()
+        return out
+
+    def test_a_bad_content_length_is_refused(self):
+        for n in (b"-1", b"abc", b"3000000"):
+            out = self.raw(b"POST /api/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+                           b"Origin: http://127.0.0.1\r\nContent-Length: " + n + b"\r\n\r\n{}")
+            self.assertTrue(out.startswith(b"HTTP/1.0 400") or out.startswith(b"HTTP/1.1 400"), (n, out[:80]))
+
+    def test_no_redirect_to_another_site(self):
+        st, h, _ = self.s.req("GET", "/%2F%2Fevil.example%2F..%2Fstudio", raw=True)
+        self.assertEqual(st, 404)
+        self.assertNotIn("Location", h)
+
+    def test_only_its_own_address(self):
+        self.assertEqual(self.s.get("/api/me", headers={"Host": "rebound.attacker.example:8766"})[0], 421)
+        self.assertEqual(self.s.get("/api/me", headers={"Host": "192.168.1.20:8766"})[0], 200)
+
+    def test_the_forwarded_address_is_not_believed_here(self):
+        for i in range(6):  # five failures from "different" forwarded addresses are one client's
+            self.s.post("/api/login", {"password": "x"}, headers={"X-Forwarded-For": f"9.9.9.{i}"})
+        self.assertEqual(self.s.post("/api/login", {"password": "p"})[0], 429)
+
+    def test_a_backwards_range(self):
+        st, h, _ = self.s.req("GET", "/api/media/films/demo/media/stills/A01.png", raw=True,
+                              headers={"Range": "bytes=100-50", "Cookie": self.login()})
+        self.assertEqual(st, 416)
+
+    def login(self) -> str:
+        st, h, _ = self.s.req("POST", "/api/login", {"password": "p"}, raw=True)
+        return h["Set-Cookie"].split(";")[0]
+
+
 class AuthTest(unittest.TestCase):
     def test_cookie_round_trip_and_expiry(self):
         a = Auth(Settings(env={"STUDIO_PASSWORD": "p", "STUDIO_VIEW_PASSWORD": "v"}))
@@ -450,10 +552,26 @@ class AuthTest(unittest.TestCase):
 
     def test_failed_sign_ins_are_limited(self):
         a = Auth(Settings(env={"STUDIO_PASSWORD": "p"}))
-        for _ in range(5):
+        for _ in range(4):
             a.failed("1.2.3.4")
+        a.succeeded("1.2.3.4", "view")  # a view sign-in does not wipe the count
+        a.failed("1.2.3.4")
         self.assertGreater(a.wait_for("1.2.3.4"), 0)
         self.assertEqual(a.wait_for("5.6.7.8"), 0)
+        for i in range(40):  # many clients failing slow everyone's failures down, but lock no one out
+            a.failed(f"10.0.0.{i}")
+        self.assertEqual(a.wait_for("5.6.7.8"), 0)
+        self.assertEqual(a.fail_delay(), AUTH.FAIL_DELAY_BUSY)
+        a.succeeded("1.2.3.4", "edit")
+        self.assertEqual(a.wait_for("1.2.3.4"), 0)
+
+    def test_the_session_key_is_a_secret(self):
+        here = Settings(env={"STUDIO_PASSWORD": "p"})
+        self.assertTrue(here.signs_in)  # a random key for this process
+        self.assertNotEqual(here.session_secret, Settings(env={"STUDIO_PASSWORD": "p"}).session_secret)
+        on_vercel = Auth(Settings(env={"STUDIO_PASSWORD": "p", "VERCEL": "1", "STUDIO_SESSION_SECRET": "short"}))
+        self.assertIsNone(on_vercel.role(f"{COOKIE}={on_vercel.token('edit')}"))
+        self.assertIn("STUDIO_SESSION_SECRET", on_vercel.read_only_reason(None))
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -483,7 +601,7 @@ console.log(JSON.stringify(out));
         return json.loads(r.stdout.strip().splitlines()[-1])
 
     def test_same_cookies_as_python(self):
-        env = {"STUDIO_PASSWORD": "edit-pw", "STUDIO_VIEW_PASSWORD": "view-pw", "STUDIO_SESSION_SECRET": "s3",
+        env = {"STUDIO_PASSWORD": "edit-pw", "STUDIO_VIEW_PASSWORD": "view-pw", "STUDIO_SESSION_SECRET": "0123456789abcdef0123456789abcdef",
                "STUDIO_READ_TOKEN": "tok"}
         a = Auth(Settings(env=env))
         edit, view = a.token("edit"), a.token("view")
@@ -502,6 +620,13 @@ console.log(JSON.stringify(out));
     def test_no_password_opens_to_nobody(self):
         out = self.run_mw({"STUDIO_PASSWORD": "", "STUDIO_VIEW_PASSWORD": ""}, [{"headers": {"accept": "text/html"}}])
         self.assertEqual(out[0]["status"], 503)
+
+    def test_no_session_secret_lets_no_one_sign_in(self):
+        env = {"STUDIO_PASSWORD": "edit-pw", "STUDIO_SESSION_SECRET": "short", "STUDIO_READ_TOKEN": "tok"}
+        tok = Auth(Settings(env=env)).token("edit")  # signed with the short key all the same
+        out = self.run_mw(env, [{"headers": {"cookie": f"{COOKIE}={tok}", "accept": "text/html"}},
+                                {"headers": {"authorization": "Bearer tok"}}])
+        self.assertEqual([(o["role"], o["status"]) for o in out], [(None, 503), ("read", 200)])
 
 
 class MediaNameTest(unittest.TestCase):

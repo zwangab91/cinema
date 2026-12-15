@@ -2,7 +2,7 @@
 
 A version (studio/store.py) holds the film on paper (film/film.py, film/shots.json), the cut's timeline
 (timeline.json), the prompts as they were sent (notes/prompts.json for key frames, notes/clip_prompts.json for clips,
-stills/prompts.json), and every file by its key: key frames (media/stills/P08.png), clips (media/clips/P08.mp4), voice
+stills/prompts.json; for a run made through the model routes, the requests in journal/attempts.json), and every file by its key: key frames (media/stills/P08.png), clips (media/clips/P08.mp4), voice
 parts, scores, and the renders (out/<film>.mp4, mixes/.../mix.flac). This module turns that into one JSON document for
 the pages (studio/ui/src/types.ts, FilmView):
 
@@ -22,6 +22,7 @@ import ast
 import json
 import os
 import re
+import time
 import urllib.parse
 
 from .. import ROOT
@@ -201,6 +202,34 @@ def _acts(source: str | None, shots: list[dict]) -> list[dict]:
     return out
 
 
+def _journal_prompts(rec: dict) -> dict:
+    """Key frames made through the model routes (studio/models): each accepted image's request, from the journal.
+
+    A run that kept no notes/prompts.json (the comparison experiments) still has the exact prompt it sent there:
+    journal/accepted.json names the attempt each key frame came from, journal/attempts.json holds its request."""
+    accepted, attempts = rj(rec, "journal/accepted.json"), rj(rec, "journal/attempts.json")
+    if not isinstance(accepted, dict) or not isinstance(attempts, dict):
+        return {}
+    out = {}
+    for key, a in accepted.items():
+        if not (isinstance(a, dict) and key.startswith("image:")):
+            continue
+        at = attempts.get(a.get("attempt_id") or "")
+        req = at.get("request") if isinstance(at, dict) else None
+        if not isinstance(req, dict) or not req.get("prompt"):
+            continue
+        made = at.get("created_at")
+        out[key[len("image:"):]] = {
+            "prompt": req["prompt"], "route": req.get("route") or a.get("requested_route"),
+            "references": [r.removeprefix("image:") for r in req.get("references") or [] if isinstance(r, str)],
+            "asked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(made)) if isinstance(made, (int, float)) else None}
+    touched = rj(rec, "stills/accepted.json")   # a key frame edited after it was made (studio.models retouch)
+    for fid, t in (touched.items() if isinstance(touched, dict) else []):
+        if fid in out and isinstance(t, dict) and isinstance(t.get("retouch"), str):
+            out[fid]["made"] = "then retouched: " + t["retouch"]
+    return out
+
+
 def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> dict:
     """The film view of one version (see the module notes)."""
     area, film, version = rec.get("area"), rec.get("film"), rec.get("version")
@@ -218,6 +247,7 @@ def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> di
     # the prompts as they were sent
     sent = rj(rec, "notes/prompts.json") or {}
     still_prompts = rj(rec, "stills/prompts.json") or {}
+    journal_sent = _journal_prompts(rec)
     clip_sent: dict = {}
     for c in rj(rec, "notes/clip_prompts.json") or []:
         if isinstance(c, dict) and c.get("shot"):
@@ -248,7 +278,7 @@ def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> di
                 break
         if not got:
             return None
-        info = sent.get(fid) if isinstance(sent.get(fid), dict) else {}
+        info = sent.get(fid) if isinstance(sent.get(fid), dict) else journal_sent.get(fid) or {}
         sp = still_prompts.get(fid) if isinstance(still_prompts, dict) else None
         prompt = info.get("prompt") or (sp.get("prompt") if isinstance(sp, dict) else sp if isinstance(sp, str)
                                          else None)

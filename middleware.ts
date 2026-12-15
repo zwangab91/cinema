@@ -8,7 +8,8 @@
 // tests/test_site.py runs this file against tokens made by the Python code.
 //
 // Plain TypeScript with no imports, so Vercel bundles it as it is and Node can run it in the tests
-// (--experimental-strip-types). A site with no password at all opens to nobody: it says how to set one.
+// (--experimental-strip-types). A site with no password at all, or no STUDIO_SESSION_SECRET of 32 characters or more,
+// lets no one sign in: it says how to set them up.
 
 export const config = {
   runtime: 'nodejs',
@@ -16,6 +17,7 @@ export const config = {
 };
 
 const COOKIE = 'cinema_studio';
+const SECRET_MIN = 32; // as auth.py: without a real key, a view sign-in could test edit passwords offline
 const enc = new TextEncoder();
 
 function env(name: string): string {
@@ -49,7 +51,7 @@ export async function roleOf(request: Request, now: number = Date.now() / 1000):
   const edit = env('STUDIO_PASSWORD');
   const view = env('STUDIO_VIEW_PASSWORD');
   const value = cookieValue(request.headers.get('cookie'), COOKIE);
-  if (value) {
+  if (value && env('STUDIO_SESSION_SECRET').length >= SECRET_MIN) {
     const parts = value.split('.');
     if (parts.length === 3 && (parts[0] === 'edit' || parts[0] === 'view') && /^\d+$/.test(parts[1])) {
       const raw = await sha256(['cinema-studio-session', env('STUDIO_SESSION_SECRET'), edit, view].join('\0'));
@@ -98,10 +100,17 @@ const NOT_SET_UP = PAGE(`<p style="margin:0;color:#57534E">This site has no pass
 The owner sets STUDIO_PASSWORD (and optionally STUDIO_VIEW_PASSWORD) in the Vercel project's environment variables and
 redeploys: see docs/SITE.md in the cinema repository.</p>`);
 
+const NO_SECRET = PAGE(`<p style="margin:0;color:#57534E">No one can sign in yet. The owner sets STUDIO_SESSION_SECRET
+in the Vercel project's environment variables to a long random string (openssl rand -hex 32) and redeploys: see
+docs/SITE.md in the cinema repository.</p>`);
+
 export default async function middleware(request: Request): Promise<Response> {
   const open = !env('STUDIO_PASSWORD') && !env('STUDIO_VIEW_PASSWORD');
   const html = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' };
   if (open) return new Response(NOT_SET_UP, { status: 503, headers: html });
+  if (env('STUDIO_SESSION_SECRET').length < SECRET_MIN && !(await roleOf(request))) {
+    return new Response(NO_SECRET, { status: 503, headers: html }); // the read token still works
+  }
   if (await roleOf(request)) {
     return new Response(null, { headers: { 'x-middleware-next': '1' } }); // what next() from @vercel/functions returns
   }

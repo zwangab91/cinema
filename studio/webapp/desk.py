@@ -100,6 +100,53 @@ def _parent_ref(text: str | None) -> dict | None:
     return {"area": area, "film": film, "version": v}
 
 
+SHOT_FIELDS = ("note", "verdict", "still_prompt", "video_prompt")
+
+
+def merge_edits(start: dict, mine: dict, theirs: dict) -> tuple[dict, list[str]]:
+    """Three-way merge of the site's notes: what a draft changed since `start` (the version it started from), put on
+    `theirs` (a version saved since). Each field of each shot, the film's note and each frame mark (by where, frame
+    and render) merges on its own: a side that left it as it was takes the other side's. When both changed the same
+    one differently, it is a conflict, named in the list ('note on A02'), and the draft's value stands in the result."""
+    start, mine, theirs = F.clean_edits(start), F.clean_edits(mine), F.clean_edits(theirs)
+    conflicts: list[str] = []
+
+    def pick(s, m, t, name):
+        if m == s:
+            return t
+        if t == s or t == m:
+            return m
+        conflicts.append(name)
+        return m
+
+    def mark_key(m: dict) -> tuple:
+        return m["where"], m["frame"], m.get("render") or ""
+
+    out: dict = {"format": 1, "shots": {}, "film": {}}
+    note = pick(start["film"].get("note"), mine["film"].get("note"), theirs["film"].get("note"), "the film's note")
+    if note:
+        out["film"]["note"] = note
+    a, b, c = start["shots"], mine["shots"], theirs["shots"]
+    for sid in sorted(set(a) | set(b) | set(c)):
+        x, y, z = a.get(sid) or {}, b.get(sid) or {}, c.get(sid) or {}
+        o = {}
+        for k in SHOT_FIELDS:
+            v = pick(x.get(k), y.get(k), z.get(k), f"{k.replace('_', ' ')} on {sid}")
+            if v:
+                o[k] = v
+        mx, my, mz = ({mark_key(m): m for m in d.get("marks") or []} for d in (x, y, z))
+        marks = []
+        for key in sorted(set(mx) | set(my) | set(mz)):
+            m = pick(mx.get(key), my.get(key), mz.get(key), f"frame mark on {sid} at frame {key[1]}")
+            if m:
+                marks.append(m)
+        if marks:
+            o["marks"] = marks
+        if o:
+            out["shots"][sid] = o
+    return F.clean_edits(out), conflicts
+
+
 def changes(old: dict, new: dict) -> str:
     """What a draft changed against the version it started from, in a line: 'note on P08, P09 · verdict on A03 ·
     2 frame marks on P08 · a note on the film'."""
@@ -455,6 +502,8 @@ class Desk:
         source = frm or (latest if rebase else base)
         content = latest_rec if source == latest else self._record(area, film, source)
         edits = F.clean_edits(d.get("edits"))
+        if rebase and not frm and base != latest:  # the draft's changes on the newest notes, not over them
+            edits = self._merged(area, film, base, latest, edits, latest_rec)
         what = changes(F.clean_edits(F.rj(content, F.EDITS)), edits) or "notes from the studio site"
         extra = {}
         if frm:
@@ -510,13 +559,30 @@ class Desk:
         return {"area": area, "film": film, "latest": latest, "draftGen": gen,
                 "draft": {"base": latest, "from": v, "saved": t, "what": draft["what"], "stale": False}}
 
+    def _merged(self, area: str, film: str, base: int, latest: int, edits: dict, latest_rec: dict | None = None) -> dict:
+        """The draft's notes (begun on version `base`) merged onto version `latest`'s: refused (409) where a version
+        saved since changed the same note, verdict, prompt or mark differently."""
+        start = F.rj(self._record(area, film, base), F.EDITS)
+        theirs = F.rj(latest_rec if latest_rec is not None else self._record(area, film, latest), F.EDITS)
+        merged, conflicts = merge_edits(start, edits, theirs)
+        if conflicts:
+            shown = " · ".join(conflicts[:6]) + (f" and {len(conflicts) - 6} more" if len(conflicts) > 6 else "")
+            raise BadSave(409, f"Version {latest} changed the same notes as this draft ({shown}). Change them here so "
+                               f"they agree with version {latest}, or save on version {base} as it was.",
+                          conflicts=conflicts, base=base, latest=latest)
+        return merged
+
     def rebase(self, area: str, film: str, body: dict) -> dict:
-        """Move the draft onto the newest version: its notes stay, its base becomes the latest version."""
+        """Move the draft onto the newest version: its changes are merged onto that version's notes (merge_edits),
+        and its base becomes the latest version. A draft continued from an older version keeps its notes whole."""
         self.check(area, film)
         d, gen = self._draft_now(area, film, body.get("draftGen"))
         latest = self.st.latest_number(area, film)
         if d is None:
             return {"area": area, "film": film, "latest": latest, "draftGen": gen, "draft": None}
+        base = d.get("base") or latest
+        if base != latest and not d.get("from"):
+            d = {**d, "edits": self._merged(area, film, base, latest, F.clean_edits(d.get("edits")))}
         d = {**d, "base": latest, "saved": now()}
         gen = self._put_draft(area, film, d, gen)
         return {"area": area, "film": film, "latest": latest, "draftGen": gen,

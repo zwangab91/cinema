@@ -7,15 +7,18 @@ The scheme is zwangab91/storyvid's (paperwing/webapp/hosted.py), with this site'
                           sign-in too (middleware.ts asks for one on every page); with neither set everything is open,
                           read-only unless the site runs on this machine (python -m studio.webapp --edit). On
                           Vercel a site with no password at all opens to nobody.
-    STUDIO_SESSION_SECRET optional extra key for the session cookie (the cookie is also keyed on the passwords, so
-                          changing a password signs everyone out).
+    STUDIO_SESSION_SECRET the session cookie's key, a long random string (openssl rand -hex 32): required on Vercel,
+                          where without it (or with one shorter than 32 characters) no one can sign in; on this
+                          machine a new random one is made each time the site starts. The cookie is also keyed on the
+                          passwords, so changing a password signs everyone out.
     STUDIO_READ_TOKEN     optional; a token for machines (a Claude Code session) that read without signing in: sent as
                           "Authorization: Bearer <token>" on a GET, it gives the view role. Never edits.
 
 A session cookie is "<role>.<expiry>.<hmac>", the HMAC-SHA256 of "<role>.<expiry>" under
 sha256("cinema-studio-session\\0<secret>\\0<edit>\\0<view>"), hex; middleware.ts checks the same (tests/test_site.py
-runs it against tokens made here). Passwords are compared in constant time and failed sign-ins are rate limited per
-client and per instance.
+runs it against tokens made here). The secret keeps a view sign-in from being used to test edit passwords offline.
+Passwords are compared in constant time; failed sign-ins are limited per client, and slowed down further when many fail
+on one instance (never refused for everyone, so a stranger cannot lock the owner out).
 """
 from __future__ import annotations
 
@@ -31,8 +34,10 @@ COOKIE = "cinema_studio"
 SESSION_SECONDS = 14 * 24 * 3600
 FAIL_WINDOW = 15 * 60
 FAILS_PER_CLIENT = 5
-FAILS_PER_INSTANCE = 30
+FAILS_PER_INSTANCE = 30   # past this many in the window, every failed sign-in waits FAIL_DELAY_BUSY instead
 FAIL_DELAY = 0.75  # seconds added to every failed sign-in
+FAIL_DELAY_BUSY = 4.0
+SECRET_MIN = 32
 
 
 class Settings:
@@ -47,6 +52,10 @@ class Settings:
         self.read_token = env.get("STUDIO_READ_TOKEN") or ""
         self.folders = [p.strip() for p in get("STUDIO_FOLDERS").split(",") if p.strip()]
         self.on_vercel = bool(env.get("VERCEL"))
+        # sign-ins need a real key: on Vercel the owner's; here a fresh one each start (sessions end with the process)
+        if not self.session_secret and not self.on_vercel:
+            self.session_secret = os.urandom(32).hex()
+        self.signs_in = len(self.session_secret) >= SECRET_MIN
         # with no password at all: edits only on this machine, and only when asked for (python -m studio.webapp --edit)
         self.local_edit = local_edit and not self.on_vercel
 
@@ -99,7 +108,7 @@ class Auth:
 
     def role(self, cookie_header: str | None) -> str | None:
         """The role a session cookie carries, if it is valid and current."""
-        if not cookie_header:
+        if not cookie_header or not self.s.signs_in:
             return None
         try:
             c = SimpleCookie()
@@ -144,6 +153,9 @@ class Auth:
             return None
         if self.s.open and self.s.on_vercel:
             return "This site has no password yet: set STUDIO_PASSWORD in the Vercel project (docs/SITE.md)."
+        if not self.s.signs_in:
+            return ("No one can sign in yet: set STUDIO_SESSION_SECRET in the Vercel project to a long random string "
+                    "(openssl rand -hex 32; docs/SITE.md).")
         if self.s.open:
             return ("Read-only: no studio password is set here (STUDIO_PASSWORD). On this machine, "
                     "python -m studio.webapp --edit allows changes.")
@@ -162,9 +174,12 @@ class Auth:
             mine = self.fails.get(client) or deque()
             if len(mine) >= FAILS_PER_CLIENT:
                 return int(mine[0] + FAIL_WINDOW - now) + 1
-            if len(self.all_fails) >= FAILS_PER_INSTANCE:
-                return int(self.all_fails[0] + FAIL_WINDOW - now) + 1
             return 0
+
+    def fail_delay(self) -> float:
+        """How long a failed sign-in waits before its answer: longer while many fail on this instance."""
+        with self.lock:
+            return FAIL_DELAY_BUSY if len(self.all_fails) >= FAILS_PER_INSTANCE else FAIL_DELAY
 
     def failed(self, client: str):
         now = time.time()
@@ -172,6 +187,9 @@ class Auth:
             self.fails.setdefault(client, deque()).append(now)
             self.all_fails.append(now)
 
-    def succeeded(self, client: str):
-        with self.lock:
-            self.fails.pop(client, None)
+    def succeeded(self, client: str, role: str):
+        """A sign-in worked. Only the edit password clears the client's failures: a view sign-in does not let its
+        holder go on guessing the edit password."""
+        if role == "edit":
+            with self.lock:
+                self.fails.pop(client, None)

@@ -17,6 +17,7 @@ pages are static files (studio/ui/dist) behind middleware.ts, and vercel.json se
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -29,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .. import ROOT
 from .. import gcs as G
 from .. import store as S
-from .auth import COOKIE, FAIL_DELAY, SESSION_SECONDS, Auth, Settings
+from .auth import COOKIE, SESSION_SECONDS, Auth, Settings
 from .desk import BadSave, Desk, deploy_commit, listing
 
 UI_DIST = str(ROOT / "studio" / "ui" / "dist")
@@ -182,8 +183,35 @@ class HostedHandler(BaseHTTPRequestHandler):
         return (self.headers.get("Host") or "").strip().lower()
 
     def _client(self) -> str:
-        xff = self.headers.get("X-Forwarded-For")
-        return (xff.split(",")[0].strip() if xff else self.headers.get("X-Real-IP")) or self.client_address[0]
+        """Who is signing in, for the limiter: on Vercel the address its edge puts first in X-Forwarded-For (it
+        replaces what the browser sent); on this machine the socket's peer, as anyone could send those headers."""
+        xff = self.headers.get("X-Forwarded-For") if self.A.s.on_vercel else None
+        return (xff.split(",")[0].strip() if xff else "") or self.client_address[0]
+
+    def _length(self) -> int:
+        """The body's Content-Length: plain digits, at most 2 MB. Anything else is refused and the connection closed
+        (a negative or garbled length would read to the end of the stream)."""
+        raw = (self.headers.get("Content-Length") or "0").strip()
+        if not raw.isdigit() or int(raw) > 2_000_000:
+            self.close_connection = True
+            raise BadRequest("request too large" if raw.isdigit() else "bad Content-Length")
+        return int(raw)
+
+    def _host_refusal(self) -> str | None:
+        """On this machine, answer only requests addressed to it (a page elsewhere can point its own name at
+        127.0.0.1, DNS rebinding, and read through the visitor's browser). On Vercel the platform routes by host."""
+        if self.A.s.on_vercel:
+            return None
+        host = self._host()
+        name = host.rsplit(":", 1)[0] if not host.startswith("[") else host.split("]")[0][1:]
+        try:
+            ipaddress.ip_address(name)  # an address, not a name another site's DNS could point here
+            return None
+        except ValueError:
+            pass
+        if _loopback(host):
+            return None
+        return "this site answers only at its own address (127.0.0.1, localhost or this machine's IP address)"
 
     def _role(self) -> str | None:
         return self.A.auth.role_of(self.headers.get("Cookie"), self.headers.get("Authorization"), self.command)
@@ -210,18 +238,16 @@ class HostedHandler(BaseHTTPRequestHandler):
         """Read and drop a body nothing read: a kept-alive connection parses the next request right after it."""
         if getattr(self, "_unread", False):
             self._unread = False
-            n = int(self.headers.get("Content-Length") or 0)
-            if 0 < n <= 2_000_000:
+            try:
+                n = self._length()
+            except BadRequest:
+                return
+            if n:
                 self.rfile.read(n)
-            elif n:
-                self.close_connection = True
 
     def _body(self) -> dict:
-        n = int(self.headers.get("Content-Length") or 0)
         self._unread = False
-        if n > 2_000_000:
-            self.close_connection = True
-            raise BadRequest("request too large")
+        n = self._length()
         raw = self.rfile.read(n) if n else b"{}"
         try:
             data = json.loads(raw.decode("utf-8") or "{}")
@@ -244,12 +270,14 @@ class HostedHandler(BaseHTTPRequestHandler):
         if not os.path.isfile(index):
             return self._error(404, "the pages are not built: run bash scripts/build_site.sh")
         name = "/".join(parts)
+        if any("/" in p or p in (".", "..") for p in parts) or not re.fullmatch(r"[A-Za-z0-9_./~@-]+", name):
+            return self._error(404, "not found")  # an encoded slash (%2F) or a dot segment names nothing here
         path = os.path.realpath(os.path.join(UI_DIST, name))
-        if not re.fullmatch(r"[A-Za-z0-9_./~@-]+", name) or not path.startswith(os.path.realpath(UI_DIST) + os.sep):
+        if not path.startswith(os.path.realpath(UI_DIST) + os.sep):
             return self._error(404, "not found")
         if os.path.isdir(path):
             if not urllib.parse.urlsplit(self.path).path.endswith("/"):
-                return self._send(302, b"", "text/plain", {"Location": "/" + name + "/"})
+                return self._send(302, b"", "text/plain", {"Location": f"/{name}/"})
             path = os.path.join(path, "index.html")
         if not os.path.isfile(path):
             if parts[0] != SITE or "." in parts[-1]:
@@ -277,6 +305,9 @@ class HostedHandler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
+        why = self._host_refusal()
+        if why:
+            return self._error(421, why)
         parts, q = self._route()
         if self.serve_pages and parts[:1] != ["api"]:
             return self._page(parts)
@@ -339,6 +370,8 @@ class HostedHandler(BaseHTTPRequestHandler):
         if m:
             start = int(m.group(1))
             end = int(m.group(2)) if m.group(2) else start + MEDIA_CHUNK - 1
+            if end < start:
+                return self._send(416, b"", "text/plain", {"Content-Range": "bytes */*"})
             end = min(end, start + MEDIA_CHUNK - 1)
             try:
                 status, total, body, ctype = b.read_range(name, start, end)
@@ -368,6 +401,9 @@ class HostedHandler(BaseHTTPRequestHandler):
             self._drain()
 
     def _post(self):
+        why = self._host_refusal()
+        if why:
+            return self._error(421, why)
         parts, _ = self._route()
         why = self._write_refusal()
         if why:
@@ -389,6 +425,8 @@ class HostedHandler(BaseHTTPRequestHandler):
         app, client = self.A, self._client()
         if app.s.open:
             return self._error(400, "This site has no password to sign in with.")
+        if not app.s.signs_in:
+            return self._error(503, app.auth.read_only_reason(None))
         wait = app.auth.wait_for(client)
         if wait:
             return self._json(429, {"error": f"Too many failed sign-ins; try again in {max(1, wait // 60)} min."},
@@ -398,9 +436,9 @@ class HostedHandler(BaseHTTPRequestHandler):
         role = app.auth.check(password) if isinstance(password, str) and 0 < len(password) <= 1000 else None
         if not role:
             app.auth.failed(client)
-            time.sleep(FAIL_DELAY)
+            time.sleep(app.auth.fail_delay())
             return self._error(401, "That password is not right.")
-        app.auth.succeeded(client)
+        app.auth.succeeded(client, role)
         return self._json(200, {"ok": True, "me": app.me(role)},
                           {"Set-Cookie": self._cookie(app.auth.token(role), SESSION_SECONDS)})
 

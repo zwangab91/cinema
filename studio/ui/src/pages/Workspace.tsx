@@ -16,6 +16,7 @@ import { Scenes } from '../work/Scenes';
 import { Screening } from '../work/Screening';
 import { ShotPage } from '../work/ShotPage';
 import { useDraft } from '../work/useDraft';
+import { useAsk } from '../ask';
 
 interface Props {
   me: Me;
@@ -38,6 +39,7 @@ const STAGES: { id: Stage; label: string; icon: typeof Clapperboard }[] = [
 export function Workspace({ me, area, film, version, stage, shot, t, go }: Props) {
   const [view, setView] = useState<FilmView | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [ask, asking] = useAsk();
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((x) => x + 1), []);
   useEffect(() => {
@@ -98,7 +100,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
     });
   const discard = () =>
     act('discard', async () => {
-      if (!confirm('Drop the unsaved notes? The film goes back to its latest version.')) return;
+      if ((await ask('Drop the unsaved notes? The film goes back to its latest version.', { ok: 'Discard' })) === null) return;
       const gen = await d.flush().catch(() => d.draftGen());
       await api.discard(area, film, gen);
       reload();
@@ -110,7 +112,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
       } catch (e) {
         const er = e as ApiError;
         if (er.status === 409 && er.body?.draftOpen) {
-          if (!confirm(`${er.message}\n\nReplace them?`)) return;
+          if ((await ask(`${er.message}\n\nReplace them?`, { ok: 'Replace' })) === null) return;
           await api.continueFrom(area, film, v, true);
         } else throw e;
       }
@@ -146,6 +148,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
 
   return (
     <div className="mx-auto flex max-w-[1600px] gap-6 px-4 py-5 lg:px-6">
+      {asking}
       {/* rail */}
       <aside className="sticky top-[76px] hidden h-[calc(100vh-92px)] w-[240px] shrink-0 flex-col overflow-hidden rounded-lg bg-muted/60 lg:flex">
         <div className="space-y-0.5 p-2">

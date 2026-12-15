@@ -56,7 +56,7 @@ The code is `studio/webapp/desk.py`:
 |---|---|
 | a change is kept in the film's draft a moment after it is made | the same: `renders/drafts/<area>/<film>.json`. Each write replaces only the generation the page read, so a second window cannot overwrite the first unseen (409, "reload"). |
 | Save Version (with an optional name) | the draft becomes the next version: the version it started from, with the new `site/edits.json`, a `label`, `parent` = the version before. Its files and renders are the same objects: nothing is copied. Its records are also written as plain files beside it, as every save does. |
-| a version saved since the draft started | the save is refused until you choose. "Save on version N" (`rebase`) puts the notes on the newest content. "Save on version M as it was" (`force`, recorded as `basedOn`) saves the content they started from. |
+| a version saved since the draft started | the save is refused until you choose. "Save on version N" (`rebase`) puts the draft's changes on the newest version, merged with the notes saved there meanwhile: each note, verdict, prompt and frame mark on its own, and refused (naming them) where both changed the same one differently. "Save on version M as it was" (`force`, recorded as `basedOn`) saves the content they started from, with the draft's notes. |
 | Discard | the draft is marked discarded; the latest version is what the film is again. |
 | Continue from version N | a draft holding version N's content and notes, on top of the latest. Save Version makes it the newest (`restoredFrom`). |
 | Restore | version N, notes and all, saved again as the newest at once. |
@@ -73,13 +73,17 @@ The scheme is Paperwing's, in `studio/webapp/auth.py` and `middleware.ts`:
 
 - **`STUDIO_PASSWORD`** signs in to edit.
 - **`STUDIO_VIEW_PASSWORD`** (optional) signs in to look only.
-- **`STUDIO_SESSION_SECRET`** (optional) is an extra key for the 14-day session cookie. The cookie is also keyed on the
-  passwords, so changing a password signs everyone out.
+- **`STUDIO_SESSION_SECRET`** is the key of the 14-day session cookie: a long random string (`openssl rand -hex 32`).
+  It is required on Vercel. Without one of at least 32 characters, no one can sign in there, because a view sign-in
+  could otherwise be used to test edit passwords offline. On this machine a new one is made each time the site starts.
+  The cookie is also keyed on the passwords, so changing a password signs everyone out.
 - **`STUDIO_READ_TOKEN`** (optional) lets a machine (a Claude Code session) read with `Authorization: Bearer <token>`,
   for GET only.
 
 On Vercel every page and every API call needs a sign-in, and a site with no password at all opens to nobody. Writes
-are accepted only as JSON from the site's own origin. Failed sign-ins are slowed and rate-limited.
+are accepted only as JSON from the site's own origin. Failed sign-ins are slowed and limited per client; when many fail
+at once they are slowed further, but no one is locked out. On this machine the site answers only at its own address
+(127.0.0.1, localhost or an IP address), so another web page cannot read it through your browser.
 
 `STUDIO_FOLDERS` (optional, e.g. `films/*,experiments/tianmu_*`) limits which films the site lists.
 
@@ -119,7 +123,8 @@ Production deploys from `main`, so these steps start once this work is merged th
    the build.
 2. **Set the environment variables** (Settings → Environment Variables, Production):
    - `STUDIO_PASSWORD`
-   - optionally `STUDIO_VIEW_PASSWORD`, `STUDIO_SESSION_SECRET` (any long random string) and `STUDIO_READ_TOKEN`
+   - `STUDIO_SESSION_SECRET`: the output of `openssl rand -hex 32`
+   - optionally `STUDIO_VIEW_PASSWORD` and `STUDIO_READ_TOKEN`
 3. **Let it reach the bucket without a key.** Settings → Security → turn on Secure Backend Access with OIDC Federation
    (Team issuer mode). Then, in Google Cloud Shell, signed in as the project's owner, run:
 
