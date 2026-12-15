@@ -11,6 +11,10 @@ the pages (studio/ui/src/types.ts, FilmView):
             frames, such as a second pose), with the prompt that made it, the model and the cost; the takes set aside;
             its clip with its prompt; the voice parts heard in it; the site's notes on it (edits)
     renders the delivered films and mixes; notes: the version's notes (CHANGES.md ...); records: every record's name
+    voice, cues, cast, style, routes, runs
+            the production stages (studio/webapp/stages.py): every spoken line with its takes, every score cue with
+            its takes and ratings, the characters and their reference sheets, the film's look as text, the model
+            routes a retake can be asked of with their prices, and how asks are run
 
 Nothing is signed here: every media file is a link to /api/media/<object>, which the API answers with a signed link
 (on Vercel) or the bytes (locally). Records written by older code, or a key-frame round without clips, give what they
@@ -19,6 +23,8 @@ have: a shot with no clip has clip None.
 from __future__ import annotations
 
 import ast
+import copy
+import functools
 import json
 import os
 import re
@@ -27,7 +33,8 @@ import urllib.parse
 
 from .. import ROOT
 
-EDITS = "site/edits.json"  # the site's own record in a version: notes, verdicts, proposed prompts, frame marks
+EDITS = "site/edits.json"  # the site's own record in a version: notes, verdicts, proposed prompts, frame marks,
+#                            picks of takes, cue levels, character tags, and asks (retakes to run: studio/webapp/apply.py)
 FILMS_DIR = ROOT / "films"
 TEXT_NOTES = (".md", ".txt", ".json", ".py", ".srt")
 IMAGE = (".png", ".jpg", ".jpeg", ".webp")
@@ -35,6 +42,18 @@ VIDEO = (".mp4", ".webm", ".mov")
 AUDIO = (".wav", ".flac", ".mp3", ".m4a")
 VERDICTS = ("keep", "fix", "retake")
 SHOT_ID = re.compile(r"^[A-Z]{1,3}\d{2}[a-z]?$")
+TEXT_MAX = 4000                     # a text field of the record's newer sections (voice, cues, cast, style, asks)
+ITEM_ID = re.compile(r"[A-Za-z0-9_.-]{1,40}")
+ASK_ID = re.compile(r"a[0-9a-z]{4,16}")
+ASK_KINDS = ("image", "video", "speech", "music", "sheet")
+ASK_TARGET = {"image": re.compile(r"[A-Za-z0-9_]{1,40}"), "video": re.compile(r"[A-Za-z0-9_]{1,40}"),
+              "speech": re.compile(r"[a-z0-9_]{1,40}"), "music": re.compile(r"[A-Za-z0-9_]{1,20}"),
+              "sheet": re.compile(r"[a-z][a-z0-9_]{0,31}")}
+ASK_TAKES = (1, 4)
+GAIN = (-24.0, 12.0)                # dB a cue's level may be set to
+# a pick names a take: its object in the bucket (from the takes index), or its key in the version shown (media/...)
+PICK = re.compile(r"(?:(?:films|experiments)/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}/)?media/[A-Za-z0-9_][A-Za-z0-9_./-]{0,300}")
+ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?")
 
 
 def media_link(obj: str) -> str:
@@ -91,21 +110,156 @@ def _repo_json(slug: str | None, name: str):
         return None
 
 
-def literal(source: str | None, name: str):
-    """The value of a top-level `NAME = <literal>` in a film.py, read without running it (or None)."""
-    if not source:
-        return None
+class _NotConstant(Exception):
+    pass
+
+
+def _value(node, env: dict):
+    """The value of a film.py expression made only of literals, earlier constants, + and dict(...): never run."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        items = []
+        for e in node.elts:
+            if isinstance(e, ast.Starred):
+                items.extend(_value(e.value, env))
+            else:
+                items.append(_value(e, env))
+        return items if isinstance(node, ast.List) else tuple(items) if isinstance(node, ast.Tuple) else set(items)
+    if isinstance(node, ast.Dict):
+        out = {}
+        for k, v in zip(node.keys, node.values):
+            if k is None:
+                got = _value(v, env)
+                if not isinstance(got, dict):
+                    raise _NotConstant
+                out.update(got)
+            else:
+                out[_value(k, env)] = _value(v, env)
+        return out
+    if isinstance(node, ast.Name):
+        if node.id in env:
+            return copy.deepcopy(env[node.id])
+        if node.id in ("True", "False", "None"):
+            return {"True": True, "False": False, "None": None}[node.id]
+        raise _NotConstant
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        v = _value(node.operand, env)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise _NotConstant
+        return -v if isinstance(node.op, ast.USub) else v
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        a, b = _value(node.left, env), _value(node.right, env)
+        numbers = all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b))
+        if not numbers and not (type(a) is type(b) and isinstance(a, (str, list, tuple))):
+            raise _NotConstant
+        out = a + b
+        if not numbers and len(out) > 1_000_000:
+            raise _NotConstant
+        return out
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for v in node.values:
+            if isinstance(v, ast.Constant):
+                parts.append(str(v.value))
+            elif isinstance(v, ast.FormattedValue) and v.conversion == -1 and v.format_spec is None:
+                got = _value(v.value, env)
+                if not isinstance(got, (str, int, float)):
+                    raise _NotConstant
+                parts.append(str(got))
+            else:
+                raise _NotConstant
+        return "".join(parts)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "dict" and not node.args:
+        out = {}
+        for kw in node.keywords:
+            got = _value(kw.value, env)
+            if kw.arg is None:
+                if not isinstance(got, dict):
+                    raise _NotConstant
+                out.update(got)
+            else:
+                out[kw.arg] = got
+        return out
+    raise _NotConstant
+
+
+@functools.lru_cache(maxsize=16)
+def constants(source: str) -> dict:
+    """{name: value} of a film.py's top-level constants, read without running it: assignments of literals, of earlier
+    constants, of their sums ("..." + _FILM) and of dict(...). A name whose value is anything else (a call, a
+    comprehension) is left out. Shared between callers: use `literal`, which hands out copies."""
     try:
         tree = ast.parse(source)
-    except SyntaxError:
-        return None
+    except (SyntaxError, ValueError):
+        return {}
+    env: dict = {}
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+        targets, value = [], None
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name) and isinstance(node.op, ast.Add):
+            targets, value = [node.target], ast.BinOp(left=ast.Name(id=node.target.id, ctx=ast.Load()),
+                                                     op=ast.Add(), right=node.value)
+        for target in targets:
+            names = [target] if isinstance(target, ast.Name) else list(target.elts) \
+                if isinstance(target, (ast.Tuple, ast.List)) else []
             try:
-                return ast.literal_eval(node.value)
-            except ValueError:
-                return None
-    return None
+                got = _value(value, env)
+                if len(names) > 1 or names and not isinstance(target, ast.Name):
+                    got = list(got)
+                    if len(got) != len(names):
+                        raise _NotConstant
+                else:
+                    got = [got]
+                for n, v in zip(names, got):
+                    if isinstance(n, ast.Name):
+                        env[n.id] = v
+            except (_NotConstant, TypeError, RecursionError):
+                for n in names:
+                    if isinstance(n, ast.Name):
+                        env.pop(n.id, None)     # a value that cannot be read is unknown, not the earlier one
+    return env
+
+
+def literal(source: str | None, name: str):
+    """The value of a top-level constant of a film.py (see `constants`), read without running it, or None."""
+    if not source:
+        return None
+    got = constants(source).get(name)
+    return copy.deepcopy(got)
+
+
+def shot_calls(source: str | None) -> dict:
+    """{shot id: {keyword: value}} for every S("P08", ...) in a film.py, with the keywords whose values are
+    constants (libai=True, say=(...)); read without running it."""
+    if not source:
+        return {}
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return {}
+    env, out = constants(source), {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "S" and node.args \
+                and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            kw = {}
+            for k in node.keywords:
+                if k.arg:
+                    try:
+                        kw[k.arg] = _value(k.value, env)
+                    except (_NotConstant, TypeError, RecursionError):
+                        pass
+            for i, name in enumerate(("dur", "still", "video"), start=1):
+                if len(node.args) > i:
+                    try:
+                        kw[name] = _value(node.args[i], env)
+                    except (_NotConstant, TypeError, RecursionError):
+                        pass
+            out[node.args[0].value] = kw
+    return out
 
 
 def film_source(rec: dict, slug: str | None) -> str | None:
@@ -120,9 +274,101 @@ def film_source(rec: dict, slug: str | None) -> str | None:
     return None
 
 
+def _text(v, cap: int = TEXT_MAX) -> str | None:
+    return v[:cap] if isinstance(v, str) and v.strip() else None
+
+
+def _pick(v) -> str | None:
+    return v if isinstance(v, str) and PICK.fullmatch(v) and ".." not in v and "//" not in v else None
+
+
+def _item(x, extra=()) -> dict:
+    """A line's, cue's or character's edits: note, verdict, pick (and a cue's gain, a character's shots)."""
+    o: dict = {}
+    if not isinstance(x, dict):
+        return o
+    if _text(x.get("note")):
+        o["note"] = _text(x.get("note"))
+    if x.get("verdict") in VERDICTS:
+        o["verdict"] = x["verdict"]
+    if _pick(x.get("pick")):
+        o["pick"] = x["pick"]
+    g = x.get("gain")
+    if "gain" in extra and isinstance(g, (int, float)) and not isinstance(g, bool) and GAIN[0] <= g <= GAIN[1]:
+        o["gain"] = round(float(g), 2)
+    if "shots" in extra and isinstance(x.get("shots"), list):
+        tags = sorted({t for t in x["shots"][:400] if isinstance(t, str) and ITEM_ID.fullmatch(t)})
+        if tags:
+            o["shots"] = tags
+    return o
+
+
+def _section(raw, extra=(), pattern=ITEM_ID) -> dict:
+    out = {}
+    for k, x in list(raw.items())[:400] if isinstance(raw, dict) else []:
+        if isinstance(k, str) and pattern.fullmatch(k):
+            o = _item(x, extra)
+            if o:
+                out[k] = o
+    return out
+
+
+def ask_problem(a, routes: dict | None = None) -> str | None:
+    """Why an ask cannot be kept (None: it can). routes: {name: capability} of the catalog (studio/models.toml)."""
+    if not isinstance(a, dict):
+        return "an ask is an object"
+    if not isinstance(a.get("id"), str) or not ASK_ID.fullmatch(a["id"]):
+        return "an ask needs an id like a1b2c3d4"
+    kind, target = a.get("kind"), a.get("target")
+    if kind not in ASK_KINDS:
+        return f"ask {a['id']}: kind must be one of {', '.join(ASK_KINDS)}"
+    if not isinstance(target, str) or not ASK_TARGET[kind].fullmatch(target):
+        return f"ask {a['id']}: {target!r} is not a {kind} it can be asked for"
+    routes = route_kinds() if routes is None else routes
+    wanted = "image" if kind == "sheet" else kind
+    if routes.get(a.get("route")) != wanted:
+        return f"ask {a['id']}: {a.get('route')!r} is not a {wanted} route of studio/models.toml"
+    takes = a.get("takes", 1)
+    if isinstance(takes, bool) or not isinstance(takes, int) or not ASK_TAKES[0] <= takes <= ASK_TAKES[1]:
+        return f"ask {a['id']}: takes must be {ASK_TAKES[0]} to {ASK_TAKES[1]}"
+    for k in ("prompt", "delivery", "note", "voice"):
+        if a.get(k) is not None and (not isinstance(a[k], str) or len(a[k]) > TEXT_MAX):
+            return f"ask {a['id']}: {k} must be text of at most {TEXT_MAX} characters"
+    if kind == "sheet" and not _text(a.get("prompt")):
+        return f"ask {a['id']}: a character's sheet is drawn from a prompt"
+    if a.get("done") is not None and (isinstance(a["done"], bool) or not isinstance(a["done"], int) or a["done"] < 1):
+        return f"ask {a['id']}: done is the version that ran it"
+    return None
+
+
+@functools.lru_cache(maxsize=1)
+def route_kinds() -> dict:
+    """{route name: capability} of the catalog (studio/models.toml), or {} where it cannot be read."""
+    try:
+        from ..routes import catalog
+        return {name: r.capability for name, r in catalog().items()}
+    except Exception:   # noqa: BLE001 - a site without the catalog keeps no asks rather than failing every view
+        return {}
+
+
+def clean_ask(a) -> dict | None:
+    if ask_problem(a) is not None:
+        return None
+    o = {"id": a["id"], "kind": a["kind"], "target": a["target"], "route": a["route"], "takes": a.get("takes", 1),
+         "added": a["added"] if isinstance(a.get("added"), str) and ISO.fullmatch(a["added"]) else ""}
+    for k in ("prompt", "delivery", "note", "voice"):
+        if _text(a.get(k)):
+            o[k] = a[k]
+    if a.get("done") is not None:
+        o["done"] = a["done"]
+    return o
+
+
 def clean_edits(e) -> dict:
-    """The site's edits, as kept: only known fields, of the right kinds and sizes (a draft is the browser's word)."""
-    out: dict = {"format": 1, "shots": {}, "film": {}}
+    """The site's edits, as kept (format 2): only known fields, of the right kinds and sizes (a draft is the
+    browser's word). A record of format 1 (notes, verdicts, prompts and marks on shots, a note on the film) is read
+    as it is: format 2 only adds sections."""
+    out: dict = {"format": 2, "film": {}, "shots": {}, "voice": {}, "cues": {}, "cast": {}, "style": {}, "asks": []}
     if not isinstance(e, dict):
         return out
     film = e.get("film") if isinstance(e.get("film"), dict) else {}
@@ -137,6 +383,9 @@ def clean_edits(e) -> dict:
                 o[k] = s[k][:cap]
         if s.get("verdict") in VERDICTS:
             o["verdict"] = s["verdict"]
+        for k in ("still_pick", "clip_pick"):
+            if _pick(s.get(k)):
+                o[k] = s[k]
         marks = []
         for m in (s.get("marks") or [])[:200] if isinstance(s.get("marks"), list) else []:
             if not isinstance(m, dict) or not isinstance(m.get("frame"), int) or m["frame"] < 0:
@@ -150,33 +399,88 @@ def clean_edits(e) -> dict:
             o["marks"] = sorted(marks, key=lambda m: (m["where"], m["frame"]))
         if o:
             out["shots"][sid] = o
+    out["voice"] = _section(e.get("voice"))
+    out["cues"] = _section(e.get("cues"), ("gain",))
+    out["cast"] = _section(e.get("cast"), ("shots",), ASK_TARGET["sheet"])
+    style = e.get("style") if isinstance(e.get("style"), dict) else {}
+    if _text(style.get("note")):
+        out["style"]["note"] = _text(style["note"])
+    seen = set()
+    for a in (e.get("asks") or [])[:200] if isinstance(e.get("asks"), list) else []:
+        got = clean_ask(a)
+        if got and got["id"] not in seen:
+            seen.add(got["id"])
+            out["asks"].append(got)
     return out
 
 
+def ask_problems(e) -> list[str]:
+    """What is wrong with the asks a page sent (the draft refuses them rather than dropping them unseen)."""
+    asks = e.get("asks") if isinstance(e, dict) else None
+    if asks is None:
+        return []
+    if not isinstance(asks, list):
+        return ["asks must be a list"]
+    if len(asks) > 200:
+        return ["at most 200 asks"]
+    probs = [p for p in (ask_problem(a) for a in asks) if p]
+    ids = [a.get("id") for a in asks if isinstance(a, dict)]
+    probs += [f"ask {i}: two asks have this id" for i in sorted({i for i in ids if ids.count(i) > 1 and i})]
+    return probs
+
+
+def has_edits(e: dict) -> bool:
+    """Whether the record holds anything (an empty one is not written into a version)."""
+    e = clean_edits(e)
+    return bool(e["shots"] or e["film"] or e["voice"] or e["cues"] or e["cast"] or e["style"] or e["asks"])
+
+
 def edits_summary(e: dict) -> dict:
-    shots = (e or {}).get("shots") or {}
+    e = clean_edits(e)
+    shots = e["shots"]
+    items = [*e["voice"].values(), *e["cues"].values(), *e["cast"].values()]
     return {"shots": len(shots),
             "notes": sum(1 for s in shots.values() if s.get("note")),
             "prompts": sum(1 for s in shots.values() if s.get("still_prompt") or s.get("video_prompt")),
             "verdicts": {v: sum(1 for s in shots.values() if s.get("verdict") == v) for v in VERDICTS},
             "marks": sum(len(s.get("marks") or []) for s in shots.values()),
-            "film_note": bool(((e or {}).get("film") or {}).get("note"))}
+            "film_note": bool(e["film"].get("note")),
+            "items": len(items),
+            "item_notes": sum(1 for x in items if x.get("note")) + bool(e["style"].get("note")),
+            "item_verdicts": {v: sum(1 for x in items if x.get("verdict") == v) for v in VERDICTS},
+            "picks": sum(1 for x in items if x.get("pick"))
+            + sum(bool(s.get("still_pick")) + bool(s.get("clip_pick")) for s in shots.values()),
+            "levels": sum(1 for x in e["cues"].values() if "gain" in x),
+            "tags": sum(1 for x in e["cast"].values() if x.get("shots")),
+            "asks": sum(1 for a in e["asks"] if not a.get("done")),
+            "asks_done": sum(1 for a in e["asks"] if a.get("done"))}
 
 
 def describe_edits(e: dict) -> str:
-    """'Notes on 3 shots, 2 proposed prompts, 1 to retake, 4 frame marks' (what Save Version says changed)."""
+    """'Notes on 3 shots, 2 proposed prompts, 1 to retake, 4 frame marks, 2 picks, 3 asks' (what Save Version says
+    changed)."""
     s = edits_summary(e)
     parts = []
     if s["notes"]:
         parts.append(f"notes on {s['notes']} shot{'s' * (s['notes'] != 1)}")
+    if s["item_notes"]:
+        parts.append(f"{s['item_notes']} note{'s' * (s['item_notes'] != 1)} on lines, cues, characters or the look")
     if s["prompts"]:
         parts.append(f"{s['prompts']} proposed prompt{'s' * (s['prompts'] != 1)}")
     for v in VERDICTS:
-        n = s["verdicts"][v]
+        n = s["verdicts"][v] + s["item_verdicts"][v]
         if n:
             parts.append(f"{n} to {v}" if v != "keep" else f"{n} kept")
     if s["marks"]:
         parts.append(f"{s['marks']} frame mark{'s' * (s['marks'] != 1)}")
+    if s["picks"]:
+        parts.append(f"{s['picks']} pick{'s' * (s['picks'] != 1)}")
+    if s["levels"]:
+        parts.append(f"{s['levels']} cue level{'s' * (s['levels'] != 1)}")
+    if s["tags"]:
+        parts.append(f"shots tagged for {s['tags']} character{'s' * (s['tags'] != 1)}")
+    if s["asks"]:
+        parts.append(f"{s['asks']} ask{'s' * (s['asks'] != 1)} to run")
     if s["film_note"]:
         parts.append("a note on the film")
     return (", ".join(parts) or "no notes").capitalize()
@@ -232,6 +536,7 @@ def _journal_prompts(rec: dict) -> dict:
 
 def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> dict:
     """The film view of one version (see the module notes)."""
+    from . import stages    # it reads this module's helpers
     area, film, version = rec.get("area"), rec.get("film"), rec.get("version")
     slug = repo_film_dir(film or "")
     paper = rj(rec, "film/shots.json") or _repo_json(slug, "shots.json") or {}
@@ -368,6 +673,8 @@ def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> di
         "duration": float(timeline.get("duration") or paper.get("seconds") or t),
         "acts": _acts(source, shots_out), "shots": shots_out, "music": music, "titles": titles,
         "renders": renders, "notes": notes, "records": records, "edits": edits, "repoFilm": slug,
+        **stages.build(rec, source, shots_out, timeline,
+                       {**journal_sent, **{k: v for k, v in sent.items() if isinstance(v, dict)}}),
     }
 
 

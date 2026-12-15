@@ -15,11 +15,12 @@ export interface Takes {
 
 const cache = new Map<string, Promise<TakesIndex>>();
 
-export function useTakes(area: Area, film: string): Takes {
+/** latest: the film's newest version number; a newer one (after a run) asks again. */
+export function useTakes(area: Area, film: string, latest: number): Takes {
   const [index, setIndex] = useState<TakesIndex | null>(null);
   const [state, setState] = useState<Takes['state']>('idle');
   const [error, setError] = useState<string | null>(null);
-  const key = `${area}/${film}`;
+  const key = `${area}/${film}@${latest}`;
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;

@@ -10,6 +10,7 @@ export interface StageProps {
   editable: boolean;
   update: (fn: (e: Edits) => Edits) => void;
   takes: Takes;
+  stage: Stage; // the stage in the address: the place, or one of its views (Shots: 'scenes' | 'frames' | 'clips')
   t: number | null; // the film time in the address (?t=)
   item: string | null; // the line, cue or character in the address (?item=)
   openShot: (id: string) => void;

@@ -1,4 +1,4 @@
-// A film at work: the rail of departments (work/stages.tsx) and shots, the page, and the checkpoint bar (the draft's
+// A film at work: the rail of places (work/stages.tsx) and shots, the page, and the checkpoint bar (the draft's
 // state, Save Version, Discard), with the banners that say what is on screen (an older version, a draft from one, a
 // newer version saved since, a locked film). On narrow screens the rail is a row of tabs above the page.
 import { CircleDot, GitBranch, History, LoaderCircle, Lock, Save, TriangleAlert, Trash2, Undo2 } from 'lucide-react';
@@ -9,7 +9,7 @@ import type { Route, Stage } from '../util';
 import { cx, href, VERDICT_STYLE, when } from '../util';
 import { ShotPage } from '../work/ShotPage';
 import type { StageProps } from '../work/stage';
-import { GROUPS, shownStages } from '../work/stages';
+import { placeOf, PLACES } from '../work/stages';
 import { useTakes } from '../work/takes';
 import { useDraft } from '../work/useDraft';
 import { useAsk } from '../ask';
@@ -26,7 +26,8 @@ interface Props {
   go: (r: Route, replace?: boolean) => void;
 }
 
-const STAGES = shownStages();
+const RAIL = PLACES.filter((x) => x.page && !x.minor);
+const MINOR = PLACES.filter((x) => x.page && x.minor);
 
 export function Workspace({ me, area, film, version, stage, shot, t, item = null, go }: Props) {
   const [view, setView] = useState<FilmView | null>(null);
@@ -115,7 +116,8 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
     });
 
   const current = useMemo(() => (view && shot ? view.shots.find((s) => s.id === shot) || null : null), [view, shot]);
-  const entry = STAGES.find((s) => s.id === stage);
+  const place = placeOf(stage);
+  const Page = stage === 'shot' ? null : place?.page ?? null;
 
   if (err)
     return (
@@ -147,31 +149,24 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
       {asking}
       {/* rail: the departments, then the shots */}
       <aside className="sticky top-[76px] hidden h-[calc(100vh-92px)] w-[248px] shrink-0 flex-col overflow-hidden rounded-lg bg-muted/60 lg:flex">
-        <nav aria-label="Departments" className="shrink-0 space-y-1.5 overflow-y-auto p-2" style={{ maxHeight: '62%' }}>
-          {GROUPS.map((g) => {
-            const items = STAGES.filter((s) => s.group === g);
-            if (!items.length) return null;
+        <nav aria-label="Places" className="shrink-0 space-y-0.5 p-2">
+          {RAIL.map((x) => {
+            const on = place?.id === x.id;
+            const metric = x.metric(view, d.edits);
             return (
-              <div key={g}>
-                <div className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">{g}</div>
-                {items.map((s) => {
-                  const on = stage === s.id;
-                  const metric = s.metric(view, d.edits);
-                  return (
-                    <button key={s.id} type="button" title={s.hint} aria-current={on ? 'page' : undefined}
-                      onClick={() => nav({ stage: s.id, shot: null, item: null })}
-                      className={cx('flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-cinnabar',
-                        on ? 'border-hairline bg-surface text-ink shadow-sm' : 'border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink')}>
-                      <span className={cx('w-5 shrink-0 font-mono text-[11px] tabular-nums', on ? 'font-medium text-cinnabar' : 'text-ink-faint')}>{s.num}</span>
-                      <s.icon size={14} className="shrink-0" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12.5px] font-medium">{s.label}</span>
-                        {metric && <span className="block truncate font-mono text-[10.5px] tabular-nums text-ink-faint">{metric}</span>}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <button key={x.id} type="button" aria-current={on ? 'page' : undefined}
+                onClick={() => nav({ stage: x.id, shot: null, item: null })}
+                className={cx('flex w-full items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-cinnabar',
+                  on ? 'border-hairline bg-surface text-ink shadow-sm' : 'border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink')}>
+                <x.icon size={15} className={cx('shrink-0', on && 'text-cinnabar')} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[13px] font-medium">{x.label}</span>
+                    {metric && <span className="shrink-0 text-[10.5px] tabular-nums text-ink-faint">{metric}</span>}
+                  </span>
+                  <span className="block truncate text-[10.5px] text-ink-faint">{x.sub}</span>
+                </span>
+              </button>
             );
           })}
         </nav>
@@ -199,18 +194,27 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
             </div>
           ))}
         </div>
+        <div className="flex shrink-0 gap-3 border-t border-hairline px-3 py-2 text-[11px]">
+          {MINOR.map((x) => (
+            <button key={x.id} type="button" onClick={() => nav({ stage: x.id, shot: null, item: null })} title={x.sub}
+              aria-current={stage === x.id ? 'page' : undefined}
+              className={cx('inline-flex items-center gap-1 hover:text-ink', stage === x.id ? 'font-semibold text-ink' : 'text-ink-muted')}>
+              <x.icon size={12} /> {x.label}
+            </button>
+          ))}
+        </div>
       </aside>
 
       <main className="min-w-0 flex-1 space-y-4">
-        {/* narrow screens: the departments as a row of tabs */}
-        <nav aria-label="Departments" className="-mx-4 flex gap-1 overflow-x-auto border-b border-hairline px-4 pb-2 lg:hidden">
-          {STAGES.map((s) => (
-            <button key={s.id} type="button" title={s.hint} aria-current={stage === s.id ? 'page' : undefined}
-              onClick={() => nav({ stage: s.id, shot: null, item: null })}
+        {/* narrow screens: the places as a row of tabs */}
+        <nav aria-label="Places" className="-mx-4 flex gap-1 overflow-x-auto border-b border-hairline px-4 pb-2 lg:hidden">
+          {[...RAIL, ...MINOR].map((x) => (
+            <button key={x.id} type="button" aria-current={place?.id === x.id ? 'page' : undefined}
+              onClick={() => nav({ stage: x.id, shot: null, item: null })}
               className={cx('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium',
-                stage === s.id ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
-              <span className={cx('font-mono text-[10px]', stage === s.id ? 'text-white/70' : 'text-ink-faint')}>{s.num}</span>
-              {s.short || s.label}
+                place?.id === x.id ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
+                x.minor && 'ml-auto')}>
+              <x.icon size={12} /> {x.label}
             </button>
           ))}
         </nav>
@@ -323,8 +327,8 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
             onShot={openShot} onFilmAt={filmAt} takes={takes} />
         )}
         {stage === 'shot' && !current && <p className="text-ink-faint">No shot {shot} in this version.</p>}
-        {entry?.page && <entry.page {...({
-          view, edits: d.edits, editable, update: d.update, takes, t, item, openShot, filmAt, onTime, openStage, setItem,
+        {Page && <Page {...({
+          view, edits: d.edits, editable, update: d.update, takes, stage, t, item, openShot, filmAt, onTime, openStage, setItem,
           flush: d.flush, reload, dialog: ask,
         } satisfies StageProps)} />}
       </main>

@@ -75,6 +75,8 @@ MEDIA_CACHE = "private, max-age=43200, immutable"
 FILM_RECORDS = ("film.py", "screenplay.md", "shots.json", "subtitles.srt")  # beside film.py, in the repository
 WORK_RECORDS = ("timeline.json", "stills/prompts.json", "stills/accepted.json", "voice/voice.json", "score/score.json",
                 "mix/mix.json",
+                # the takes a person chose (the studio site's picks), which win over the automatic ranking
+                "voice/choices.json", "score/choices.json",
                 # which models were asked for what, and what it cost (docs/MODELS.md)
                 "production.json", "journal/attempts.json", "journal/spend.json", "journal/accepted.json")
 MEDIA = ("stills/*.png", "stills/old/*.png", "depth/*.npz", "flow/*.npy", "voice/raw/*.wav", "voice/parts/*.wav",
@@ -554,15 +556,20 @@ class Store:
     def save(self, area: str, film: str, plan: Plan, *, by: str, what: str, note: str | None = None,
              commit: str | None = None, link: str | None = None, session: str | None = None,
              start: dict | None = None, keep_renders: bool = False, force: bool = False,
-             dry_run: bool = False) -> int | None:
+             dry_run: bool = False, label: str | None = None, carry_renders: dict | None = None) -> int | None:
         """Save the plan as the next version, if it differs from the latest. start: for a first version, the version
         it began from (an experiment's film): files it shares keep that version's objects, and it becomes the parent.
+        label: a name for the version, as the studio site shows it ("Applied: two new takes of u05").
+        carry_renders: renders of another version (key -> entry) kept in this one as they are, where the plan has
+        none of that name (a version whose film was not rendered again keeps the render it had).
         -> the new version, or None (nothing changed, or a dry run)."""
         if not plan.records and not plan.files:
             raise StoreError(400, "nothing to save: no records and no files")
         latest = self.record(area, film)
         base = latest or start
         rec = self.snapshot(area, film, plan, base, latest, keep_renders=keep_renders, dry_run=dry_run)
+        for key, e in (carry_renders or {}).items():
+            rec["renders"].setdefault(key, e)
         if dry_run:
             self.log(f"[store] dry run: nothing was written to gs://{self.b.name}")
             return None
@@ -573,6 +580,8 @@ class Store:
         parent = None
         if not latest and start:
             parent = {"area": start["area"], "film": start["film"], "version": start["version"]}
+        if label:
+            rec["label"] = label[:META_TEXT]
         n = self.write_version(area, film, rec, latest["version"] if latest else 0, by=by, what=what, parent=parent,
                                commit=commit, link=link, note=note, session=session)
         self.log(f"[store] saved {ref_text(area, film, n)}: {what}")

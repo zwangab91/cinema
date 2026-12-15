@@ -20,9 +20,10 @@ interface Props {
   onPick: (key: string | undefined) => void;
   onZoom?: (url: string) => void;
   limit?: number;
+  extra?: (r: TakeRef) => React.ReactNode; // e.g. "with picture" for a cue's take
 }
 
-export function TakeRefs({ view, takes, slots, as, skip, inUse, picked, editable, onPick, onZoom, limit = 12 }: Props) {
+export function TakeRefs({ view, takes, slots, as, skip, inUse, picked, editable, onPick, onZoom, limit = 12, extra }: Props) {
   const seen = new Set<string>();
   const refs: TakeRef[] = [];
   for (const s of slots)
@@ -39,12 +40,11 @@ export function TakeRefs({ view, takes, slots, as, skip, inUse, picked, editable
       </p>
     );
   if (takes.state === 'error') return <p className="text-[12px] text-ink-faint">{takes.error}</p>;
-  if (!refs.length) return <p className="text-[12px] text-ink-faint">No other takes in any version.</p>;
+  if (!refs.length) return <p className="text-[12px] text-ink-faint">No takes in other versions.</p>;
   const label = (r: TakeRef) => (
     <div className="flex flex-wrap items-center gap-1">
-      <span className="font-mono text-[11px] font-semibold" title={r.key}>{r.take || baseName(r.file || r.key)}</span>
+      <span className="font-mono text-[11px] font-semibold" title={`${r.key}${r.route ? ` · ${r.route}` : ''}`}>{r.take || baseName(r.file || r.key)}</span>
       <Chip>{takeFrom(view, r)}</Chip>
-      {r.route && <Chip>{r.route}</Chip>}
       {r.chosen && <Chip title="The take that version used">used there</Chip>}
     </div>
   );
@@ -59,6 +59,7 @@ export function TakeRefs({ view, takes, slots, as, skip, inUse, picked, editable
             <li key={r.key} className={cx('flex flex-wrap items-center gap-2 px-2 py-1.5', picked === r.key && 'bg-leaf/5')}>
               <div className="min-w-[10rem] flex-1">{label(r)}</div>
               <audio controls preload="none" src={media(r.url)} className="h-8 w-full max-w-[260px]" aria-label={`Play ${r.take || r.key}`} />
+              {extra?.(r)}
               {use(r)}
             </li>
           ))}
@@ -84,5 +85,22 @@ export function TakeRefs({ view, takes, slots, as, skip, inUse, picked, editable
       )}
       {more}
     </div>
+  );
+}
+
+/** One take of this version as a row: its name, a player, and "Use this take". */
+export function AudioTake({ name, url, note, extra, use, picked }: {
+  name: string; url: string; note?: React.ReactNode; extra?: React.ReactNode; use: React.ReactNode; picked?: boolean;
+}) {
+  return (
+    <li className={cx('flex flex-wrap items-center gap-2 px-2 py-1.5', picked && 'bg-leaf/5')}>
+      <div className="min-w-[8rem] flex-1">
+        <span className="font-mono text-[11px] font-semibold">{name}</span>
+        {note && <span className="ml-1.5 text-[11px] text-ink-faint">{note}</span>}
+      </div>
+      <audio controls preload="none" src={media(url)} className="h-8 w-full max-w-[260px]" aria-label={`Play ${name}`} />
+      {extra}
+      {use}
+    </li>
   );
 }

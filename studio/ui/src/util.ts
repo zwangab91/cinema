@@ -2,8 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Area, Ask, AskKind, Cue, Edits, EditsV1, FilmView, ItemEdits, RouteInfo, Shot, ShotEdits } from './types';
 
 // ---------------------------------------------------------------- routes (in the hash, so any path serves the app)
-export type Stage = 'voice' | 'cast' | 'frames' | 'clips' | 'score' | 'screening' | 'scenes' | 'records' | 'runs' | 'shot';
-export const STAGE_IDS: Stage[] = ['voice', 'cast', 'frames', 'clips', 'score', 'screening', 'scenes', 'records', 'runs', 'shot'];
+// The five places (work/stages.tsx) and their views: Watch 'screening'; Shots 'shots' (views 'scenes' list, 'frames'
+// key frames, 'clips'); Cast & Look 'cast'; Sound 'sound' (tabs 'voice' dialogue, 'score' music); Queue 'queue' (also
+// 'runs'). Then 'records' and one shot's page, 'shot'. The view ids are kept in links (?stage=frames opens Shots there).
+export type Stage =
+  | 'screening' | 'shots' | 'scenes' | 'frames' | 'clips' | 'cast' | 'sound' | 'voice' | 'score' | 'queue' | 'runs'
+  | 'records' | 'shot';
+export const STAGE_IDS: Stage[] = [
+  'screening', 'shots', 'scenes', 'frames', 'clips', 'cast', 'sound', 'voice', 'score', 'queue', 'runs', 'records', 'shot',
+];
 export type Route =
   | { page: 'library' }
   | { page: 'versions'; area: Area; film: string }

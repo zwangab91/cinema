@@ -32,6 +32,7 @@ import fnmatch
 import json
 import os
 import re
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -39,12 +40,18 @@ from concurrent.futures import ThreadPoolExecutor
 from .. import store as S
 from ..gcs import NotFound, PreconditionFailed, StoreError
 from . import films as F
+from . import stages
 
 DRAFTS = "renders/drafts"
 LOCKS = "renders/locks"
 LABEL_MAX = 120
 SESSION_MAX = 40
 DRAFT_META = ("state", "base", "from", "saved", "by", "session", "savedAs", "kind")
+# the takes index, kept in memory: each version's takes by (bucket, version object, generation), which never change,
+# and each family's index by (bucket, area, film) with the versions it was made from
+_REFS: dict = {}
+_TAKES: dict = {}
+_CACHE_LOCK = threading.Lock()
 
 
 class BadSave(Exception):
@@ -100,14 +107,19 @@ def _parent_ref(text: str | None) -> dict | None:
     return {"area": area, "film": film, "version": v}
 
 
-SHOT_FIELDS = ("note", "verdict", "still_prompt", "video_prompt")
+SHOT_FIELDS = ("note", "verdict", "still_prompt", "video_prompt", "still_pick", "clip_pick")
+ITEM_FIELDS = {"voice": ("note", "verdict", "pick"), "cues": ("note", "verdict", "pick", "gain"),
+               "cast": ("note", "verdict", "pick", "shots")}
+ITEM_NAMES = {"voice": "line", "cues": "cue", "cast": "character"}
 
 
 def merge_edits(start: dict, mine: dict, theirs: dict) -> tuple[dict, list[str]]:
     """Three-way merge of the site's notes: what a draft changed since `start` (the version it started from), put on
-    `theirs` (a version saved since). Each field of each shot, the film's note and each frame mark (by where, frame
-    and render) merges on its own: a side that left it as it was takes the other side's. When both changed the same
-    one differently, it is a conflict, named in the list ('note on A02'), and the draft's value stands in the result."""
+    `theirs` (a version saved since). Each field of each shot, line, cue and character, the film's and the look's
+    note, each frame mark (by where, frame and render) and each ask (by its id) merges on its own: a side that left
+    it as it was takes the other side's (an ask added on one side is kept; one removed on one side and left alone
+    on the other is removed). When both changed the same one differently, it is a conflict, named in the list
+    ('note on A02', 'ask a1b2c3'), and the draft's value stands in the result."""
     start, mine, theirs = F.clean_edits(start), F.clean_edits(mine), F.clean_edits(theirs)
     conflicts: list[str] = []
 
@@ -122,10 +134,13 @@ def merge_edits(start: dict, mine: dict, theirs: dict) -> tuple[dict, list[str]]
     def mark_key(m: dict) -> tuple:
         return m["where"], m["frame"], m.get("render") or ""
 
-    out: dict = {"format": 1, "shots": {}, "film": {}}
+    out: dict = {"format": 2, "film": {}, "shots": {}, "voice": {}, "cues": {}, "cast": {}, "style": {}, "asks": []}
     note = pick(start["film"].get("note"), mine["film"].get("note"), theirs["film"].get("note"), "the film's note")
     if note:
         out["film"]["note"] = note
+    note = pick(start["style"].get("note"), mine["style"].get("note"), theirs["style"].get("note"), "the note on the look")
+    if note:
+        out["style"]["note"] = note
     a, b, c = start["shots"], mine["shots"], theirs["shots"]
     for sid in sorted(set(a) | set(b) | set(c)):
         x, y, z = a.get(sid) or {}, b.get(sid) or {}, c.get(sid) or {}
@@ -144,14 +159,31 @@ def merge_edits(start: dict, mine: dict, theirs: dict) -> tuple[dict, list[str]]
             o["marks"] = marks
         if o:
             out["shots"][sid] = o
+    for section, fields in ITEM_FIELDS.items():
+        a, b, c = start[section], mine[section], theirs[section]
+        for iid in sorted(set(a) | set(b) | set(c)):
+            x, y, z = a.get(iid) or {}, b.get(iid) or {}, c.get(iid) or {}
+            o = {}
+            for k in fields:
+                v = pick(x.get(k), y.get(k), z.get(k), f"{k} on {ITEM_NAMES[section]} {iid}")
+                if v is not None and v != []:
+                    o[k] = v
+            if o:
+                out[section][iid] = o
+    ax, ay, az = ({q["id"]: q for q in d["asks"]} for d in (start, mine, theirs))
+    for aid in sorted(set(ax) | set(ay) | set(az), key=lambda i: ((ay.get(i) or az.get(i) or ax[i])["added"], i)):
+        q = pick(ax.get(aid), ay.get(aid), az.get(aid), f"ask {aid}")
+        if q:
+            out["asks"].append(q)
     return F.clean_edits(out), conflicts
 
 
 def changes(old: dict, new: dict) -> str:
     """What a draft changed against the version it started from, in a line: 'note on P08, P09 · verdict on A03 ·
-    2 frame marks on P08 · a note on the film'."""
-    a, b = (old or {}).get("shots") or {}, (new or {}).get("shots") or {}
-    kinds = {"note": [], "verdict": [], "prompt": [], "marks": []}
+    2 frame marks on P08 · take picked for u05, M3 · 2 asks added · a note on the film'."""
+    old, new = F.clean_edits(old), F.clean_edits(new)
+    a, b = old["shots"], new["shots"]
+    kinds = {"note": [], "verdict": [], "prompt": [], "marks": [], "pick": [], "level": [], "tags": []}
     marks = 0
     for sid in sorted(set(a) | set(b)):
         x, y = a.get(sid) or {}, b.get(sid) or {}
@@ -161,10 +193,26 @@ def changes(old: dict, new: dict) -> str:
             kinds["verdict"].append(sid + (f" ({y['verdict']})" if y.get("verdict") else " (cleared)"))
         if x.get("still_prompt") != y.get("still_prompt") or x.get("video_prompt") != y.get("video_prompt"):
             kinds["prompt"].append(sid)
+        if x.get("still_pick") != y.get("still_pick") or x.get("clip_pick") != y.get("clip_pick"):
+            kinds["pick"].append(sid)
         mx, my = x.get("marks") or [], y.get("marks") or []
         if mx != my:
             kinds["marks"].append(sid)
             marks += abs(len(my) - len(mx)) or 1
+    for section in ITEM_FIELDS:
+        a, b = old[section], new[section]
+        for iid in sorted(set(a) | set(b)):
+            x, y = a.get(iid) or {}, b.get(iid) or {}
+            if x.get("note") != y.get("note"):
+                kinds["note"].append(iid)
+            if x.get("verdict") != y.get("verdict"):
+                kinds["verdict"].append(iid + (f" ({y['verdict']})" if y.get("verdict") else " (cleared)"))
+            if x.get("pick") != y.get("pick"):
+                kinds["pick"].append(iid)
+            if x.get("gain") != y.get("gain"):
+                kinds["level"].append(iid)
+            if x.get("shots") != y.get("shots"):
+                kinds["tags"].append(iid)
 
     def ids(xs):
         return ", ".join(xs[:6]) + (f" and {len(xs) - 6} more" if len(xs) > 6 else "")
@@ -177,7 +225,21 @@ def changes(old: dict, new: dict) -> str:
         parts.append(f"proposed prompt for {ids(kinds['prompt'])}")
     if kinds["marks"]:
         parts.append(f"frame marks on {ids(kinds['marks'])}")
-    if ((old or {}).get("film") or {}).get("note") != ((new or {}).get("film") or {}).get("note"):
+    if kinds["pick"]:
+        parts.append(f"take picked for {ids(kinds['pick'])}")
+    if kinds["level"]:
+        parts.append(f"level of {ids(kinds['level'])}")
+    if kinds["tags"]:
+        parts.append(f"shots tagged for {ids(kinds['tags'])}")
+    ax, ay = {q["id"]: q for q in old["asks"]}, {q["id"]: q for q in new["asks"]}
+    added, gone = set(ay) - set(ax), set(ax) - set(ay)
+    changed = [i for i in set(ax) & set(ay) if ax[i] != ay[i]]
+    for n, word in ((len(added), "added"), (len(gone), "removed"), (len(changed), "changed")):
+        if n:
+            parts.append(f"{n} ask{'s' * (n != 1)} {word}")
+    if old["style"].get("note") != new["style"].get("note"):
+        parts.append("a note on the look")
+    if old["film"].get("note") != new["film"].get("note"):
         parts.append("a note on the film")
     return " · ".join(parts)[:S.META_TEXT]
 
@@ -348,6 +410,86 @@ class Desk:
                 "origin": origin, "promotedAs": promoted_as, "draft": draft,
                 "locked": self.locks(area).get(film, False)}
 
+    # ------------------------------------------------------------------ the takes index
+    def _experiments(self) -> tuple[dict, dict]:
+        """({experiment: its versions}, {experiment: the version its first one started from}) of the listed ones."""
+        names = [n for n in self.st.films("experiments") if self.listed("experiments", n)]
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            hists = dict(zip(names, ex.map(lambda n: self.st.history("experiments", n), names)))
+        return hists, {n: _parent_ref(h[0].get("parent")) if h else None for n, h in hists.items()}
+
+    def related(self, area: str, film: str) -> dict[tuple[str, str], list[dict]]:
+        """{(area, film): its versions} of a film's family, whose takes a page may pick from: for a film, itself and
+        the experiments that started from it (or are named <film>_...); for an experiment, the film it started from
+        and that film's family (an experiment that started from no film: itself and those named after it)."""
+        self.check(area, film)
+        hists, firsts = self._experiments()
+
+        def root(n, seen=()):
+            p = firsts.get(n) or {}
+            if p.get("area") == "films":
+                return p.get("film")
+            if p.get("area") == "experiments" and p.get("film") not in seen + (n,):
+                return root(p.get("film"), seen + (n,))
+            return None
+        top = film if area == "films" else root(film)
+        out: dict = {}
+        if top and self.listed("films", top):
+            h = self.st.history("films", top)
+            if h:
+                out[("films", top)] = h
+        for n, h in hists.items():
+            if h and (n == film and area == "experiments" or (top and (root(n) == top or n.startswith(top + "_")))
+                      or (not top and n.startswith(film + "_"))):
+                out[("experiments", n)] = h
+        return out
+
+    def takes(self, area: str, film: str) -> dict:
+        """Every take of every slot across the film's family (related), newest version first, each object once:
+        {"slots": {"speech:u05": [TakeRef ...]}, "films": [...]}. Kept in memory for as long as no version of the
+        family changes (their objects' generations)."""
+        family = self.related(area, film)
+        if not family:
+            raise BadSave(404, f"{area}/{film} has no versions")
+        sign = tuple(sorted((a, f, h["version"], str(h.get("generation"))) for (a, f), hs in family.items() for h in hs))
+        key = (self.st.b.base, self.st.b.name, area, film)
+        with _CACHE_LOCK:
+            hit = _TAKES.get(key)
+        if hit and hit[0] == sign:
+            return hit[1]
+        rows = [(a, f, h) for (a, f), hs in family.items() for h in hs]
+
+        def refs_of(row):
+            a, f, h = row
+            ck = (self.st.b.base, self.st.b.name, h["object"], str(h.get("generation")))
+            with _CACHE_LOCK:
+                got = _REFS.get(ck)
+            if got is None:
+                rec = self.st.record(a, f, h["version"])
+                got = stages.refs(rec) if rec else []
+                with _CACHE_LOCK:
+                    if len(_REFS) > 2000:
+                        _REFS.clear()
+                    _REFS[ck] = got
+            return got
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            found = list(ex.map(refs_of, rows))
+        order = sorted(range(len(rows)), key=lambda i: (rows[i][2].get("saved") or "", rows[i][2]["version"]),
+                       reverse=True)
+        slots: dict = {}
+        seen = set()
+        for i in order:
+            for r in found[i]:
+                if r["key"] in seen:
+                    continue
+                seen.add(r["key"])
+                slots.setdefault(r["slot"], []).append(r)
+        index = {"slots": slots, "films": [{"area": a, "film": f, "versions": len(hs)}
+                                           for (a, f), hs in sorted(family.items())]}
+        with _CACHE_LOCK:
+            _TAKES[key] = (sign, index)
+        return index
+
     def _record(self, area: str, film: str, version: int | None) -> dict:
         rec = self.st.record(area, film, version)
         if rec is None:
@@ -375,6 +517,7 @@ class Desk:
                 view = F.build(self._record(area, film, latest), latest)
                 view["draft"] = None
             view.update({"editing": True, "draftGen": gen, "locked": locked})
+            view["runs"] = {**view["runs"], "command": stages.command(area, film, latest, draft=d is not None)}
             return view
         view = F.build(self._record(area, film, version), latest)
         view.update({"editing": False, "draft": None, "draftGen": gen, "draftElsewhere": d is not None,
@@ -432,6 +575,9 @@ class Desk:
             if not isinstance(base, int) or isinstance(base, bool) or not 1 <= base <= latest:
                 base = latest
             frm, session = None, str(body.get("session") or "")[:SESSION_MAX]
+        problems = F.ask_problems(body.get("edits"))
+        if problems:   # the page's own word, refused rather than dropped unseen
+            raise BadSave(400, "; ".join(problems[:4]), asks=problems)
         edits = F.clean_edits(body.get("edits"))
         ref = F.clean_edits(F.rj(self._record(area, film, frm or base), F.EDITS))
         t = now()
@@ -457,7 +603,7 @@ class Desk:
         """Save `content` (a version record) with these notes as the version after base_version (exactly that one)."""
         records = dict(content.get("records") or {})
         if edits is not None:
-            if F.edits_summary(edits)["shots"] or (edits.get("film") or {}).get("note") or F.EDITS in records:
+            if F.has_edits(edits) or F.EDITS in records:
                 records[F.EDITS] = json.dumps(edits, ensure_ascii=False, indent=1)
         renders = dict(content.get("renders") or {})
         if latest_rec is not None:

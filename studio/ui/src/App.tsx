@@ -1,11 +1,12 @@
-import { LogOut } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CircleHelp, LogOut } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { Library } from './pages/Library';
 import { Versions } from './pages/Versions';
 import { Workspace } from './pages/Workspace';
 import type { Me } from './types';
 import { cx, useRoute } from './util';
+import { KEYS } from './work/player';
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -49,6 +50,7 @@ export function App() {
             {film && <span className="hidden truncate font-mono text-[12px] text-ink-faint md:inline">{film.area}/{film.film}</span>}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-[12px] text-ink-muted">
+            {film && <Shortcuts />}
             {me?.demo && <span className="rounded-full bg-amber/15 px-2 py-0.5 text-amber">demo: saves stay in this browser</span>}
             {me && (
               <span className="rounded-full bg-muted px-2 py-0.5">
@@ -70,7 +72,7 @@ export function App() {
       {me?.canRead && route.page === 'versions' && <Versions me={me} area={route.area} film={route.film} go={go} />}
       {me?.canRead && route.page === 'film' && (
         <Workspace key={`${route.area}/${route.film}/${route.version ?? 'edit'}`} me={me} area={route.area} film={route.film}
-          version={route.version} stage={route.stage} shot={route.shot} t={route.t} go={go} />
+          version={route.version} stage={route.stage} shot={route.shot} t={route.t} item={route.item ?? null} go={go} />
       )}
     </div>
   );
@@ -94,5 +96,45 @@ function SignIn({ me, onIn }: { me: Me; onIn: (m: Me) => void }) {
       <button type="submit" className="mt-3 w-full rounded-lg bg-ink py-2 font-semibold text-white">Sign in</button>
       {err && <p className="mt-2 text-[13px] text-cinnabar">{err}</p>}
     </form>
+  );
+}
+
+/** The "?" in the header: the keyboard shortcuts (they are not listed on the pages). */
+function Shortcuts() {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const click = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
+    window.addEventListener('keydown', key);
+    window.addEventListener('mousedown', click);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('mousedown', click);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-label="Keyboard shortcuts" aria-expanded={open} title="Keyboard shortcuts" onClick={() => setOpen(!open)}
+        className="rounded p-1 hover:bg-muted hover:text-ink">
+        <CircleHelp size={16} />
+      </button>
+      {open && (
+        <div role="dialog" aria-label="Keyboard shortcuts"
+          className="absolute right-0 top-9 z-40 w-72 rounded-lg border border-hairline bg-surface p-3 text-[12px] text-ink shadow-xl">
+          <div className="mb-2 font-semibold">Keys when watching a film or a clip</div>
+          <dl className="space-y-1">
+            {KEYS.map(([k, what]) => (
+              <div key={k} className="flex gap-3">
+                <dt className="w-24 shrink-0 font-mono text-ink-muted">{k}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-2 text-[11px] text-ink-faint">They do nothing while you type in a box.</p>
+        </div>
+      )}
+    </div>
   );
 }

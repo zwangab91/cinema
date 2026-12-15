@@ -1,127 +1,85 @@
-// The Workspace's rail, as data: a studio's departments in the order work flows through them, each with its pages.
-// An entry with page null is not shown yet; a new tool is a new entry here and a page of its own under src/work/.
-// (To come: 'script' Script & Breakdown, 'animatic' Animatic, 'tracker' Shot Tracker, 'editorial' multi-track
-// Editorial, 'color' Color, 'qc' QC & Deliverables, 'budget' Budget.)
-import {
-  Clapperboard, FileText, Film, LayoutGrid, ListChecks, ListVideo, Mic, Music2, Users,
-} from 'lucide-react';
+// The Workspace's rail, as data: five places, each a plain name with the studio departments it stands for as a small
+// subtitle. A later tool goes inside one of these places as a view or a tab, never as a new place. A place answers to
+// its own id and to its views' ids (old links: ?stage=frames opens Shots on its key frames). Records is not a place:
+// it is the small link under the rail.
+import { Clapperboard, FileText, ListChecks, Music2, Rows3, Users } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Edits, FilmView } from '../types';
 import type { Stage } from '../util';
-import { countPicks } from '../util';
-import { Animation } from './Animation';
-import { Assets } from './Assets';
-import { Dialogue, lineToFix } from './Dialogue';
-import { Frames } from './Frames';
-import { Music } from './Music';
+import { clock, countPicks } from '../util';
+import { Cast } from './Cast';
+import { misheard } from './Dialogue';
+import { Queue } from './Queue';
 import { Records } from './Records';
-import { RenderQueue } from './RenderQueue';
-import { Scenes } from './Scenes';
 import { Screening } from './Screening';
+import { Shots } from './Shots';
+import { Sound } from './Sound';
 import type { StageProps } from './stage';
 
-export type StageGroup = 'Pre-production' | 'Production' | 'Post' | 'Delivery';
-export const GROUPS: StageGroup[] = ['Pre-production', 'Production', 'Post', 'Delivery'];
-
-export interface StageEntry {
+export interface Place {
   id: Stage;
-  group: StageGroup;
+  views: Stage[]; // the other stage ids that open this place
   label: string;
-  short?: string; // on the narrow screens' tab row
-  hint: string;
+  sub: string; // the studio departments, small
   icon: LucideIcon;
-  metric: (view: FilmView, edits: Edits) => string | null;
-  page: ComponentType<StageProps> | null;
+  metric: (view: FilmView, edits: Edits) => string | null; // one short phrase, or nothing
+  page: ComponentType<StageProps> | null; // null: not shown yet
+  minor?: boolean; // a small link under the rail, not a place
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const fixes = (e: Record<string, { verdict?: string }>) => Object.values(e).filter((x) => x.verdict === 'fix' || x.verdict === 'retake').length;
-const queued = (edits: Edits, kinds: string[]) => edits.asks.filter((a) => !a.done && kinds.includes(a.kind)).length;
-const withAsks = (s: string, n: number) => (n ? `${s} · ${n} asked` : s);
+const needFix = (n: number) => (n ? `${n} need${n === 1 ? 's' : ''} a fix` : null);
+const fix = (v?: string) => v === 'fix' || v === 'retake';
 
-export const STAGES: StageEntry[] = [
+export const PLACES: Place[] = [
   {
-    id: 'cast', group: 'Pre-production', label: 'Assets: Cast & Look', short: 'Cast & Look', icon: Users,
-    hint: "Each character's reference sheet, every key frame that used it, and the film's look",
-    metric: (v, e) => (v.cast.length ? withAsks(`${v.cast.filter((c) => c.sheet).length}/${v.cast.length} sheets`, queued(e, ['sheet'])) : null),
-    page: Assets,
-  },
-  {
-    id: 'frames', group: 'Pre-production', label: 'Storyboard: Key frames', short: 'Key frames', icon: LayoutGrid,
-    hint: 'Every key frame as one contact sheet, to compare the look across shots',
-    metric: (v, e) => {
-      const n = v.shots.reduce((k, s) => k + s.stills.length, 0);
-      const bare = v.shots.filter((s) => !s.stills.length).length;
-      return withAsks(bare ? `${n} frames · ${bare} shots bare` : `${n} frames`, queued(e, ['image']));
-    },
-    page: (p) => <Frames view={p.view} edits={p.edits} onOpenShot={p.openShot} />,
-  },
-  {
-    id: 'clips', group: 'Production', label: 'Animation', icon: Film,
-    hint: "Every shot's clip as a grid",
-    metric: (v, e) => withAsks(`${v.shots.filter((s) => s.clip).length}/${v.shots.length} clips`, queued(e, ['video'])),
-    page: Animation,
-  },
-  {
-    id: 'screening', group: 'Post', label: 'Dailies: Screening Room', short: 'Screening', icon: Clapperboard,
-    hint: 'The cut, frame by frame, with notes and marks on single frames',
-    metric: (v) => {
-      const n = v.renders.filter((r) => r.kind === 'video').length;
-      return n ? plural(n, 'render') : 'no render';
-    },
+    id: 'screening', views: [], label: 'Watch', sub: 'Dailies', icon: Clapperboard,
+    metric: (v) => (v.renders.some((r) => r.kind === 'video') ? clock(v.duration).replace(/\.\d$/, '') : 'no render yet'),
     page: (p) => (
       <Screening view={p.view} edits={p.edits} editable={p.editable} update={p.update} startAt={p.t} onOpenShot={p.openShot}
         onTime={p.onTime} />
     ),
   },
   {
-    id: 'scenes', group: 'Post', label: 'Editorial: Scenes', short: 'Scenes', icon: ListVideo,
-    hint: 'The acts and their shots, with lines, captions and notes',
-    metric: (v, e) => {
-      const f = fixes(e.shots);
-      return `${plural(v.acts.length, 'act')} · ${v.shots.length} shots${f ? ` · ${f} to fix` : ''}`;
-    },
-    page: (p) => <Scenes view={p.view} edits={p.edits} editable={p.editable} update={p.update} onOpenShot={p.openShot} onFilmAt={p.filmAt} />,
+    id: 'shots', views: ['scenes', 'frames', 'clips'], label: 'Shots', sub: 'Storyboard · Animation · Editorial', icon: Rows3,
+    metric: (v, e) => needFix(Object.values(e.shots).filter((s) => fix(s.verdict)).length) || `${v.shots.length} shots`,
+    page: Shots,
   },
   {
-    id: 'voice', group: 'Post', label: 'Dialogue & ADR', short: 'Dialogue', icon: Mic,
-    hint: 'Every spoken line, its takes from every voice model, and retakes',
-    metric: (v, e) => {
-      if (!v.voice.length) return null;
-      const f = v.voice.filter((l) => lineToFix(l, e.voice[l.id])).length;
-      return withAsks(`${plural(v.voice.length, 'line')}${f ? ` · ${f} to fix` : ''}`, queued(e, ['speech']));
+    id: 'cast', views: [], label: 'Cast & Look', sub: 'Art department', icon: Users,
+    metric: (v) => {
+      if (!v.cast.length) return null;
+      const bare = v.cast.filter((c) => !c.sheet).length;
+      return bare ? `${bare} without a sheet` : `${v.cast.length} characters`;
     },
-    page: Dialogue,
+    page: Cast,
   },
   {
-    id: 'score', group: 'Post', label: 'Music & Mix', short: 'Music', icon: Music2,
-    hint: "The score's cues on the cut, their takes and ratings, levels, and an audition with picture",
+    id: 'sound', views: ['voice', 'score'], label: 'Sound', sub: 'Dialogue · Music · Mix', icon: Music2,
     metric: (v, e) => {
-      const n = v.cues.length || v.music.length;
-      return n ? withAsks(plural(n, 'cue'), queued(e, ['music'])) : null;
+      const n = v.voice.filter((l) => (e.voice[l.id]?.verdict ? fix(e.voice[l.id].verdict) : misheard(l))).length
+        + v.cues.filter((c) => fix(e.cues[c.id]?.verdict)).length;
+      return needFix(n) || (v.voice.length ? `${v.voice.length} lines` : v.cues.length || v.music.length ? `${v.cues.length || v.music.length} cues` : null);
     },
-    page: Music,
+    page: Sound,
   },
   {
-    id: 'runs', group: 'Delivery', label: 'Render Queue', short: 'Queue', icon: ListChecks,
-    hint: 'The retake requests and picks as jobs, their estimate, and how to run them',
+    id: 'queue', views: ['runs'], label: 'Queue', sub: 'Render queue', icon: ListChecks,
     metric: (_v, e) => {
-      const n = e.asks.filter((a) => !a.done).length;
-      const p = countPicks(e);
-      return n || p ? `${plural(n, 'job')} · ${plural(p, 'pick')}` : 'empty';
+      const n = e.asks.filter((a) => !a.done).length + countPicks(e);
+      return n ? `${n} to run` : null;
     },
-    page: RenderQueue,
+    page: Queue,
   },
   {
-    id: 'records', group: 'Delivery', label: 'Records', icon: FileText,
-    hint: "The version's records as text, its note pictures and its renders",
-    metric: (v) => plural(v.records.length, 'record'),
+    id: 'records', views: [], label: 'Records', sub: "The version's files as text", icon: FileText, minor: true,
+    metric: () => null,
     page: (p) => <Records view={p.view} />,
   },
 ];
 
-/** The entries shown, in rail order, each with its number ("01"). */
-export function shownStages(): (StageEntry & { num: string })[] {
-  return STAGES.filter((s) => s.page).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
+/** The place a stage id opens ('shot', one shot's page, belongs to Shots). */
+export function placeOf(stage: Stage): Place | undefined {
+  const s = stage === 'shot' ? 'shots' : stage;
+  return PLACES.find((x) => x.page && (x.id === s || x.views.includes(s)));
 }

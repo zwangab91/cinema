@@ -1,18 +1,17 @@
-// Music & Mix: the score's cues on the film's timeline (with the dialogue under them), and a card per cue: its mood,
-// the prompt as sent, tempo and key, its span and fades, its level, and its takes from every music model with their
-// automatic ratings. A take plays alone, or is auditioned against the picture: the render muted, the take placed at the
-// cue's span with its fades and level, and the voice parts in that span, kept in step with the video.
-import { ChevronDown, ChevronRight, Clapperboard, Music2, RotateCcw, X } from 'lucide-react';
+// Sound › Music: the score's cues on the cut (with the dialogue under them), then each cue by act on the item card: the
+// take in use (play it alone, or with the picture), its rating, "Use another take" and "Retake…"; mood, prompt, tempo,
+// fades, level and the other ratings are in Details. "With picture" plays the render muted with the take placed at the
+// cue's span, its fades and level (set it there while listening), and the voice parts in that span, in step.
+import { Clapperboard, Music2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { media } from '../api';
-import type { Cue, CueEdits, CueTake, FilmView, Media } from '../types';
-import { clock, cx, setItem, usd, VERDICT_STYLE } from '../util';
-import { Chip, Empty, NoteField, PageHead, Prompt, SectionTitle, UseTake, Verdicts } from './kit';
-import { Retakes } from './Retake';
+import type { Cue, CueEdits, CueTake, Edits, FilmView, Media } from '../types';
+import { clock, cx, setItem, usd, VERDICT_STYLE, when } from '../util';
+import { Facts, ItemCard, statusOf } from './ItemCard';
+import { Chip, Empty, Prompt, Review, UseTake } from './kit';
 import type { StageProps } from './stage';
-import { TakeRefs } from './TakeRefs';
+import { AudioTake, TakeRefs } from './TakeRefs';
 import { useTakesOnOpen } from './takes';
-import type { Takes } from './takes';
 
 interface Span { id: string; t0: number; t1: number; fin: number; fout: number }
 interface Part { key: string; url: string; t: number; dur: number; id: string }
@@ -25,24 +24,23 @@ const db = (g: number) => `${g > 0 ? '+' : g < 0 ? '−' : ''}${fmt(Math.abs(g))
 function voiceParts(view: FilmView): Part[] {
   const seen = new Set<string>();
   const out: Part[] = [];
-  const add = (p: Part) => {
-    if (seen.has(p.key)) return;
-    seen.add(p.key);
-    out.push(p);
+  const add = (x: Part) => {
+    if (seen.has(x.key)) return;
+    seen.add(x.key);
+    out.push(x);
   };
-  if (view.voice.length) for (const l of view.voice) for (const p of l.parts) add({ key: p.key, url: p.url, t: p.t, dur: p.dur, id: p.id });
+  if (view.voice.length) for (const l of view.voice) for (const x of l.parts) add({ key: x.key, url: x.url, t: x.t, dur: x.dur, id: x.id });
   else for (const s of view.shots) for (const v of s.voice) add({ key: v.key, url: v.url, t: v.t, dur: v.dur, id: v.id });
   return out.sort((a, b) => a.t - b.t);
 }
 
 export function Music(p: StageProps) {
-  const { view, edits, takes, item, setItem: setRouteItem } = p;
+  const { view, edits, editable, update, takes, item } = p;
   useTakesOnOpen(takes);
   const spans: Span[] = view.cues.length
     ? view.cues.map((c) => ({ id: c.id, t0: c.t0, t1: c.t1, fin: c.fin, fout: c.fout }))
     : view.music.map((m) => ({ id: m.id, t0: m.t0, t1: m.t1, fin: 0, fout: 0 }));
   const parts = useMemo(() => voiceParts(view), [view]);
-  const [sel, setSel] = useState<string | null>(item || null);
   const [heard, setHeard] = useState<Heard | null>(null);
   const [head, setHead] = useState<number | null>(null);
   const [seek, setSeek] = useState<{ t: number; n: number } | null>(null);
@@ -51,55 +49,46 @@ export function Music(p: StageProps) {
   useEffect(() => {
     if (item) cards.current[item]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [item]);
-  const select = (id: string | null) => {
-    setSel(id);
-    setRouteItem(id);
-  };
   const audition = (h: Heard) => {
     setHeard(h);
-    setSel(h.cue);
     setTimeout(() => panel.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0);
   };
+  const groups = useMemo(() => view.acts
+    .map((a) => ({ a, cues: view.cues.filter((c) => c.t0 >= a.start && c.t0 < a.end) }))
+    .concat([{ a: { id: '', zh: '', en: 'After the last act', start: 0, end: 0, shots: [] }, cues: view.cues.filter((c) => !view.acts.some((a) => c.t0 >= a.start && c.t0 < a.end)) }])
+    .filter((g) => g.cues.length), [view]);
   const hc = heard ? view.cues.find((c) => c.id === heard.cue) : undefined;
+  if (!spans.length) return <Empty>The score's cues and their takes appear here; this version's record has none.</Empty>;
   return (
     <div className="space-y-4">
-      <PageHead title="Music & Mix"
-        hint="The score's cues on the cut. Play a take alone, or audition it with the picture; use a take, set the cue's level, or request a retake.">
-        <span className="text-[12px] text-ink-muted">{spans.length} cue{spans.length === 1 ? '' : 's'}</span>
-      </PageHead>
-      {spans.length > 0 && (
-        <CueLane view={view} spans={spans} parts={parts} edits={edits.cues} sel={sel} head={head}
-          onCue={(id) => {
-            select(id);
-            cards.current[id]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-          }}
-          onSeek={(t) => (heard ? setSeek({ t, n: Date.now() }) : undefined)} />
-      )}
+      <CueLane view={view} spans={spans} parts={parts} edits={edits.cues} sel={heard?.cue || item} head={head}
+        onCue={(id) => cards.current[id]?.scrollIntoView({ block: 'start', behavior: 'smooth' })}
+        onSeek={(t) => (heard ? setSeek({ t, n: Date.now() }) : undefined)} />
       <div ref={panel} className="scroll-mt-20">
         {heard && hc && (
-          <Audition key={`${heard.cue}:${heard.key}`} view={view} cue={hc} heard={heard} gain={edits.cues[hc.id]?.gain ?? hc.gain}
+          <Audition key={`${heard.cue}:${heard.key}`} view={view} cue={hc} heard={heard} edits={edits} editable={editable} update={update}
             parts={parts} seek={seek} onTime={setHead} onClose={() => {
               setHeard(null);
               setHead(null);
             }} />
         )}
       </div>
-      {!view.cues.length ? (
-        <Empty>
-          {spans.length
-            ? "This version's view has the cues' places but not their takes, prompts or levels (the score's records are missing, or the server is older)."
-            : "This version's view has no score cues."}
-        </Empty>
-      ) : (
-        <div className="space-y-2">
-          {view.cues.map((c) => (
+      {!view.cues.length && (
+        <Empty>The cues' places are known but not their takes (this version's score record is missing).</Empty>
+      )}
+      {groups.map(({ a, cues }) => (
+        <section key={a.id || 'after'} className="space-y-2">
+          <div className="flex items-baseline gap-3">
+            <h3 className="font-display text-lg font-semibold">{a.zh || a.en}</h3>
+            {a.zh && a.en && <span className="text-[13px] text-ink-muted">{a.en}</span>}
+          </div>
+          {cues.map((c) => (
             <article key={c.id} ref={(el) => { cards.current[c.id] = el; }} className="scroll-mt-20">
-              <CueCard c={c} p={p} open={sel === c.id} onToggle={() => select(sel === c.id ? null : c.id)} heard={heard}
-                onAudition={audition} takes={takes} />
+              <CueCard c={c} p={p} heard={heard} onAudition={audition} />
             </article>
           ))}
-        </div>
-      )}
+        </section>
+      ))}
     </div>
   );
 }
@@ -177,158 +166,96 @@ function CueLane({ view, spans, parts, edits, sel, head, onCue, onSeek }: {
   );
 }
 
-function CueCard({ c, p, open, onToggle, heard, onAudition, takes }: {
-  c: Cue; p: StageProps; open: boolean; onToggle: () => void; heard: Heard | null; onAudition: (h: Heard) => void; takes: Takes;
-}) {
-  const { view, edits, editable, update } = p;
+function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: Heard | null; onAudition: (h: Heard) => void }) {
+  const { view, edits, editable, update, takes } = p;
   const e = edits.cues[c.id];
   const set = (patch: Partial<CueEdits>) => update((x) => setItem(x, 'cues', c.id, patch));
   const chosen = c.takes.find((t) => t.chosen) || c.takes[0];
-  const isUsed = (key: string) => (e?.pick ? false : chosen?.key === key);
-  const pick = (key: string | undefined) => set({ pick: key && key !== chosen?.key ? key : undefined });
   const refs = takes.of(`music:${c.id}`);
-  const using: (Media & { take?: string }) | undefined =
-    (e?.pick && (c.takes.find((t) => t.key === e.pick) || refs.find((r) => r.key === e.pick))) || chosen;
+  const picked: (Media & { take?: string }) | undefined =
+    e?.pick ? c.takes.find((t) => t.key === e.pick) || refs.find((r) => r.key === e.pick) : undefined;
+  const shown = picked || chosen;
+  const name = (t: Media & { take?: string }) => t.take || t.key.split('/').pop() || t.key;
+  const pick = (key: string | undefined) => set({ pick: key && key !== chosen?.key ? key : undefined });
+  const isUsed = (key: string) => !e?.pick && key === chosen?.key;
   const gain = e?.gain ?? c.gain;
-  const v = e?.verdict ? VERDICT_STYLE[e.verdict] : null;
-  const asked = edits.asks.some((a) => a.kind === 'music' && a.target === c.id && !a.done);
-  const hear = (t: Media & { take?: string }) =>
-    onAudition({ cue: c.id, key: t.key, url: t.url, label: t.take || t.key.split('/').pop() || t.key });
+  const hear = (t: Media & { take?: string }) => onAudition({ cue: c.id, key: t.key, url: t.url, label: name(t) });
   const own = new Set(c.takes.map((t) => t.key));
+  const on = (t: Media) => heard?.cue === c.id && heard.key === t.key;
+  const withPicture = (t: Media & { take?: string }, small = false) => (
+    <button type="button" onClick={() => hear(t)} aria-label={`Play ${name(t)} with the picture`}
+      className={cx('inline-flex shrink-0 items-center gap-1 rounded-md font-semibold', small ? 'border border-hairline px-1.5 py-0.5 text-[11px] hover:bg-muted' : 'px-2 py-1 text-[12px]',
+        !small && (on(t) ? 'bg-cinnabar text-white' : 'bg-ink text-white hover:bg-black'))}>
+      <Clapperboard size={small ? 11 : 13} /> With picture
+    </button>
+  );
   return (
-    <div className={cx('overflow-hidden rounded-lg border bg-surface', open ? 'border-ink-muted' : 'border-hairline')}>
-      <div className="grid items-center gap-x-3 gap-y-1.5 px-3 py-2 md:grid-cols-[minmax(0,1fr)_minmax(200px,260px)_auto]">
-        <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 items-start gap-1.5 text-left">
-          {open ? <ChevronDown size={14} className="mt-1 shrink-0 text-ink-faint" /> : <ChevronRight size={14} className="mt-1 shrink-0 text-ink-faint" />}
-          <span className="min-w-0">
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-mono text-[13px] font-semibold">{c.id}</span>
-              {c.mood && <span className="truncate text-[13px]">{c.mood}</span>}
-            </span>
-            <span className="block font-mono text-[11px] text-ink-muted">
-              {clock(c.t0)}–{clock(c.t1)} · {fmt(c.length || c.t1 - c.t0)} s{c.bpm ? ` · ${c.bpm} bpm` : ''}{c.key ? ` · ${c.key}` : ''} · {db(gain)}
-              {c.fin || c.fout ? ` · fades ${fmt(c.fin)}/${fmt(c.fout)} s` : ''}
-            </span>
-          </span>
-        </button>
-        <div className="min-w-0">
-          {using ? (
-            <audio controls preload="none" src={media(using.url)} className="h-8 w-full" aria-label={`Play ${c.id} alone`} />
-          ) : (
-            <span className="text-[12px] text-ink-faint">No take</span>
-          )}
+    <ItemCard layout="row" view={view} editable={editable} update={update}
+      title={<>
+        <span className="font-mono text-[13px] font-semibold">{c.id}</span>
+        {c.mood && <span className="text-[13px]">{c.mood}</span>}
+      </>}
+      subtitle={<span className="font-mono text-[11px] text-ink-muted">{clock(c.t0)}–{clock(c.t1)}</span>}
+      media={shown ? (
+        <div className="flex items-center gap-2">
+          <audio controls preload="none" src={media(shown.url)} className="h-8 min-w-0 flex-1" aria-label={`Play ${c.id} alone`} />
+          {withPicture(shown)}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-1">
-          {e?.pick && <Chip tone="leaf">take changed</Chip>}
-          {e?.gain != null && <Chip tone="leaf">level {db(e.gain)}</Chip>}
-          {asked && <Chip tone="amber">retake requested</Chip>}
-          {v && <span className={cx('rounded-full border px-2 py-0.5 text-[11px] font-semibold', v.chip)}>{v.label}</span>}
-          {using && (
-            <button type="button" onClick={() => hear(using)}
-              className={cx('inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold',
-                heard?.cue === c.id && heard.key === using.key ? 'bg-cinnabar text-white' : 'bg-ink text-white hover:bg-black')}>
-              <Clapperboard size={12} /> Audition with picture
-            </button>
+      ) : <p className="text-[12px] text-ink-faint">No take yet.</p>}
+      take={shown ? <span className="font-mono">{name(shown)}</span> : null}
+      badge={shown === chosen && chosen?.score != null ? <Chip>rated {fmt(chosen.score)}</Chip> : null}
+      changed={!!e?.pick}
+      status={statusOf(view, edits, ['music'], [c.id], e?.verdict)}
+      retake={{ kind: 'music', target: c.id, prompt: c.prompt, route: chosen?.route }}
+      others={() => (
+        <div className="space-y-3">
+          {c.takes.length > 0 && (
+            <ul className="divide-y divide-hairline rounded-md border border-hairline bg-surface">
+              {c.takes.map((t) => (
+                <AudioTake key={t.key} name={t.take} url={t.url} picked={e?.pick === t.key}
+                  note={t.score != null ? `rated ${fmt(t.score)}` : undefined} extra={withPicture(t, true)}
+                  use={<UseTake inUse={isUsed(t.key)} picked={e?.pick === t.key} editable={editable} onUse={() => pick(t.key)} onUndo={() => pick(undefined)} />} />
+              ))}
+            </ul>
           )}
-        </div>
-      </div>
-      {open && (
-        <div className="grid gap-4 border-t border-hairline bg-canvas px-3 pb-4 pt-3 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0 space-y-4">
-            <div className="rounded-md border border-hairline bg-surface p-3">
-              <Prompt label="Prompt as sent" text={c.prompt} />
-            </div>
-            <section>
-              <SectionTitle>Takes of this version ({c.takes.length})</SectionTitle>
-              {!c.takes.length && <p className="text-[12px] text-ink-faint">None recorded.</p>}
-              <ul className="divide-y divide-hairline rounded-md border border-hairline bg-surface">
-                {c.takes.map((t) => (
-                  <li key={t.key} className={cx('grid items-center gap-2 px-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_220px_auto]', e?.pick === t.key && 'bg-leaf/5')}>
-                    <TakeInfo t={t} />
-                    <audio controls preload="none" src={media(t.url)} className="h-8 w-full" aria-label={`Play ${t.take} alone`} />
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      <button type="button" onClick={() => hear(t)} title="Audition with picture"
-                        className="inline-flex items-center gap-1 rounded-md border border-hairline px-1.5 py-0.5 text-[11px] hover:bg-muted">
-                        <Clapperboard size={11} /> with picture
-                      </button>
-                      <UseTake inUse={isUsed(t.key)} picked={e?.pick === t.key} editable={editable} onUse={() => pick(t.key)} onUndo={() => pick(undefined)} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section>
-              <SectionTitle>Takes from other versions</SectionTitle>
-              <TakeRefs view={view} takes={takes} slots={[`music:${c.id}`]} as="audio" skip={own} inUse={isUsed} picked={e?.pick}
-                editable={editable} onPick={pick} />
-              {refs.some((r) => !own.has(r.key)) && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-ink-muted">
-                  <span>Audition with picture:</span>
-                  {refs.filter((r) => !own.has(r.key)).slice(0, 12).map((r) => (
-                    <button key={r.key} type="button" onClick={() => hear(r)} className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono hover:bg-muted">
-                      {r.take || r.key.split('/').pop()} v{r.version}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
+          <div>
+            <div className="mb-1 text-[11px] text-ink-faint">From other versions</div>
+            <TakeRefs view={view} takes={takes} slots={[`music:${c.id}`]} as="audio" skip={own} inUse={isUsed} picked={e?.pick}
+              editable={editable} onPick={pick} extra={(r) => withPicture(r, true)} />
           </div>
-          <aside className="space-y-3">
-            <div className="space-y-3 rounded-md border border-hairline bg-surface p-3">
-              <div>
-                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
-                  <span>Level</span>
-                  <span className="font-mono normal-case text-ink">{db(gain)}</span>
-                </div>
-                <input type="range" min={-24} max={12} step={0.5} value={gain} disabled={!editable} aria-label={`Level of ${c.id} in dB`}
-                  onChange={(ev) => {
-                    const g = Number(ev.target.value);
-                    set({ gain: g === c.gain ? undefined : g });
-                  }} className="w-full" />
-                <div className="flex justify-between text-[10px] text-ink-faint">
-                  <span>−24 dB</span>
-                  {e?.gain != null && editable ? (
-                    <button type="button" onClick={() => set({ gain: undefined })} className="inline-flex items-center gap-0.5 hover:text-ink">
-                      <RotateCcw size={10} /> back to {db(c.gain)}
-                    </button>
-                  ) : <span>this version: {db(c.gain)}</span>}
-                  <span>+12 dB</span>
-                </div>
-              </div>
-              <div>
-                <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Verdict</div>
-                <Verdicts value={e?.verdict} editable={editable} onChange={(x) => set({ verdict: x })} />
-              </div>
-              <NoteField label={`Note on ${c.id}`} value={e?.note} editable={editable} onChange={(x) => set({ note: x })}
-                placeholder="Too busy under the line, the wrong mood, the cut point…" />
-            </div>
-            <Retakes view={view} edits={edits} update={update} editable={editable} kind="music" target={c.id} prompt={c.prompt}
-              route={chosen?.route} label="Request a retake of this cue" />
-          </aside>
         </div>
       )}
-    </div>
+      details={() => (
+        <>
+          <Facts rows={[
+            ['Mood', c.mood],
+            ['Span', `${clock(c.t0)}–${clock(c.t1)} · ${fmt(c.length || c.t1 - c.t0)} s`],
+            ['Fades', c.fin || c.fout ? `${fmt(c.fin)} s in, ${fmt(c.fout)} s out` : null],
+            ['Level', `${db(gain)}${e?.gain != null ? ` (this version: ${db(c.gain)})` : ''} · set it while playing with picture`],
+            ['Tempo', c.bpm ? `${c.bpm} bpm` : null],
+            ['Key', c.key],
+            ['Ratings', chosen ? ratings(chosen) : null],
+            ['Feels', chosen?.feels],
+            ['Hears', chosen?.hears?.length ? chosen.hears.join(', ') : null],
+            ['Model', chosen?.route],
+            ['Cost', chosen?.cost != null ? usd(chosen.cost) : null],
+            ['Made', chosen?.asked ? when(chosen.asked) : null],
+            ['From', chosen?.from],
+          ]} />
+          <Prompt label="Prompt as sent" text={c.prompt} />
+          <Review label={`Note on ${c.id}`} verdict={e?.verdict} note={e?.note} editable={editable}
+            onVerdict={(v) => set({ verdict: v })} onNote={(v) => set({ note: v })} placeholder="Too busy under the line, the wrong mood, the cut point…" />
+        </>
+      )}
+    />
   );
 }
 
-function TakeInfo({ t }: { t: CueTake }) {
-  const rate = ([['score', t.score], ['mood', t.mood], ['fit', t.cueFit], ['chinese', t.chinese]] as [string, number | undefined][])
-    .filter(([, n]) => n != null);
-  return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-1">
-        <span className="font-mono text-[11px] font-semibold">{t.take}</span>
-        {t.route && <Chip>{t.route}</Chip>}
-        {t.from && <Chip title="Made in another version or film">{t.from}</Chip>}
-        {t.cost != null && <Chip>{usd(t.cost)}</Chip>}
-        {rate.map(([k, n]) => <Chip key={k} title="Automatic rating">{k} {fmt(n!)}</Chip>)}
-      </div>
-      {t.feels && <p className="mt-0.5 truncate text-[11px] italic text-ink-muted" title={t.feels}>{t.feels}</p>}
-      {!!t.hears?.length && (
-        <p className="mt-0.5 truncate text-[11px] text-ink-faint" title={t.hears.join(', ')}>hears: {t.hears.slice(0, 8).join(', ')}</p>
-      )}
-    </div>
-  );
+function ratings(t: CueTake): string | null {
+  const r = ([['overall', t.score], ['mood', t.mood], ['fit to the cue', t.cueFit], ['Chinese colour', t.chinese]] as [string, number | undefined][])
+    .filter(([, n]) => n != null)
+    .map(([k, n]) => `${k} ${fmt(n!)}`);
+  return r.length ? r.join(' · ') : null;
 }
 
 // ---------------------------------------------------------------- the audition
@@ -340,11 +267,14 @@ function level(x: number, c: Cue, gainDb: number): number {
   return Math.max(0, Math.min(1, Math.min(fin, fout) * 10 ** (gainDb / 20)));
 }
 
-function Audition({ view, cue, heard, gain, parts, seek, onTime, onClose }: {
-  view: FilmView; cue: Cue; heard: Heard; gain: number; parts: Part[]; seek: { t: number; n: number } | null;
-  onTime: (t: number) => void; onClose: () => void;
+function Audition({ view, cue, heard, edits, editable, update, parts, seek, onTime, onClose }: {
+  view: FilmView; cue: Cue; heard: Heard; edits: Edits; editable: boolean; update: (fn: (e: Edits) => Edits) => void;
+  parts: Part[]; seek: { t: number; n: number } | null; onTime: (t: number) => void; onClose: () => void;
 }) {
   const render = view.renders.find((r) => r.kind === 'video');
+  const changed = edits.cues[cue.id]?.gain;
+  const gain = changed ?? cue.gain;
+  const setGain = (g: number | undefined) => update((x) => setItem(x, 'cues', cue.id, { gain: g === cue.gain ? undefined : g }));
   const vid = useRef<HTMLVideoElement>(null);
   const mus = useRef<HTMLAudioElement>(null);
   const vox = useRef<Record<string, HTMLAudioElement | null>>({});
@@ -440,36 +370,49 @@ function Audition({ view, cue, heard, gain, parts, seek, onTime, onClose }: {
     <section className="space-y-2 rounded-lg border border-ink-muted bg-surface p-3" aria-label={`Audition of ${heard.label} with picture`}>
       <div className="flex flex-wrap items-center gap-2">
         <Music2 size={15} className="text-cinnabar" />
-        <h3 className="font-display text-lg font-semibold">Audition: {cue.id} · {heard.label}</h3>
-        <span className="font-mono text-[11px] text-ink-muted">{clock(cue.t0)}–{clock(cue.t1)} · {db(gain)}</span>
-        <button type="button" onClick={onClose} aria-label="Close the audition" className="ml-auto rounded p-1 text-ink-faint hover:bg-muted hover:text-ink">
+        <h3 className="font-display text-lg font-semibold">{cue.id} with picture · {heard.label}</h3>
+        <span className="font-mono text-[11px] text-ink-muted">{clock(cue.t0)}–{clock(cue.t1)}</span>
+        <button type="button" onClick={onClose} aria-label="Close" className="ml-auto rounded p-1 text-ink-faint hover:bg-muted hover:text-ink">
           <X size={16} />
         </button>
       </div>
-      <p className="rounded-md bg-amber/10 px-2.5 py-1.5 text-[12px] text-[#7a5212]">
-        Not the final mix: ambience and effects are not in this audition. The picture is muted; you hear this take placed at the
-        cue's span with its fades ({fmt(cue.fin)} s in, {fmt(cue.fout)} s out) and level, and the {inSpan.length} voice part
-        {inSpan.length === 1 ? '' : 's'} in that span.{gain > 0 ? ' A level above 0 dB is heard at 0 dB here.' : ''}
+      <p className="text-[12px] text-ink-muted">
+        You hear this take with its fades and level, and the dialogue; ambience and effects are not in this audition.
       </p>
       {render ? (
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
           <video ref={vid} src={media(render.url)} muted controls playsInline preload="metadata"
             className="aspect-video w-full rounded-md bg-black" aria-label="The film, muted" />
           <div className="space-y-2 text-[12px]">
+            <div>
+              <div className="mb-0.5 flex items-center justify-between">
+                <span className="font-semibold">Level</span>
+                <span className="font-mono">{db(gain)}</span>
+              </div>
+              <input type="range" min={-24} max={12} step={0.5} value={gain} disabled={!editable} aria-label={`Level of ${cue.id} in dB`}
+                onChange={(e) => setGain(Number(e.target.value))} className="w-full" />
+              {changed != null && editable && (
+                <button type="button" onClick={() => setGain(undefined)} className="text-[11px] text-ink-muted underline hover:text-ink">
+                  back to {db(cue.gain)}
+                </button>
+              )}
+              {gain > 0 && <p className="text-[11px] text-ink-faint">Above 0 dB is heard at 0 dB here.</p>}
+            </div>
             <button type="button" onClick={() => goto(cue.t0 - 1)} className="w-full rounded-md border border-hairline px-2 py-1.5 text-left hover:bg-muted">
-              From the cue's start ({clock(cue.t0)})
+              From the start ({clock(cue.t0)})
             </button>
             <button type="button" onClick={() => goto(cue.t1 - Math.max(6, cue.fout + 2))} className="w-full rounded-md border border-hairline px-2 py-1.5 text-left hover:bg-muted">
-              Its last seconds and fade out
+              The end and its fade
             </button>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} /> Music</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Voice</label>
-            <p className="text-[11px] text-ink-faint">Use the video's own controls (or Tab to them) to play, pause and seek; the sound follows.</p>
+            <div className="flex gap-3">
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} /> Music</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Dialogue</label>
+            </div>
           </div>
         </div>
       ) : (
         <div className="space-y-1">
-          <p className="text-[12px] text-ink-faint">This version has no render to audition against; the take alone:</p>
+          <p className="text-[12px] text-ink-faint">This version has no render to play it against; the take alone:</p>
           <audio controls preload="none" src={media(heard.url)} className="w-full" aria-label={`Play ${heard.label}`} />
         </div>
       )}

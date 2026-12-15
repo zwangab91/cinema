@@ -1,10 +1,14 @@
 // The preview build (VITE_DEMO=1): the same pages over a static copy of some versions (data/demo.json, the film views
 // in data/v/, the records in data/r/, small media in media/), with the checkpoints played out in this browser: drafts,
 // Save Version, Continue from, Restore and Lock are kept in localStorage, never sent anywhere. The real site does the
-// same on the bucket (studio/webapp/desk.py).
+// same on the bucket (studio/webapp/desk.py). The production stages read what the static views hold (an older view has
+// no lines, cues or cast: those pages show their empty states); the takes index is data/takes/<area>__<film>.json when
+// the preview has one; picks and retake requests stay in the draft like every note; the Queue cannot run here and
+// shows the command instead (the 501 a hosted studio answers).
 import { ApiError } from './api';
 import type { Backend } from './api';
-import type { Area, DraftInfo, Edits, FilmView, Library, LibraryRow, Me, VersionRow, Versions } from './types';
+import type { Area, Ask, CueEdits, DraftInfo, Edits, EditsV1, FilmView, ItemEdits, Library, LibraryRow, Me, TakesIndex, VersionRow, Versions } from './types';
+import { upgradeEdits } from './util';
 
 interface DemoFilm {
   area: Area;
@@ -40,22 +44,61 @@ function load(): State {
   return { made: {}, drafts: {}, locks: {}, gen: 1 };
 }
 
-function clean(e: Edits | null | undefined): Edits {
-  const out: Edits = { format: 1, shots: {}, film: {} };
-  if (!e) return out;
-  if (e.film?.note?.trim()) out.film.note = e.film.note;
-  for (const [id, s] of Object.entries(e.shots || {})) {
+const TEXT = 4000;
+const ID = /^[A-Za-z0-9_.:-]{1,80}$/;
+const text = (x: unknown, cap = TEXT) => (typeof x === 'string' && x.trim() ? x.slice(0, cap) : undefined);
+const prune = <T extends object>(o: T): T | null => {
+  for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined) delete o[k];
+  return Object.keys(o).length ? o : null;
+};
+const ASK_KINDS = ['image', 'video', 'speech', 'music', 'sheet'];
+
+/** The draft as the server keeps it (films.clean_edits): format 2, known fields only, of the right kinds and sizes. */
+function clean(raw: Edits | EditsV1 | null | undefined): Edits {
+  const e = upgradeEdits(raw);
+  const out: Edits = { format: 2, film: {}, shots: {}, voice: {}, cues: {}, cast: {}, style: {}, asks: [] };
+  if (text(e.film.note, 20000)) out.film.note = e.film.note;
+  for (const [id, s] of Object.entries(e.shots)) {
+    if (!ID.test(id)) continue;
     const o: Record<string, unknown> = {};
-    for (const k of ['note', 'still_prompt', 'video_prompt'] as const) if (s[k]?.trim()) o[k] = s[k];
+    for (const k of ['note', 'still_prompt', 'video_prompt', 'still_pick', 'clip_pick'] as const) if (text(s[k], k === 'note' ? 20000 : 8000)) o[k] = s[k];
     if (s.verdict && VERDICTS.includes(s.verdict)) o.verdict = s.verdict;
     if (s.marks?.length) o.marks = [...s.marks].sort((a, b) => (a.where === b.where ? a.frame - b.frame : a.where < b.where ? -1 : 1));
     if (Object.keys(o).length) out.shots[id] = o;
+  }
+  const item = (x: ItemEdits): ItemEdits => ({
+    note: text(x.note), verdict: x.verdict && VERDICTS.includes(x.verdict) ? x.verdict : undefined, pick: text(x.pick, 1000),
+  });
+  for (const [id, x] of Object.entries(e.voice)) {
+    const o = ID.test(id) && prune(item(x));
+    if (o) out.voice[id] = o;
+  }
+  for (const [id, x] of Object.entries(e.cues)) {
+    const g = typeof x.gain === 'number' && Number.isFinite(x.gain) ? Math.max(-24, Math.min(12, x.gain)) : undefined;
+    const o = ID.test(id) && prune<CueEdits>({ ...item(x), gain: g });
+    if (o) out.cues[id] = o;
+  }
+  for (const [id, x] of Object.entries(e.cast)) {
+    const shots = Array.isArray(x.shots) ? x.shots.filter((v) => typeof v === 'string' && ID.test(v)) : [];
+    const o = ID.test(id) && prune({ ...item(x), shots: shots.length ? shots : undefined });
+    if (o) out.cast[id] = o;
+  }
+  if (text(e.style.note)) out.style.note = e.style.note;
+  for (const a of e.asks) {
+    if (!/^a[0-9a-z]{4,16}$/.test(a.id) || !ASK_KINDS.includes(a.kind) || !ID.test(a.target || '') || !text(a.route, 200)) continue;
+    const o: Ask = { id: a.id, kind: a.kind, target: a.target, route: a.route, added: String(a.added || now()) };
+    if (text(a.prompt)) o.prompt = a.prompt;
+    if (text(a.delivery)) o.delivery = a.delivery;
+    if (text(a.note)) o.note = a.note;
+    if (a.takes && a.takes >= 1 && a.takes <= 4) o.takes = Math.round(a.takes);
+    if (typeof a.done === 'number') o.done = a.done;
+    out.asks.push(o);
   }
   return out;
 }
 
 function changes(a: Edits, b: Edits): string {
-  const kinds: Record<string, string[]> = { note: [], verdict: [], prompt: [], marks: [] };
+  const kinds: Record<string, string[]> = { note: [], verdict: [], prompt: [], marks: [], take: [], level: [], tags: [] };
   const ids = [...new Set([...Object.keys(a.shots), ...Object.keys(b.shots)])].sort();
   for (const id of ids) {
     const x = a.shots[id] || {};
@@ -64,6 +107,19 @@ function changes(a: Edits, b: Edits): string {
     if (x.verdict !== y.verdict) kinds.verdict.push(`${id} (${y.verdict || 'cleared'})`);
     if (x.still_prompt !== y.still_prompt || x.video_prompt !== y.video_prompt) kinds.prompt.push(id);
     if (JSON.stringify(x.marks || []) !== JSON.stringify(y.marks || [])) kinds.marks.push(id);
+    if (x.still_pick !== y.still_pick || x.clip_pick !== y.clip_pick) kinds.take.push(id);
+  }
+  for (const sec of ['voice', 'cues', 'cast'] as const) {
+    const all = [...new Set([...Object.keys(a[sec]), ...Object.keys(b[sec])])].sort();
+    for (const id of all) {
+      const x = (a[sec] as Record<string, ItemEdits & { gain?: number; shots?: string[] }>)[id] || {};
+      const y = (b[sec] as Record<string, ItemEdits & { gain?: number; shots?: string[] }>)[id] || {};
+      if (x.note !== y.note) kinds.note.push(id);
+      if (x.verdict !== y.verdict) kinds.verdict.push(`${id} (${y.verdict || 'cleared'})`);
+      if (x.pick !== y.pick) kinds.take.push(id);
+      if (x.gain !== y.gain) kinds.level.push(id);
+      if (JSON.stringify(x.shots || []) !== JSON.stringify(y.shots || [])) kinds.tags.push(id);
+    }
   }
   const list = (xs: string[]) => xs.slice(0, 6).join(', ') + (xs.length > 6 ? ` and ${xs.length - 6} more` : '');
   const parts: string[] = [];
@@ -71,7 +127,18 @@ function changes(a: Edits, b: Edits): string {
   if (kinds.verdict.length) parts.push(`verdict on ${list(kinds.verdict)}`);
   if (kinds.prompt.length) parts.push(`proposed prompt for ${list(kinds.prompt)}`);
   if (kinds.marks.length) parts.push(`frame marks on ${list(kinds.marks)}`);
+  if (kinds.take.length) parts.push(`another take for ${list(kinds.take)}`);
+  if (kinds.level.length) parts.push(`level of ${list(kinds.level)}`);
+  if (kinds.tags.length) parts.push(`shots tagged with ${list(kinds.tags)}'s sheet`);
+  const ka = new Map(a.asks.map((x) => [x.id, JSON.stringify(x)]));
+  const kb = new Map(b.asks.map((x) => [x.id, JSON.stringify(x)]));
+  const added = [...kb.keys()].filter((k) => !ka.has(k)).length;
+  const gone = [...ka.keys()].filter((k) => !kb.has(k)).length;
+  const changed = [...kb.keys()].filter((k) => ka.has(k) && ka.get(k) !== kb.get(k)).length;
+  if (added || gone || changed)
+    parts.push(`retake requests (${[added && `${added} added`, changed && `${changed} changed`, gone && `${gone} removed`].filter(Boolean).join(', ')})`);
   if ((a.film.note || '') !== (b.film.note || '')) parts.push('a note on the film');
+  if ((a.style.note || '') !== (b.style.note || '')) parts.push('a note on the look');
   return parts.join(' · ');
 }
 
@@ -146,6 +213,8 @@ export async function demoBackend(): Promise<Backend> {
       return lib;
     }
     const f = film(parts[1], parts[2]);
+    if (parts[0] === 'takes') return takesOf(f);
+    if (parts[0] === 'run') return noRuns(f);
     if (parts[0] === 'versions')
       return { area: f.area, film: f.film, latest: latest(f), versions: rows(f).slice().reverse(), experiments: [],
         origin: f.origin, promotedAs: [], draft: draftInfo(f), locked: !!st.locks[key(f)] } satisfies Versions;
@@ -156,10 +225,10 @@ export async function demoBackend(): Promise<Backend> {
       if (v == null || (v === L && !d)) {
         const view = await viewOf(f, d ? d.from || d.base : L);
         if (d) view.edits = clean(d.edits);
-        return { ...view, latest: L, editing: true, draft: draftInfo(f), draftGen: gen(f), locked: !!st.locks[key(f)] };
+        return stages(f, { ...view, latest: L, editing: true, draft: draftInfo(f), draftGen: gen(f), locked: !!st.locks[key(f)] });
       }
       const view = await viewOf(f, v);
-      return { ...view, latest: L, editing: false, draft: null, draftGen: gen(f), draftElsewhere: !!d, locked: !!st.locks[key(f)] };
+      return stages(f, { ...view, latest: L, editing: false, draft: null, draftGen: gen(f), draftElsewhere: !!d, locked: !!st.locks[key(f)] });
     }
     return fail(404, 'not found');
   };
@@ -167,6 +236,7 @@ export async function demoBackend(): Promise<Backend> {
   const post = async (path: string, body: Record<string, unknown>): Promise<unknown> => {
     const [act, area, name] = path.split('/').map(decodeURIComponent);
     const f = film(area, name);
+    if (act === 'run') return noRuns(f);
     const k = key(f);
     const L = latest(f);
     const d = st.drafts[k];
@@ -245,6 +315,26 @@ export async function demoBackend(): Promise<Backend> {
     if (act === 'promote') return fail(400, 'This preview holds no film to promote an experiment into.');
     return fail(404, 'not found');
   };
+
+  // the production stages: what the static view holds, nothing made up; runs are not made in a preview
+  const command = (f: DemoFilm) => `python -m studio.webapp apply ${f.area}/${f.film} --draft --work <folder>`;
+  const stages = (f: DemoFilm, v: FilmView): FilmView => ({
+    ...v,
+    voice: v.voice || [], cues: v.cues || [], cast: v.cast || [], style: v.style || [], routes: v.routes || [],
+    runs: { local: false, command: command(f) },
+  });
+  const takesCache = new Map<string, Promise<TakesIndex>>();
+  const takesOf = (f: DemoFilm): Promise<TakesIndex> => {
+    const k = key(f);
+    if (!takesCache.has(k))
+      takesCache.set(k, fetch(`data/takes/${f.area}__${f.film}.json`)
+        .then((r) => (r.ok ? r.json() : { slots: {} }))
+        .then((x) => (x && typeof x.slots === 'object' ? x : { slots: {} }))
+        .catch(() => ({ slots: {} })));
+    return takesCache.get(k)!;
+  };
+  const noRuns = (f: DemoFilm): never =>
+    fail(501, 'This preview does not run retakes: run the command on a machine with the studio and the model keys.', { command: command(f) });
 
   // a fresh copy of the preview's own data (and nothing kept) when the data changes
   const stamp = JSON.stringify(data.films.map((f) => [key(f), f.history.length]));

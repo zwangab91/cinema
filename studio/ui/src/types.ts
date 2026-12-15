@@ -353,7 +353,7 @@ export interface TakesIndex {
   slots: Record<string, TakeRef[]>; // newest version first
 }
 
-/** GET/POST /api/run/<area>/<film> on a local studio (the server's shape is read loosely: see work/RenderQueue.tsx). */
+/** GET/POST /api/run/<area>/<film> on a local studio (the server's shape is read loosely: see work/Queue.tsx). */
 export interface RunState {
   state?: string; // 'idle' | 'running' | 'done' | 'failed' ...
   running?: boolean;

@@ -464,6 +464,87 @@ class Planning(Studio):
         self.assertEqual([row[2] for row in credits["args"][0]][1:4], rows)
 
 
+# ------------------------------------------------------------------------------------------------ what the studio site asks for
+class Asked(Studio):
+    """What python -m studio.webapp apply writes for the maker's asks and picks: prompts, deliveries, characters,
+    a cue's level, and a chosen take of a line or cue."""
+
+    def test_a_prompt_given_for_a_request_or_its_takes_is_the_one_sent_and_only_it_changes(self):
+        before = {r.id: r for r in self.plan().requests}
+        self.allow(prompts={"image:A01": "a calm sea at first light", "music:M1": "guqin alone"},
+                   deliveries={"friend": "warmly, as to an old friend", "u01_t0": "slowly"})
+        after = {r.id: r for r in self.plan().requests}
+        self.assertEqual(after["image:A01"].prompt, "a calm sea at first light")
+        self.assertEqual(after["music:M1_s1"].prompt, "guqin alone")
+        self.assertEqual(after["speech:friend_t0"].settings["delivery"], "warmly, as to an old friend")
+        self.assertEqual(after["speech:u01_t0"].settings["delivery"], "slowly")
+        made = {i: {"sha256": "0" * 64} for i in before} | {"part:libai_intro": {"sha256": "0" * 64}}
+        changed = {i for i in before if before[i].fingerprint(made) != after[i].fingerprint(made)}
+        self.assertEqual(changed, {"image:A01", "music:M1_s1", "speech:friend_t0", "speech:u01_t0"})
+        for bad, needle in (({"prompts": {"image:Z9": "x"}}, "names requests the film does not have"),
+                            ({"deliveries": {"u09": "x"}}, "names lines the film does not have"),
+                            ({"prompts": {"image:A01": " "}}, "must be text")):
+            self.allow(**bad)
+            with self.assertRaises(FilmError) as caught:
+                self.plan()
+            self.assertIn(needle, str(caught.exception))
+
+    def test_a_character_gets_a_sheet_and_the_shots_it_is_tagged_in_are_drawn_from_it(self):
+        self.allow(cast={"friend": {"prompt": "a scholar in a grey robe", "shots": ["A01", "A04"]},
+                         "libai": {"prompt": "an older poet, white-haired", "shots": ["A05"]}})
+        plan = self.plan()
+        sheet = plan.request("image:REF_friend")
+        self.assertEqual((sheet.prompt, sheet.references, sheet.settings["aspect_ratio"]),
+                         ("a scholar in a grey robe", (), "1:1"))
+        self.assertEqual(plan.slots["image:REF_friend"], "stills/REF_friend.png")
+        self.assertEqual(plan.request("image:REF_libai").prompt, "an older poet, white-haired")
+        self.assertEqual(plan.request("image:A01").references, ("image:REF_friend",))
+        self.assertEqual(plan.request("image:A05").references, ("image:REF_libai",))
+        self.assertEqual(plan.request("image:A02").references, ("image:REF_libai",))     # film.py's own tag stays
+        self.assertEqual(plan.request("image:A02b").references, ("image:A02",))         # a correction keeps its source
+        ids = [r.id for r in plan.requests]
+        self.assertLess(ids.index("image:REF_friend"), ids.index("image:A01"))
+        self.allow(cast={"deer": {"shots": ["A06"]}})
+        with self.assertRaises(FilmError) as caught:
+            self.plan()
+        self.assertIn("give it a prompt", str(caught.exception))
+        self.allow(cast={"Deer!": {"prompt": "x"}})
+        with self.assertRaises(FilmError):
+            self.plan()
+
+    def test_a_cues_level_set_by_the_maker_is_the_one_the_timeline_carries(self):
+        self.assertEqual([m["gain"] for m in timeline.build(self.film)["music"]], [0.0, 0.0])
+        self.allow(cue_gain={"M2": -6})
+        self.assertEqual([m["gain"] for m in timeline.build(self.film)["music"]], [0.0, -6])
+        for bad in ({"M2": 30}, {"M9": 1}):
+            self.allow(cue_gain=bad)
+            with self.assertRaises(FilmError):
+                self.plan()
+
+    def test_a_take_a_person_chose_comes_first_whatever_the_ranking_says(self):
+        from studio import score, voicecheck
+        cands = [dict(path=Path(f"u01_t{k}.wav"), err=e, dur=d) for k, e, d in ((0, 0, 2.0), (1, 2, 2.4), (2, 0, 2.2))]
+        self.assertEqual([c["path"].name for c in voicecheck.order(cands)], ["u01_t2.wav", "u01_t0.wav", "u01_t1.wav"])
+        self.assertEqual([c["path"].name for c in voicecheck.order(cands, "u01_t1.wav")][0], "u01_t1.wav")
+        self.put("voice/choices.json", json.dumps({"u01": "u01_t1.wav", "bad": 3}))
+        self.assertEqual(voicecheck.choices(self.work / "voice"), {"u01": "u01_t1.wav"})
+        rows = [{"take": "M1_s1.wav", "score": 0.6}, {"take": "M1_s2.wav", "score": 0.4}]
+        self.assertEqual(score.order(rows), rows)
+        self.assertEqual(score.order(rows, "M1_s2.wav")[0], {"take": "M1_s2.wav", "score": 0.4, "chosen_by": "person"})
+        self.put("score/takes/M1_s1.wav", tone(1.0))
+        self.put("score/takes/M1_sp1.wav", tone(1.5))
+        self.put("score/M1.wav", tone(1.0))
+        self.put("score/score.json", json.dumps({"M1": rows}))
+        self.put("score/choices.json", json.dumps({"M1": "M1_sp1.wav", "M2": "M2_s9.wav"}))
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            report = score.choose(self.film)
+        self.assertIn("M2: the chosen take M2_s9.wav is not in score/takes", said.getvalue())
+        self.assertEqual([r["take"] for r in report["M1"]], ["M1_sp1.wav", "M1_s1.wav", "M1_s2.wav"])
+        self.assertEqual((self.work / "score/M1.wav").read_bytes(), (self.work / "score/takes/M1_sp1.wav").read_bytes())
+        self.assertNotIn("M2", report)      # a take that is not there is said so, and nothing is put in place
+
+
 # ------------------------------------------------------------------------------------------------ the studio's own steps
 class Local(Studio):
     def test_what_the_steps_wrote_is_adopted(self):

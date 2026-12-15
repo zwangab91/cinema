@@ -1,21 +1,21 @@
-// Render Queue: the draft's retake requests as jobs (each with the page's estimate), the picks (takes to use, levels,
-// shots tagged with a sheet), the total, a budget, and how to run them: Dry run / Run on a local studio started with a
-// work folder (python -m studio.webapp --edit --work DIR), else the command to run there. While a run is going its state
-// and the end of its log are read every 5 seconds.
-import { Check, ClipboardCopy, LoaderCircle, Play, RefreshCw, Terminal, TriangleAlert, X } from 'lucide-react';
+// Queue (the render queue): the draft's retake requests (each with the page's estimate) and the other takes chosen
+// (with levels and shots tagged with a sheet), the total, a spending limit, and how to run them: Dry run / Run on a
+// local studio started with a work folder (python -m studio.webapp --edit --work DIR), else the command to run there.
+// While a run is going its state and the end of its log are read every 5 seconds.
+import { Check, ClipboardCopy, LoaderCircle, Play, Terminal, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { api, notHere } from '../api';
 import type { Ask, Edits, FilmView, RunState } from '../types';
-import { askEstimate, baseName, countPicks, cx, setItem, setShot, usd, when } from '../util';
+import { askEstimate, baseName, countPicks, cx, dropAsk, setItem, setShot, usd, when } from '../util';
 import { Chip, Empty, PageHead, SectionTitle } from './kit';
-import { AskRow } from './Retake';
+import { kindLabel, RetakeDialog } from './RetakeDialog';
 import type { StageProps } from './stage';
 import type { Takes } from './takes';
 import { takeFrom } from './takes';
 
 const running = (s: RunState | null) => !!s && (s.running || ['running', 'starting', 'queued'].includes(String(s.state || '')));
 
-export function RenderQueue(p: StageProps) {
+export function Queue(p: StageProps) {
   const { view, edits, editable, update, takes, flush, reload, dialog } = p;
   const queued = edits.asks.filter((a) => !a.done);
   const done = edits.asks.filter((a) => a.done);
@@ -67,9 +67,9 @@ export function RenderQueue(p: StageProps) {
   const start = async (dryRun: boolean) => {
     if (!dryRun) {
       const ok = await dialog(
-        `Run ${queued.length} retake request${queued.length === 1 ? '' : 's'} and ${nPicks} pick${nPicks === 1 ? '' : 's'}?\n\n` +
-          `The page's estimate is ${usd(total)}${unknown ? ` (and ${unknown} without one)` : ''}; the runner re-checks it and stops at ` +
-          `${budgetNum != null ? `the budget of ${usd(budgetNum)}` : 'its own budget'}. The result is saved as the next version.`,
+        `Run ${queued.length} retake${queued.length === 1 ? '' : 's'} and ${nPicks} other take${nPicks === 1 ? '' : 's'}? ` +
+          `About ${usd(total)}${unknown ? ` (${unknown} not priced)` : ''}; the runner checks the price again and stops at ` +
+          `${budgetNum != null ? usd(budgetNum) : 'its own limit'}. The result is saved as the next version.`,
         { ok: 'Run' },
       );
       if (ok === null) return;
@@ -98,105 +98,121 @@ export function RenderQueue(p: StageProps) {
     } else p.openStage(a.kind === 'speech' ? 'voice' : a.kind === 'music' ? 'score' : 'cast', a.target);
   };
 
+  const empty = !queued.length && !nPicks;
   return (
     <div className="space-y-5">
-      <PageHead title="Render Queue"
-        hint="The retake requests and picks of this draft, as jobs. Run them on a local studio, or copy the command; each run is saved as the next version.">
-        <span className="text-[12px] text-ink-muted">{queued.length} job{queued.length === 1 ? '' : 's'} · {nPicks} pick{nPicks === 1 ? '' : 's'}</span>
-      </PageHead>
+      <PageHead title="Queue" hint="Retakes and other takes you chose wait here until you run them; each run is saved as the next version." />
       {!editable && (
-        <p className="rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-ink-muted">
-          Read-only: this is {view.editing ? 'a view without editing' : `version ${view.version}`}. Requests and picks are added and run on the film's latest version.
+        <p className="text-[12px] text-ink-muted">
+          You are looking at version {view.version}; requests are added and run on the film's latest version.
         </p>
       )}
+      {empty && <Empty>Nothing to run yet: use "Retake…" or "Use another take" on a key frame, clip, line, cue or sheet.</Empty>}
 
-      <section>
-        <SectionTitle right={queued.length ? (
-          <span className="font-mono text-[12px]">
-            est. <b>{usd(total)}</b>{unknown ? ` + ${unknown} without an estimate` : ''}
-          </span>
-        ) : null}>Jobs: retake requests ({queued.length})</SectionTitle>
-        {!queued.length && (
-          <Empty>
-            No retake requests. Add them on a shot's page (key frame, clip), in Dialogue & ADR (a line), Music & Mix (a cue) or
-            Assets (a cast sheet).
-          </Empty>
-        )}
-        <div className="space-y-1.5">
-          {queued.map((a) => (
-            <AskRow key={a.id} view={view} a={a} editable={editable} update={update} showTarget onTarget={goTo(a)}
-              prompt={promptOf(view, a)} route={a.route} />
-          ))}
-        </div>
-        {queued.length > 0 && (
-          <p className="mt-1.5 text-[11px] text-ink-faint">
-            Estimates are the page's: base + per second × length + per reference × references, times the takes, from the routes
-            this view lists. The runner works them out again from studio/models.toml before it spends.
-          </p>
-        )}
-      </section>
+      {queued.length > 0 && (
+        <section>
+          <SectionTitle right={<span className="text-[12px] text-ink-muted">about <b className="text-ink">{usd(total)}</b>{unknown ? `, ${unknown} not priced` : ''}</span>}>
+            Retakes ({queued.length})
+          </SectionTitle>
+          <ul className="divide-y divide-hairline rounded-lg border border-hairline bg-surface">
+            {queued.map((a) => (
+              <JobRow key={a.id} view={view} a={a} editable={editable} update={update} onOpen={goTo(a)} />
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <section>
-        <SectionTitle>Picks: takes to use, levels, tags ({nPicks})</SectionTitle>
-        {!picks.length && <p className="text-[13px] text-ink-faint">No picks. "Use this take" on a key frame, clip, line, cue or sheet adds one.</p>}
-        {picks.length > 0 && (
+      {picks.length > 0 && (
+        <section>
+          <SectionTitle>Other takes to use ({picks.length})</SectionTitle>
           <ul className="divide-y divide-hairline rounded-lg border border-hairline bg-surface">
             {picks.map((x) => (
               <li key={x.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[12px]">
                 <button type="button" onClick={x.go} className="font-semibold hover:text-cinnabar">{x.what}</button>
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-muted" title={x.title}>{x.detail}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-muted" title={x.title}>{x.detail}</span>
                 {editable && (
-                  <button type="button" onClick={() => update(x.clear)} aria-label={`Clear: ${x.what}`} title="Clear"
-                    className="rounded p-1 text-ink-faint hover:bg-muted hover:text-cinnabar">
-                    <X size={13} />
+                  <button type="button" onClick={() => update(x.clear)} className="rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-muted hover:text-cinnabar">
+                    Remove
                   </button>
                 )}
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
-      <section className="space-y-3 rounded-lg border border-hairline bg-surface p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-[12px]">
-            <span className="mb-1 block font-semibold">Budget (USD)</span>
-            <input type="number" min={0} step={0.5} value={budget} onChange={(e) => setBudget(e.target.value)}
-              placeholder={total ? (Math.ceil(total * 1.25 * 100) / 100).toFixed(2) : '5.00'} aria-label="Budget in US dollars"
-              className="w-32 rounded-md border border-hairline px-2.5 py-1.5 font-mono text-[13px] outline-none focus:border-ink-muted" />
-          </label>
-          <p className="max-w-md text-[11px] text-ink-faint">
-            The most this run may spend on top of what the film has spent. The runner stops a request that would go past it.
-          </p>
-          {local && editable && (
-            <div className="ml-auto flex gap-2">
-              <button type="button" disabled={busy || running(run)} onClick={() => start(true)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] font-semibold hover:bg-muted disabled:opacity-40">
-                <RefreshCw size={13} /> Dry run
-              </button>
-              <button type="button" disabled={busy || running(run) || (!queued.length && !nPicks)} onClick={() => start(false)}
-                className="inline-flex items-center gap-1.5 rounded-md bg-cinnabar px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-cinnabar-hover disabled:opacity-40">
-                {busy ? <LoaderCircle size={13} className="animate-spin" /> : <Play size={13} />} Run
-              </button>
-            </div>
-          )}
-        </div>
-        {!local && <Command command={command} remote={!!remote} />}
-        {err && (
-          <p className="flex items-center gap-1.5 text-[12px] text-cinnabar"><TriangleAlert size={13} /> {err}</p>
-        )}
-        {run && <RunPanel run={run} onOpen={reload} />}
-      </section>
+      {!empty && (
+        <section className="space-y-3 rounded-lg border border-hairline bg-surface p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-[12px]">
+              <span className="mb-1 block font-semibold">Spend at most (USD)</span>
+              <input type="number" min={0} step={0.5} value={budget} onChange={(e) => setBudget(e.target.value)}
+                placeholder={total ? (Math.ceil(total * 1.25 * 100) / 100).toFixed(2) : '5.00'}
+                className="w-28 rounded-md border border-hairline px-2.5 py-1.5 font-mono text-[13px] outline-none focus:border-ink-muted" />
+            </label>
+            {local && editable && (
+              <div className="ml-auto flex gap-2">
+                <button type="button" disabled={busy || running(run)} onClick={() => start(true)} title="Show what would run and what it costs; spends nothing"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] font-semibold hover:bg-muted disabled:opacity-40">
+                  Dry run
+                </button>
+                <button type="button" disabled={busy || running(run)} onClick={() => start(false)}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-cinnabar px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-cinnabar-hover disabled:opacity-40">
+                  {busy ? <LoaderCircle size={13} className="animate-spin" /> : <Play size={13} />} Run
+                </button>
+              </div>
+            )}
+          </div>
+          {!local && <Command command={command} remote={!!remote} />}
+          {err && <p className="flex items-center gap-1.5 text-[12px] text-cinnabar"><TriangleAlert size={13} /> {err}</p>}
+          {run && <RunPanel run={run} onOpen={reload} />}
+        </section>
+      )}
+      {empty && run && <RunPanel run={run} onOpen={reload} />}
 
       {done.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-[12px] text-ink-muted">Done: {done.length} request{done.length === 1 ? '' : 's'} already run</summary>
-          <div className="mt-2 space-y-1.5">
-            {done.map((a) => <AskRow key={a.id} view={view} a={a} editable={editable} update={update} showTarget onTarget={goTo(a)} />)}
-          </div>
+          <summary className="cursor-pointer text-[12px] text-ink-muted">Already run ({done.length})</summary>
+          <ul className="mt-2 divide-y divide-hairline rounded-lg border border-hairline bg-surface">
+            {done.map((a) => <JobRow key={a.id} view={view} a={a} editable={editable} update={update} onOpen={goTo(a)} />)}
+          </ul>
         </details>
       )}
     </div>
+  );
+}
+
+/** One retake request: what, with which model, about how much; Change… (the Retake dialog) and Remove. */
+function JobRow({ view, a, editable, update, onOpen }: {
+  view: FilmView; a: Ask; editable: boolean; update: (fn: (e: Edits) => Edits) => void; onOpen: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const est = askEstimate(view, a);
+  const model = view.routes.find((r) => r.id === a.route)?.name || a.route;
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[12px]">
+      <button type="button" onClick={onOpen} className="font-semibold hover:text-cinnabar">
+        Retake {kindLabel(a.kind)} <span className="font-mono">{a.target}</span>
+      </button>
+      <span className="min-w-0 flex-1 truncate text-ink-muted" title={a.prompt || a.delivery || ''}>
+        {model}{(a.takes || 1) > 1 ? ` · ${a.takes} takes` : ''}{a.done ? ` · ran in version ${a.done}` : ''}
+      </span>
+      <span className="font-mono text-ink-muted">{est != null ? `about ${usd(est)}` : ''}</span>
+      {editable && !a.done && (
+        <button type="button" onClick={() => setEditing(true)} className="rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-muted hover:text-ink">
+          Change…
+        </button>
+      )}
+      {editable && (
+        <button type="button" onClick={() => update((e) => dropAsk(e, a.id))} className="rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-muted hover:text-cinnabar">
+          Remove
+        </button>
+      )}
+      {editing && (
+        <RetakeDialog view={view} spec={{ kind: a.kind, target: a.target, prompt: promptOf(view, a), route: a.route }} existing={a}
+          update={update} onClose={() => setEditing(false)} />
+      )}
+    </li>
   );
 }
 

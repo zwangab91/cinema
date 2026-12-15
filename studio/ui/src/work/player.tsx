@@ -63,7 +63,8 @@ export interface StepKeys {
 }
 
 /** ←/→ one frame, Shift ±1 s (fps frames), space play/pause, [ ] the shot before/after, M mark this frame. Keys typed
- *  in a text box stay there. */
+ *  in a text box, or pressed on a focused audio/video player with its own controls, stay there. (The list is in the
+ *  header's "?": KEYS below.) */
 export function useStepKeys(keys: StepKeys, fps: number, active = true) {
   const ref = useRef(keys);
   ref.current = keys;
@@ -72,6 +73,9 @@ export function useStepKeys(keys: StepKeys, fps: number, active = true) {
     const on = (ev: KeyboardEvent) => {
       const el = ev.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      // a focused <audio>/<video> with its own controls keeps its keys (space plays it, arrows seek it)
+      if (el && (el.tagName === 'AUDIO' || el.tagName === 'VIDEO') && (el as HTMLMediaElement).controls) return;
+      if (el?.closest?.('[role="dialog"]')) return; // a dialog on top keeps its keys
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
       const k = ref.current;
       const n = ev.shiftKey ? fps : 1;
@@ -88,6 +92,16 @@ export function useStepKeys(keys: StepKeys, fps: number, active = true) {
     return () => window.removeEventListener('keydown', on);
   }, [fps, active]);
 }
+
+/** The keys, as the header's "?" lists them. */
+export const KEYS: [string, string][] = [
+  ['← →', 'one frame back / forward'],
+  ['Shift + ← →', 'one second back / forward'],
+  ['Space or K', 'play / pause'],
+  ['[  ]', 'the shot before / after'],
+  ['M', 'mark the frame on screen (with a note)'],
+  ['Esc', 'close a picture or a dialog'],
+];
 
 interface StageProps {
   src: string;

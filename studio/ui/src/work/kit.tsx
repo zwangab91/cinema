@@ -16,6 +16,22 @@ export function PageHead({ title, hint, children }: { title: string; hint?: stri
   );
 }
 
+/** A small switch between the views of a place (Shots: List | Key frames | Clips; Sound: Dialogue | Music). */
+export function Tabs<T extends string>({ items, on, onPick, label }: {
+  items: readonly { id: T; label: string }[]; on: T; onPick: (id: T) => void; label: string;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="inline-flex rounded-lg bg-muted p-0.5">
+      {items.map((t) => (
+        <button key={t.id} type="button" role="tab" aria-selected={on === t.id} onClick={() => onPick(t.id)}
+          className={cx('rounded-md px-3 py-1 text-[12.5px] font-medium', on === t.id ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink')}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-2 flex items-center justify-between gap-2">
@@ -72,6 +88,22 @@ export function NoteField({ value, editable, onChange, placeholder, label, rows 
         placeholder={editable ? placeholder || 'What is wrong, what to keep, what to try…' : 'No note'}
         onChange={(e) => onChange(e.target.value)} className={field} />
     </label>
+  );
+}
+
+/** A verdict and a note on an item (in its Details). */
+export function Review({ verdict, note, editable, onVerdict, onNote, label, placeholder }: {
+  verdict?: Verdict; note?: string; editable: boolean; onVerdict: (v: Verdict | undefined) => void; onNote: (v: string) => void;
+  label: string; placeholder?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Verdict</span>
+        <Verdicts value={verdict} editable={editable} onChange={onVerdict} small />
+      </div>
+      <NoteField label={label} value={note} editable={editable} onChange={onNote} placeholder={placeholder} />
+    </div>
   );
 }
 

@@ -1,11 +1,11 @@
-// Every key frame of the version as one contact sheet, to compare the look across shots.
+// Shots › Key frames: every key frame of the version as one contact sheet, to compare the look across shots, with one
+// filter (by verdict).
 import { useState } from 'react';
 import { media } from '../api';
 import type { Edits, FilmView, Verdict } from '../types';
 import { cx, VERDICT_STYLE } from '../util';
 
 export function Frames({ view, edits, onOpenShot }: { view: FilmView; edits: Edits; onOpenShot: (id: string) => void }) {
-  const [size, setSize] = useState(220);
   const [only, setOnly] = useState<'all' | Verdict | 'noted'>('all');
   const items = view.shots.flatMap((s) => s.stills.map((st) => ({ s, st })));
   const shown = items.filter(({ s }) => {
@@ -23,12 +23,8 @@ export function Frames({ view, edits, onOpenShot }: { view: FilmView; edits: Edi
             {k === 'all' ? `All (${items.length})` : k === 'noted' ? 'With notes' : VERDICT_STYLE[k].label}
           </button>
         ))}
-        <label className="ml-auto flex items-center gap-2 text-ink-muted">
-          Size
-          <input type="range" min={120} max={480} value={size} onChange={(e) => setSize(Number(e.target.value))} />
-        </label>
       </div>
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${size}px, 1fr))` }}>
+      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
         {shown.map(({ s, st }) => {
           const v = edits.shots[s.id]?.verdict;
           return (

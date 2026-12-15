@@ -91,7 +91,7 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
     return (
       <div className="rounded-lg border border-dashed border-hairline bg-surface p-10 text-center text-ink-muted">
         <ImageOff className="mx-auto mb-2" />
-        This version has no render of the film. Each shot's clip and key frames are on its page (Scenes, Key frames).
+        This version has no render of the film to watch; open Shots to see each shot's key frame and clip.
       </div>
     );
 
@@ -111,10 +111,6 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
         <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} onStep={step}
           label={shot ? `${shot.id} · +${inShot.toFixed(2)} s · shot frame ${frameOf(inShot, view.fps)}` : undefined} />
         <Timeline view={view} edits={edits} t={c.t} current={shot?.id || null} onSeek={seek} />
-        <p className="text-[11px] text-ink-faint">
-          Keys: ← → one frame · Shift ± one second · space play · [ ] shot before / after · M mark this frame. A mark is kept on
-          the shot on screen, at the film's frame.
-        </p>
         {audios.length > 0 && (
           <div className="rounded-lg border border-hairline bg-surface p-3">
             <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Sound renders</div>
