@@ -115,7 +115,7 @@ def _parent_ref(text: str | None) -> dict | None:
     return {"area": area, "film": film, "version": v}
 
 
-SHOT_FIELDS = ("note", "verdict", "still_prompt", "video_prompt", "still_pick", "clip_pick")
+SHOT_FIELDS = ("note", "verdict", "still_prompt", "video_prompt", "still_pick", "clip_pick", "grade")
 ITEM_FIELDS = {"voice": ("note", "verdict", "pick"), "cues": ("note", "verdict", "pick", "gain"),
                "cast": ("note", "verdict", "pick", "shots")}
 ITEM_NAMES = {"voice": "line", "cues": "cue", "cast": "character"}
@@ -191,7 +191,7 @@ def changes(old: dict, new: dict) -> str:
     2 frame marks on P08 · take picked for u05, M3 · 2 asks added · a note on the film'."""
     old, new = F.clean_edits(old), F.clean_edits(new)
     a, b = old["shots"], new["shots"]
-    kinds = {"note": [], "verdict": [], "prompt": [], "marks": [], "pick": [], "level": [], "tags": []}
+    kinds = {"note": [], "verdict": [], "prompt": [], "marks": [], "pick": [], "level": [], "tags": [], "grade": []}
     marks = 0
     for sid in sorted(set(a) | set(b)):
         x, y = a.get(sid) or {}, b.get(sid) or {}
@@ -203,6 +203,8 @@ def changes(old: dict, new: dict) -> str:
             kinds["prompt"].append(sid)
         if x.get("still_pick") != y.get("still_pick") or x.get("clip_pick") != y.get("clip_pick"):
             kinds["pick"].append(sid)
+        if x.get("grade") != y.get("grade"):
+            kinds["grade"].append(sid)
         mx, my = x.get("marks") or [], y.get("marks") or []
         if mx != my:
             kinds["marks"].append(sid)
@@ -237,6 +239,8 @@ def changes(old: dict, new: dict) -> str:
         parts.append(f"take picked for {ids(kinds['pick'])}")
     if kinds["level"]:
         parts.append(f"level of {ids(kinds['level'])}")
+    if kinds["grade"]:
+        parts.append(f"grade of {ids(kinds['grade'])}")
     if kinds["tags"]:
         parts.append(f"shots tagged for {ids(kinds['tags'])}")
     ax, ay = {q["id"]: q for q in old["asks"]}, {q["id"]: q for q in new["asks"]}
@@ -550,7 +554,7 @@ class Desk:
         rec = self._record(area, film, (d.get("from") or d.get("base") or latest) if d else latest)
         edits = F.clean_edits(d.get("edits") if d else F.rj(rec, F.EDITS))
         est = stages.estimate(rec, edits)
-        todo = bool(est["asks"] or est["picks"] or est["levels"] or est["tags"])
+        todo = bool(est["asks"] or est["picks"] or est["levels"] or est["tags"] or est["grades"])
         return {"draft": d is not None, "version": rec["version"], "todo": todo, "estimate": est,
                 "command": stages.command(area, film, rec["version"], draft=d is not None)}
 

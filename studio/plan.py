@@ -27,6 +27,9 @@ The studio site's asks (studio/webapp/apply.py) add four more, in production.jso
                                                  # the shots film.py gives him, and these)
     cue_gain={"M3": 1.5}                         # a cue's level in dB, in place of film.CUES' gain (timeline, mix);
                                                  # remakes nothing
+    grade={"P03": {"slope": [1.05, 1, 0.95], "offset": [0, 0, 0], "power": [1, 1, 1], "sat": 0.9}}
+                                                 # a shot's colour grade (ASC CDL), applied to its clip by studio.edit;
+                                                 # remakes nothing
 
 Approval to spend, budgets and price quotes are not the film's but its maker's: they go in
 ``<work folder>/production.json``, which is laid over PRODUCTION and never committed:
@@ -63,9 +66,9 @@ PROFILE = "cinema-studio/1"   # how requests are put together; a change here rem
 MODES = ("agent-assisted", "unattended")
 KEYS = set(FIELDS.values()) | {"overrides", "takes", "speech_takes", "music_takes", "voices", "execution_mode",
                                "production_approved", "budgets", "budget_usd", "prices",
-                               "prompts", "deliveries", "cast", "cue_gain"}
+                               "prompts", "deliveries", "cast", "cue_gain", "grade"}
 # laid over key by key, not replaced whole
-MERGED = ("overrides", "takes", "voices", "budgets", "prices", "prompts", "deliveries", "cast", "cue_gain")
+MERGED = ("overrides", "takes", "voices", "budgets", "prices", "prompts", "deliveries", "cast", "cue_gain", "grade")
 CAST_ID = re.compile(r"[a-z][a-z0-9_]{0,31}")
 GAIN = (-24.0, 12.0)    # dB a cue's level may be moved to
 MAX_TAKE = 9      # a request can be made again this often; after that it is the request itself that has to change
@@ -156,6 +159,24 @@ def request_from(saved: dict) -> AssetRequest:
 
 
 # ------------------------------------------------------------------------------------------------ the selection
+GRADE_BOUNDS = {"slope": (0.0, 4.0), "offset": (-1.0, 1.0), "power": (0.1, 4.0)}
+
+
+def check_grade(g, where: str) -> dict:
+    """An ASC CDL grade as production.json keeps it: slope, offset and power (three numbers each, R G B) and sat."""
+    if not isinstance(g, dict) or set(g) != {"slope", "offset", "power", "sat"}:
+        raise FilmError(f"{where} must be an ASC CDL: {{\"slope\": [r, g, b], \"offset\": [...], \"power\": [...], "
+                        "\"sat\": n}")
+    for key, (lo, hi) in GRADE_BOUNDS.items():
+        v = g[key]
+        if not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                                                            and lo <= x <= hi for x in v)):
+            raise FilmError(f"{where}[{key!r}] must be three numbers from {lo:g} to {hi:g}")
+    if not (isinstance(g["sat"], (int, float)) and not isinstance(g["sat"], bool) and 0 <= g["sat"] <= 4):
+        raise FilmError(f"{where}['sat'] must be a number from 0 to 4")
+    return g
+
+
 def production(film) -> dict:
     """film.PRODUCTION with the work folder's production.json laid over it, checked."""
     data = dict(getattr(film, "PRODUCTION", None) or {})
@@ -177,7 +198,7 @@ def production(film) -> dict:
         raise FilmError(f"PRODUCTION: unknown settings {sorted(unknown)}; known: {sorted(KEYS)}")
     for capability, key in FIELDS.items():
         resolve(data.get(key), capability)
-    for key in ("overrides", "takes", "voices", "budgets", "prices", "prompts", "deliveries", "cast", "cue_gain"):
+    for key in ("overrides", "takes", "voices", "budgets", "prices", "prompts", "deliveries", "cast", "cue_gain", "grade"):
         if not isinstance(data.setdefault(key, {}), dict):
             raise FilmError(f"PRODUCTION[{key!r}] must be a dict")
     if data.setdefault("execution_mode", MODES[0]) not in MODES:
@@ -209,6 +230,8 @@ def production(film) -> dict:
             raise FilmError(f"cast[{key!r}]['prompt'] must be text")
         if not isinstance(value.get("shots", []), list) or not all(isinstance(x, str) for x in value.get("shots", [])):
             raise FilmError(f"cast[{key!r}]['shots'] must be a list of shot ids")
+    for key, value in data["grade"].items():
+        check_grade(value, f"grade[{key!r}]")
     for key, value in data["cue_gain"].items():
         number(value, f"cue_gain[{key!r}]", minimum=GAIN[0])
         if value > GAIN[1]:
@@ -313,6 +336,8 @@ def route_names(film, data: dict | None = None) -> dict[str, str]:
     if set(data["cue_gain"]) - cues:
         raise FilmError(f"PRODUCTION['cue_gain'] names cues the film does not have: {sorted(set(data['cue_gain']) - cues)}")
     shots, drawn = {s["id"] for s in film.all_shots()}, set(sheets(data))
+    if set(data["grade"]) - shots:
+        raise FilmError(f"PRODUCTION['grade'] names shots the film does not have: {sorted(set(data['grade']) - shots)}")
     for cid, c in data["cast"].items():
         if set(c.get("shots", [])) - shots:
             raise FilmError(f"cast[{cid!r}] tags shots the film does not have: {sorted(set(c['shots']) - shots)}")

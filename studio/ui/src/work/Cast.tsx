@@ -168,7 +168,7 @@ function CharacterCard({ c, p, onZoom }: { c: Character; p: StageProps; onZoom: 
                 {tagOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 Shots that should use this sheet{tagged.length ? ` (${tagged.length} tagged${e?.shots ? ', changed here' : ''})` : ''}
               </button>
-              {tagOpen && <TagShots view={view} uses={c.shots} tagged={tagged} editable={editable}
+              {tagOpen && <TagShots view={view} uses={c.shots} fixed={c.taggedByFilm || []} tagged={tagged} editable={editable}
                 onChange={(next) => set({ shots: sameSet(next, c.tagged || []) ? undefined : next })} />}
             </div>
           )}
@@ -195,10 +195,11 @@ function framesUsing(view: FilmView, c: Character): { shot: string; still: Still
   return out;
 }
 
-function TagShots({ view, uses, tagged, editable, onChange }: {
-  view: FilmView; uses: string[]; tagged: string[]; editable: boolean; onChange: (s: string[]) => void;
+function TagShots({ view, uses, fixed, tagged, editable, onChange }: {
+  view: FilmView; uses: string[]; fixed: string[]; tagged: string[]; editable: boolean; onChange: (s: string[]) => void;
 }) {
   const using = new Set(uses);
+  const pinned = new Set(fixed); // tagged in the film's own source (film.py): not untagged from here
   const on = new Set(tagged);
   const flip = (id: string) => {
     const next = new Set(on);
@@ -210,14 +211,15 @@ function TagShots({ view, uses, tagged, editable, onChange }: {
     <div className="mt-1.5 space-y-1.5 rounded-md border border-hairline bg-surface p-2">
       <p className="text-[11px] text-ink-faint">
         <Chip tone="ink">dark</Chip> made from the sheet already; <Chip tone="amber">amber</Chip> tagged: the sheet joins their key
-        frames' references the next time they are retaken. Click to tag or untag.
+        frames' references the next time they are retaken. Click to tag or untag{fixed.length ? ' (those the film itself tags stay)' : ''}.
       </p>
       {view.acts.map((a) => (
         <div key={a.id}>
           <div className="text-[10px] text-ink-faint">{a.zh || a.en}</div>
           <div className="flex flex-wrap gap-1">
             {a.shots.map((id) => (
-              <button key={id} type="button" disabled={!editable || using.has(id)} aria-pressed={on.has(id) || using.has(id)} onClick={() => flip(id)}
+              <button key={id} type="button" disabled={!editable || using.has(id) || pinned.has(id)} aria-pressed={on.has(id) || using.has(id)} onClick={() => flip(id)}
+                title={pinned.has(id) ? 'Tagged by the film itself' : undefined}
                 className={cx('rounded px-1.5 py-0.5 font-mono text-[10.5px]',
                   using.has(id) ? 'bg-ink text-white' : on.has(id) ? 'bg-amber text-white' : 'bg-muted text-ink-muted hover:text-ink')}>
                 {id}

@@ -1,5 +1,5 @@
 // The notes on one shot: a verdict, a note, the frame marks, and proposed prompts for its key frame and its clip.
-import { Copy, MapPin, Trash2 } from 'lucide-react';
+import { Copy, MapPin, PenLine, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Edits, Mark, Shot, Verdict } from '../types';
 import { cx, setShot, timecode, VERDICT_STYLE } from '../util';
@@ -51,13 +51,14 @@ export function ShotNotes({ shot, edits, fps, editable, update, onJump, prompts,
           <span>Frame marks</span>
           <span className="font-normal normal-case">{marks.length || ''}</span>
         </div>
-        {!marks.length && <p className="text-[12px] text-ink-faint">None yet. Press M on a frame to mark it.</p>}
+        {!marks.length && <p className="text-[12px] text-ink-faint">None yet. Press M on a frame to mark it, then draw on the picture to show what to fix.</p>}
         <ul className="space-y-1.5">
           {marks.map((m, i) => (
             <li key={`${m.where}-${m.frame}-${i}`} className="flex items-start gap-1.5">
               <button type="button" onClick={() => onJump?.(m)} title="Go to this frame"
                 className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded border border-hairline bg-canvas px-1.5 py-1 font-mono text-[10px] text-ink-muted hover:border-cinnabar hover:text-cinnabar">
                 <MapPin size={10} /> {m.where === 'film' ? 'film' : 'clip'} {timecode(m.frame / fps, fps)}
+                {m.draw?.length ? <PenLine size={10} className="text-cinnabar" aria-label="drawn on" /> : null}
               </button>
               <input className={cx(area, 'py-1')} disabled={!editable} value={m.note} placeholder="what is at this frame"
                 onChange={(ev) => {

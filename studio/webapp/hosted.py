@@ -507,7 +507,7 @@ class HostedHandler(BaseHTTPRequestHandler):
         if not dry:
             desk.refuse_if_locked(area, film)
         if not p["todo"]:
-            raise BadSave(400, "Nothing to run: this film's notes have no asks, picks, levels or tags.")
+            raise BadSave(400, "Nothing to run: this film's notes have no asks, picks, levels, tags or grades.")
         state = app.runs.start(area, film, draft=p["draft"], version=p["version"], budget=float(budget),
                                dry_run=dry)
         return self._json(200, {**state, "local": True, "estimate": p["estimate"], "draft": p["draft"],

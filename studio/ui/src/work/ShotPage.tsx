@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { media } from '../api';
 import type { Edits, FilmView, Mark, Shot, Still, TakeRef } from '../types';
 import { baseName, clock, cx, setShot, usd, when } from '../util';
+import { DrawOver } from './DrawOver';
 import { Grade } from './Grade';
 import { Facts, ItemCard, statusOf } from './ItemCard';
 import { Prompt, UseTake } from './kit';
@@ -80,6 +81,18 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
     return () => window.removeEventListener('keydown', on);
   }, [zoom]);
 
+  // The mark on the frame on screen (paused on it): its drawn note shows over the clip, and can be drawn on.
+  const drawn = !c.playing && shot.clip && !clipPicked
+    ? (se.marks || []).find((m) => m.where === 'clip' && m.frame === c.frame) : undefined;
+  const aspect = view.size?.[0] && view.size?.[1] ? view.size[0] / view.size[1] : undefined;
+  const setDraw = (where: Mark['where'], frame: number, draw: Mark['draw']) =>
+    update((e) => {
+      const cur = e.shots[shot.id]?.marks || [];
+      return setShot(e, shot.id, {
+        marks: cur.map((m) => (m.where === where && m.frame === frame ? { ...m, draw: draw?.length ? draw : undefined } : m)),
+      });
+    });
+
   const jump = (m: Mark) => {
     if (m.where === 'film') onFilmAt((m.frame + 0.25) / view.fps);
     else if (ref.current) seekFrame(ref.current, m.frame, view.fps);
@@ -134,13 +147,24 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
             media={clipShown ? (
               <div className="space-y-2">
                 <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} compact onStep={step}
-                  poster={shot.stills[0] ? media(shot.stills[0].url) : undefined} label={`${shot.id} clip`} />
-                {editable && shot.clip && !clipPicked && (
+                  poster={shot.stills[0] ? media(shot.stills[0].url) : undefined} label={`${shot.id} clip`}
+                  picture={drawn ? (v) => (
+                    <div className="relative">
+                      {v}
+                      <DrawOver strokes={drawn.draw || []} aspect={aspect} editable={editable && !clipPicked}
+                        onChange={(d) => setDraw('clip', drawn.frame, d)} />
+                    </div>
+                  ) : undefined} />
+                {editable && shot.clip && !clipPicked && (drawn ? (
+                  <p className="text-[12px] text-ink-muted">
+                    <Flag size={12} className="mr-1 inline text-cinnabar" />Frame {c.frame} is marked: draw on the picture to show what to fix.
+                  </p>
+                ) : (
                   <button type="button" onClick={mark}
                     className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-black">
                     <Flag size={13} /> Mark frame {c.frame}
                   </button>
-                )}
+                ))}
               </div>
             ) : <p className="text-[13px] text-ink-faint">No clip yet.</p>}
             take={clipPicked ? <span className="font-mono">{clipPicked.take || baseName(clipPicked.key)}</span> : null}

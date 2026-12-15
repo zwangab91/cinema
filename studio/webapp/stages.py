@@ -571,10 +571,14 @@ def estimate(rec: dict, edits: dict) -> dict:
                                          for s in edits["shots"].values())
     return {"asks": rows, "totals": totals, "total": usd, "unpriced": unpriced, "problems": problems, "picks": picks,
             "levels": sum(1 for c in edits["cues"].values() if "gain" in c),
-            "tags": sum(1 for c in edits["cast"].values() if "shots" in c)}
+            "tags": sum(1 for c in edits["cast"].values() if "shots" in c),
+            "grades": sum(1 for x in edits["shots"].values() if "grade" in x)}
 
 
 # ------------------------------------------------------------------------------------------------ the view
+IDENTITY_GRADE = {"slope": [1.0, 1.0, 1.0], "offset": [0.0, 0.0, 0.0], "power": [1.0, 1.0, 1.0], "sat": 1.0}
+
+
 def build(rec: dict, source: str | None, shots_out: list, timeline: dict, frame_prompts: dict) -> dict:
     """The stages' part of the film view (films.build)."""
     production = {}
@@ -583,6 +587,12 @@ def build(rec: dict, source: str | None, shots_out: list, timeline: dict, frame_
     for layer in (film_production, overlay):
         for k, v in (layer or {}).items() if isinstance(layer, dict) else []:
             production[k] = {**production[k], **v} if isinstance(v, dict) and isinstance(production.get(k), dict) else v
+    # each shot's grade in effect (production grade, an ASC CDL; studio.edit rendered the film with it)
+    grades = production.get("grade") if isinstance(production.get("grade"), dict) else {}
+    for s in shots_out:
+        g = F._grade(grades.get(s["id"]))
+        if g and g != IDENTITY_GRADE:
+            s["grade"] = g
     jinfo = journal_index(rec)
     lines = voice(rec, source, timeline, jinfo, production)
     return {"voice": lines, "cues": cues(rec, source, timeline, jinfo),

@@ -1,15 +1,17 @@
-// Delivery check (QC): the render's picture and sound against common delivery specs. The sound is decoded in this
-// browser at 24 kHz and measured as BS.1770 / EBU R128 do (loudness.ts); nothing is uploaded.
-import { Check, ChevronDown, ChevronRight, LoaderCircle, X } from 'lucide-react';
+// Delivery: what to hand over (the deliverables, each where it is made or downloaded), and the check (QC) of the
+// render's picture and sound against common delivery specs. The sound is decoded in this browser at 24 kHz and
+// measured as BS.1770 / EBU R128 do (loudness.ts); nothing is uploaded.
+import { ArrowRight, Check, ChevronDown, ChevronRight, Download, LoaderCircle, X } from 'lucide-react';
 import { useState } from 'react';
 import { media } from '../api';
 import { measure, SPECS, verdict, type Loudness } from '../loudness';
 import type { FilmView } from '../types';
-import { clock, cx } from '../util';
+import type { Stage } from '../util';
+import { bytes, clock, cx } from '../util';
 
 const RATE = 24000;
 
-export function Delivery({ view }: { view: FilmView }) {
+export function Delivery({ view, openStage }: { view: FilmView; openStage: (stage: Stage, item?: string | null) => void }) {
   const renders = view.renders.filter((r) => r.kind === 'video' || /\.(mp4|mov|webm)$/i.test(r.key));
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState(renders[0]?.key || '');
@@ -41,11 +43,13 @@ export function Delivery({ view }: { view: FilmView }) {
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
         className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[13px] font-semibold">
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        Delivery check
-        <span className="font-normal text-ink-muted">· the render's loudness and format against delivery specs</span>
+        Delivery
+        <span className="font-normal text-ink-muted">· what to hand over, and the render's loudness against delivery specs</span>
       </button>
       {open && (
         <div className="space-y-3 border-t border-hairline px-4 py-3 text-[12px]">
+          <Deliverables view={view} openStage={openStage} />
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Loudness check</div>
           {!renders.length ? <p className="text-ink-muted">This version has no render to check.</p> : (
             <>
               <div className="flex flex-wrap items-center gap-2">
@@ -62,7 +66,7 @@ export function Delivery({ view }: { view: FilmView }) {
                 </button>
                 <span className="text-ink-faint">
                   {w && h ? `${w}×${h}` : ''}{view.fps ? ` · ${view.fps} fps` : ''}{view.duration ? ` · ${clock(view.duration)}` : ''}
-                  {r?.bytes ? ` · ${(r.bytes / 2 ** 20).toFixed(0)} MB` : ''}
+                  {r?.bytes ? ` · ${bytes(r.bytes)}` : ''}
                 </span>
               </div>
               {err && <p className="text-cinnabar">{err}</p>}
@@ -102,6 +106,48 @@ export function Delivery({ view }: { view: FilmView }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** The usual hand-over, each made where its department works: a link to download it, or to the place it is made. */
+function Deliverables({ view, openStage }: { view: FilmView; openStage: (stage: Stage, item?: string | null) => void }) {
+  const master = view.renders.find((r) => r.kind === 'video' || /\.(mp4|mov|webm)$/i.test(r.key));
+  const rows: { what: string; file: string; note: string; go: () => void; where: string; href?: string }[] = [
+    { what: 'Picture and sound master', file: master ? master.name || master.key : '—', note: master?.bytes ? bytes(master.bytes) : 'no render in this version',
+      go: () => openStage('screening'), where: 'Watch', href: master ? media(master.url) : undefined },
+    { what: 'Subtitles', file: '.srt', note: 'checked against reading speed and line length, lines broken to fit',
+      go: () => openStage('subtitles'), where: 'Sound › Subtitles' },
+    { what: 'Music cue sheet', file: '.csv', note: `${view.cues.length} cue${view.cues.length === 1 ? '' : 's'}, with the model and the terms of each`,
+      go: () => openStage('score'), where: 'Sound › Score' },
+    { what: 'Edit decision list', file: '.edl, .otio', note: 'the cut for an editor\'s tools', go: () => openStage('screening'), where: 'Watch › Tracks › Export' },
+    { what: 'Colour grades', file: '.ccc', note: 'ASC CDL, one per graded shot', go: () => openStage('cast'), where: 'Cast & Look › The look' },
+    { what: 'Script breakdown', file: '.csv', note: 'shot by shot: cast, lines, cues, sound', go: () => openStage('script'), where: 'Shots › Script' },
+  ];
+  return (
+    <div>
+      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Deliverables</div>
+      <table className="w-full text-left">
+        <tbody className="divide-y divide-hairline">
+          {rows.map((r) => (
+            <tr key={r.what}>
+              <td className="py-1.5 pr-2 font-semibold">{r.what}</td>
+              <td className="py-1.5 pr-2 font-mono text-[11px] text-ink-muted">{r.file}</td>
+              <td className="hidden py-1.5 pr-2 text-ink-faint sm:table-cell">{r.note}</td>
+              <td className="py-1.5 text-right">
+                {r.href && (
+                  <a href={r.href} download className="mr-2 inline-flex items-center gap-1 text-ink-muted hover:text-cinnabar">
+                    <Download size={12} /> Download
+                  </a>
+                )}
+                <button type="button" onClick={r.go} className="inline-flex items-center gap-1 whitespace-nowrap text-ink-muted hover:text-cinnabar">
+                  {r.where} <ArrowRight size={12} />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

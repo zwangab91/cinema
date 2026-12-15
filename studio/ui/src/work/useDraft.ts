@@ -13,6 +13,7 @@ export interface Draft {
   draft: DraftInfo | null;
   state: SaveState;
   error: string | null;
+  warnings: string[]; // the last save's: requests the runner will leave out
   savedAt: number | null;
   update: (fn: (e: Edits) => Edits) => void;
   flush: () => Promise<string>;
@@ -28,6 +29,7 @@ export function useDraft(view: FilmView | null, editable: boolean): Draft {
   const [state, setState] = useState<SaveState>('clean');
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const gen = useRef(view?.draftGen || '0');
   const latest = useRef(edits);
   const dirty = useRef(false);
@@ -59,6 +61,7 @@ export function useDraft(view: FilmView | null, editable: boolean): Draft {
         const r = await api.save(v.area, v.film, latest.current, gen.current, v.version);
         gen.current = r.draftGen;
         setDraft(r.draft);
+        setWarnings(r.warnings || []);
         setSavedAt(Date.now());
         setError(null);
       } catch (e) {
@@ -127,5 +130,5 @@ export function useDraft(view: FilmView | null, editable: boolean): Draft {
     setDraft(r.draft);
   }, []);
 
-  return { edits, draft, state, error, savedAt, update, flush, draftGen: () => gen.current, setFrom };
+  return { edits, draft, state, error, warnings, savedAt, update, flush, draftGen: () => gen.current, setFrom };
 }

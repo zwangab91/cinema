@@ -246,6 +246,11 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
                 {stateText}
               </span>
             )}
+            {!old && me.canEdit && d.warnings.length > 0 && (
+              <span className="text-[12px] text-amber" title={d.warnings.join('\n')}>
+                {d.warnings.length} request{d.warnings.length === 1 ? '' : 's'} the runner will leave out
+              </span>
+            )}
             <button type="button" onClick={() => go({ page: 'versions', area, film })}
               className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] font-semibold hover:bg-muted">
               <History size={14} /> Versions

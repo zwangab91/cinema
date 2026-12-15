@@ -3,12 +3,14 @@
 // key frames held, with the dialogue and the music: Animatic.tsx); Compare puts another render with it (Compare.tsx).
 import { Flag, ImageOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { media } from '../api';
 import type { Edits, FilmView, Mark, Shot } from '../types';
 import type { Stage } from '../util';
 import { bytes, clock, cx, setShot, shotAt, timecode } from '../util';
 import { AnimaticStage } from './Animatic';
+import { DrawOver } from './DrawOver';
+import { ReviewBar } from './Review';
 import { useCompare } from './Compare';
 import { Tabs } from './kit';
 import { frameOf, seekFrame, useFrameClock, useStepKeys, VideoStage } from './player';
@@ -130,6 +132,27 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
   const filmMarks = useMemo(() => (shot ? (edits.shots[shot.id]?.marks || []).filter((m) => m.where === 'film') : []),
     [edits, shot]);
 
+  // The film mark on the frame on screen (paused on it): its drawn note shows over the picture (A, when comparing).
+  const drawn = !animatic && !c.playing && shot ? filmMarks.find((m) => m.frame === c.frame) : undefined;
+  const aspect = view.size?.[0] && view.size?.[1] ? view.size[0] / view.size[1] : undefined;
+  const setDraw = (frame: number, draw: Mark['draw']) => shot && update((e) => {
+    const cur = e.shots[shot.id]?.marks || [];
+    return setShot(e, shot.id, {
+      marks: cur.map((m) => (m.where === 'film' && m.frame === frame ? { ...m, draw: draw?.length ? draw : undefined } : m)),
+    });
+  });
+  const picture = drawn
+    ? (v: ReactNode) => {
+      const a = (
+        <div className="relative">
+          {v}
+          <DrawOver strokes={drawn.draw || []} aspect={aspect} editable={editable} onChange={(d) => setDraw(drawn.frame, d)} />
+        </div>
+      );
+      return compare.picture ? compare.picture(a) : a;
+    }
+    : compare.picture;
+
   if (!render && !boards)
     return (
       <div className="rounded-lg border border-dashed border-hairline bg-surface p-10 text-center text-ink-muted">
@@ -165,10 +188,12 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
           )}
         </div>
         {!animatic && compare.bar}
+        <ReviewBar view={view} edits={edits} takes={takes} current={shot}
+          onGo={(t) => { master.current?.pause(); seek(t); }} />
         {animatic ? (
           <AnimaticStage view={view} edits={edits} takes={takes} head={head} clock={c} onStep={step} label={label} />
         ) : (
-          <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} onStep={step} label={label} picture={compare.picture} />
+          <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} onStep={step} label={label} picture={picture} />
         )}
         <Timeline view={view} edits={edits} t={c.t} current={shot?.id || null} onSeek={seek} takes={takes}
           onOpenShot={onOpenShot} onOpenItem={onOpenItem} />

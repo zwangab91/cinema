@@ -25,6 +25,8 @@ the film's open draft (--draft). This command, on a machine with the studio:
                         voice/choices.json, which studio.voicecheck follows whatever the transcription says
         a cue's take    the same in score/takes/ and score/choices.json (studio.score choose / pick)
         a cue's level   production.json cue_gain, which studio.timeline gives the cue (and so the mix)
+        a shot's grade  production.json grade (an ASC CDL), which studio.timeline gives the shot and studio.edit
+                        applies to its clip (no grade: the identity, kept so it replaces one set before)
         a key frame, a clip or a sheet   put in its place the way the journal adopts a file: the one there is moved to
                         old/, and journal/accepted.json takes the picked file as the request's answer, so that what is
                         made from it later follows it
@@ -79,7 +81,7 @@ from .desk import Desk, changes, draft_object, merge_edits
 
 MAX_TAKE = 9    # studio/plan.py MAX_TAKE: a request's take, a line's or cue's takes
 PICTURES = ("image", "video", "sheet")   # asks for a request that is made again (a take after another)
-SETTINGS = ("overrides", "takes", "prompts", "deliveries", "cast", "cue_gain", "voices")
+SETTINGS = ("overrides", "takes", "prompts", "deliveries", "cast", "cue_gain", "voices", "grade")
 
 
 class ApplyError(Exception):
@@ -133,7 +135,8 @@ def order_of(edits: dict) -> dict:
             picks.append(("clip", sid, x["clip_pick"]))
     return {"asks": [a for a in e["asks"] if not a.get("done")], "picks": picks,
             "gains": {cid: x["gain"] for cid, x in e["cues"].items() if "gain" in x},
-            "tags": {xid: x["shots"] for xid, x in e["cast"].items() if "shots" in x}}
+            "tags": {xid: x["shots"] for xid, x in e["cast"].items() if "shots" in x},
+            "grades": {sid: x["grade"] for sid, x in e["shots"].items() if "grade" in x}}
 
 
 def _counts(value) -> dict:
@@ -317,6 +320,13 @@ def production_for(film, data: dict, private: dict, order: dict, files: set, *, 
             continue
         base["cue_gain"][cid] = gain
         gains[cid] = gain
+    grades = {}
+    for sid, g in order.get("grades", {}).items():
+        if sid not in shot_ids:
+            skipped.append({"ask": None, "why": f"the grade of {sid}: the film has no such shot"})
+            continue
+        base["grade"][sid] = g
+        grades[sid] = g
     # tags: the whole list in effect from now on (Li Bai keeps the shots film.py draws from his sheet)
     tags, redo = {}, set()
     own = {s["id"] for s in film.all_shots() if s.get("libai")}
@@ -351,7 +361,7 @@ def production_for(film, data: dict, private: dict, order: dict, files: set, *, 
     for xid in sheets_asked:
         redo |= in_effect(xid, cast_of(xid))
     return {"base": base, "jobs": jobs, "skipped": skipped, "local": local, "notes": notes, "gains": gains,
-            "tags": tags, "redo": [s for s in shot_ids if s in redo]}
+            "tags": tags, "grades": grades, "redo": [s for s in shot_ids if s in redo]}
 
 
 def settings_at(prep: dict, rnd: int | None = None) -> dict:
@@ -571,7 +581,8 @@ def _journal_sign(work: Path) -> dict:
     return {str(p.relative_to(folder)): S.hash_file(str(p))[0] for p in paths if p.is_file()}
 
 
-def _label(made_jobs: list, picks_done: list, gains: dict, tags: dict, failure: str | None = None) -> str:
+def _label(made_jobs: list, picks_done: list, gains: dict, tags: dict, failure: str | None = None,
+           grades: dict | None = None) -> str:
     bits = []
     n = len(made_jobs)
     if n:
@@ -582,6 +593,8 @@ def _label(made_jobs: list, picks_done: list, gains: dict, tags: dict, failure: 
         bits.append(f"{len(gains)} cue level{'s' * (len(gains) != 1)}")
     if tags:
         bits.append("shots tagged for " + ", ".join(sorted(tags)))
+    if grades:
+        bits.append(f"{len(grades)} shot grade{'s' * (len(grades) != 1)}")
     text = "Applied: " + (", ".join(bits) or "nothing new")
     return text + (f"; {failure}" if failure else "")
 
@@ -637,8 +650,8 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
     if (rec.get("layout") or "folder") != "work":
         raise ApplyError(f"{area}/{film} version {version} is a plain folder, not a film's work folder: nothing to run")
     order = order_of(edits)
-    if not (order["asks"] or order["picks"] or order["gains"] or order["tags"]):
-        log(f"{S.ref_text(area, film, version)}{' (draft)' if draft else ''}: no asks, picks, levels or tags to run")
+    if not (order["asks"] or order["picks"] or order["gains"] or order["tags"] or order["grades"]):
+        log(f"{S.ref_text(area, film, version)}{' (draft)' if draft else ''}: no asks, picks, levels, tags or grades to run")
         return {"dryRun": not yes, "nothing": True, "from": version, "saved": None}
     locked = desk.is_locked(area, film)
     if yes and locked:
@@ -725,7 +738,7 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
                 found.append((kind, target, pick, picks.find(kind, target, pick)))
             result["picks"] = [{"kind": k2, "target": t, "pick": p, "from": f"{r['area']}/{r['film']}@{r['version']}",
                                 "file": r["rel"]} for k2, t, p, r in found]
-            result["gains"], result["tags"] = prep["gains"], prep["tags"]
+            result["gains"], result["tags"], result["grades"] = prep["gains"], prep["tags"], prep["grades"]
             _say_plan(result, log)
             if not yes:
                 log("dry run: nothing was sent, spent or saved. Run again with --yes to make it.")
@@ -740,7 +753,8 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
                             budgets={**(s.get("budgets") or {}), **{u: round(spent.get(u, 0) + cap, 6) for u in units}},
                             budget_usd=round(sum(spent.get(u, 0) for u in USD_UNITS) + cap, 6))
             env = {**os.environ, "CINEMA_WORK": str(base)}
-            changed = {"voice": False, "music": False, "picture": False, "level": bool(prep["gains"])}
+            changed = {"voice": False, "music": False, "picture": bool(prep["grades"]), "level": bool(prep["gains"]),
+                       "grade": bool(prep["grades"])}
             done_picks, made_jobs, failed = [], [], []
             choices = {"voice": {}, "cue": {}}
             failure = None
@@ -804,6 +818,8 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
                         steps.append(["-m", "studio.score", "choose", str(film_dir)])
                     if changed["voice"] or changed["music"] or changed["level"]:
                         steps += [["-m", "studio.timeline", str(film_dir)], ["-m", "studio.mix", str(film_dir)]]
+                    elif changed["grade"]:  # the grades reach studio.edit through the timeline
+                        steps.append(["-m", "studio.timeline", str(film_dir)])
                     if render and (changed["picture"] or changed["voice"] or changed["music"] or changed["level"]):
                         steps.append(["-m", "studio.edit", str(film_dir)])
                     for argv in steps if failure is None else []:
@@ -832,7 +848,7 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
                 if not sent:
                     raise ApplyError(f"{failure[0]} failed ({failure[1]}) before anything was sent: nothing was "
                                      f"spent or saved. The folder is kept: {folder}")
-            if not (sent or done_picks or prep["gains"] or prep["tags"]):
+            if not (sent or done_picks or prep["gains"] or prep["tags"] or prep["grades"]):
                 log("nothing to save: nothing was sent, picked, levelled or tagged" +
                     (f" ({len(prep['local'])} ask{'s' * (len(prep['local']) != 1)} for routes this runner does not "
                      "send, listed above)" if prep["local"] else "") +
@@ -873,7 +889,7 @@ def _save(st, desk, result, *, area, film, version, latest, draft, d, gen, edits
         log(f"version {now} was saved while this ran: its notes are kept" +
             (f"; where both changed the same ({', '.join(conflicts[:6])}) this run's stand" if conflicts else ""))
     n_next = now + 1
-    label = _label(made_jobs, done_picks, prep["gains"], prep["tags"], failure)
+    label = _label(made_jobs, done_picks, prep["gains"], prep["tags"], failure, prep.get("grades"))
     _changes_note(wd, n_next, area, film, version, prep, made_jobs, failed, done_picks, failure, log)
     new_edits = _after(merged, edits, prep, made_jobs, n_next, done_picks, log)
     kept = S.collect(str(film_dir), str(wd), slug)
@@ -984,6 +1000,9 @@ def _after(merged: dict, asked: dict, prep: dict, made_jobs: list, n: int, picks
     for xid, shots in prep["tags"].items():
         if e["cast"].get(xid, {}).get("shots") == shots:
             e["cast"][xid].pop("shots")
+    for sid, g in prep.get("grades", {}).items():
+        if e["shots"].get(sid, {}).get("grade") == g:
+            e["shots"][sid].pop("grade")
     return F.clean_edits(e)
 
 
@@ -1002,6 +1021,8 @@ def _changes_note(wd: Path, n: int, area, film, version, prep, made_jobs, failed
         lines.append(f"- {cid} level set to {g:+g} dB")
     for xid, shots in prep["tags"].items():
         lines.append(f"- {xid}'s sheet tagged in {', '.join(shots) or 'no shot'}")
+    for sid, g in prep.get("grades", {}).items():
+        lines.append(f"- {sid} graded: slope {g['slope']}, offset {g['offset']}, power {g['power']}, sat {g['sat']}")
     for note in prep["local"]:
         lines.append(f"- not run: {note}")
     for s in prep["skipped"]:
@@ -1026,6 +1047,8 @@ def _say_plan(result: dict, log):
         log(f"level: {cid} {g:+g} dB")
     for xid, shots in result["tags"].items():
         log(f"tag: {xid} in {', '.join(shots) or 'no shot (untagged)'}")
+    for sid, g in (result.get("grades") or {}).items():
+        log(f"grade: {sid} slope {g['slope']} offset {g['offset']} power {g['power']} sat {g['sat']}")
     for note in result["local"]:
         log("not run here: " + note)
     for s in result["skipped"]:

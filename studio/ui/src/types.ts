@@ -340,6 +340,7 @@ export interface Character {
   sheets: Take[]; // earlier sheets of this version (stills/old)
   shots: string[]; // shots whose key-frame requests used the sheet
   tagged?: string[]; // shots tagged to use the sheet in this version (production.json cast); edits.cast[id].shots replaces it
+  taggedByFilm?: string[]; // of those, the ones the film's own source tags (they cannot be untagged here)
   lines: string[]; // voice lines this character speaks
   voice: string | null; // provider voice, e.g. "Charon"
 }
@@ -384,7 +385,16 @@ export interface RunState {
   finished?: string | null;
   exit?: number | null;
   code?: number | null;
-  version?: number | null;
+  version?: number | null; // the version the run saved (only once it finished and saved)
+  from?: number | null; // the version it started from (idle: the one a run would start from)
+  pending?: number;
+  nothing?: boolean; // nothing was sent, picked, levelled or tagged: no version saved
+  label?: string | null;
+  skipped?: { ask: string | null; why: string }[]; // asks the runner left out, and why
+  notRun?: string[]; // asks for the studio machine's own routes (local or agent)
+  failedAt?: string | null; // "studio.voicecheck: exit code 1": what was paid for is saved all the same
+  notSaved?: string | null; // why the run's work was not saved (the folder is kept)
+  refused?: string | null; // refused before anything was sent
   command?: string;
   error?: string;
 }
@@ -444,6 +454,7 @@ export interface SaveResult {
   latest: number;
   base?: number;
   changed?: boolean;
+  warnings?: string[]; // kept all the same: requests the runner will leave out, and why
 }
 
 export interface CommitResult {

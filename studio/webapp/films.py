@@ -382,6 +382,39 @@ def clean_ask(a) -> dict | None:
     return o
 
 
+
+GRADE_BOUNDS = {"slope": (0.0, 4.0), "offset": (-1.0, 1.0), "power": (0.1, 4.0)}  # plan.GRADE_BOUNDS
+
+
+def _grade(g):
+    """A shot's grade as the site sends it (an ASC CDL), rounded to four places; None when it is not one."""
+    if not isinstance(g, dict):
+        return None
+    out = {}
+    for key, (lo, hi) in GRADE_BOUNDS.items():
+        v = g.get(key)
+        if not (isinstance(v, list) and len(v) == 3 and all(_num(x) and lo <= x <= hi for x in v)):
+            return None
+        out[key] = [round(float(x), 4) for x in v]
+    if not (_num(g.get("sat")) and 0 <= g["sat"] <= 4):
+        return None
+    out["sat"] = round(float(g["sat"]), 4)
+    return out
+
+
+def _num(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+
+
+def _strokes(d):
+    """A note drawn on a frame: at most 60 strokes of at most 600 points, each x, y from 0 to 1."""
+    out = []
+    for st in (d or [])[:60] if isinstance(d, list) else []:
+        p = st.get("p") if isinstance(st, dict) else None
+        if isinstance(p, list) and 2 <= len(p) <= 1200 and len(p) % 2 == 0 and all(_num(x) and 0 <= x <= 1 for x in p):
+            out.append({"p": [round(float(x), 3) for x in p]})
+    return out
+
 def clean_edits(e) -> dict:
     """The site's edits, as kept (format 2): only known fields, of the right kinds and sizes (a draft is the
     browser's word). A record of format 1 (notes, verdicts, prompts and marks on shots, a note on the film) is read
@@ -412,9 +445,15 @@ def clean_edits(e) -> dict:
                   "note": (m.get("note") or "")[:4000] if isinstance(m.get("note"), str) else ""}
             if isinstance(m.get("render"), str):
                 mk["render"] = m["render"][:300]
+            draw = _strokes(m.get("draw"))
+            if draw:
+                mk["draw"] = draw
             marks.append(mk)
         if marks:
             o["marks"] = sorted(marks, key=lambda m: (m["where"], m["frame"]))
+        grade = _grade(s.get("grade"))
+        if grade:
+            o["grade"] = grade
         if o:
             out["shots"][sid] = o
     out["voice"] = _section(e.get("voice"))
@@ -478,6 +517,7 @@ def edits_summary(e: dict) -> dict:
             + sum(bool(s.get("still_pick")) + bool(s.get("clip_pick")) for s in shots.values()),
             "levels": sum(1 for x in e["cues"].values() if "gain" in x),
             "tags": sum(1 for x in e["cast"].values() if "shots" in x),
+            "grades": sum(1 for s in shots.values() if "grade" in s),
             "asks": sum(1 for a in e["asks"] if not a.get("done")),
             "asks_done": sum(1 for a in e["asks"] if a.get("done"))}
 
@@ -505,6 +545,8 @@ def describe_edits(e: dict) -> str:
         parts.append(f"{s['levels']} cue level{'s' * (s['levels'] != 1)}")
     if s["tags"]:
         parts.append(f"shots tagged for {s['tags']} character{'s' * (s['tags'] != 1)}")
+    if s.get("grades"):
+        parts.append(f"{s['grades']} shot grade{'s' * (s['grades'] != 1)}")
     if s["asks"]:
         parts.append(f"{s['asks']} ask{'s' * (s['asks'] != 1)} to run")
     if s["film_note"]:

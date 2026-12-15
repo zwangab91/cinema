@@ -16,23 +16,61 @@ Paperwing's (repositories, Vercel project, bucket, service account, identity poo
   the version it was saved on ("on version N"); or the experiment promoted into it. The experiments that branch from
   a film are listed under it, each with its own versions. From here: open any version, Continue from it, Restore it,
   Promote an experiment, Lock as Golden Master.
-- **Workspace**: one version.
-  - **Screening Room**: a render of the film, stepped frame by frame (← → one frame, Shift ± one second, space plays,
-    `[` `]` the shot before or after). It shows the timecode, the film's frame number, the shot on screen and the
-    frame within that shot. Below is a strip of the cut (acts, shots coloured by verdict, frame marks, the playhead),
-    zoomable to 16×. Beside it is the shot on screen: its key frame, its line, its notes. `M` marks the frame.
-  - **Scenes**: the acts and their shots, each with its key frame, time, line, caption and notes, plus a note on the
-    whole film.
-  - **A shot's page**:
-    - every key frame of the shot, with the prompt exactly as sent, the prompt as written in the shot list, the model
-      (route), cost, references and when it was asked;
-    - the takes set aside;
-    - the clip, stepped frame by frame, with its prompt and settings;
-    - the voice parts heard in it;
-    - the shot on paper (line, caption, camera, ambience).
-  - **Key frames**: every key frame as one contact sheet, filtered by verdict.
+- **Workspace**: one version, in five places (the rail on the left; `?` lists the keys). Each place is named for the
+  departments of a film studio whose work it holds, and every item in it (a key frame, a clip, a line, a cue, a cast
+  sheet) is one card of the same shape: the take in use, a plain status (OK, Needs fix, Retake requested, New take
+  ready), **Use another take** (this version's takes and every earlier one from the takes index), **Retake…** (one
+  dialog: the model, the prompt or delivery it was made from, a price) and **Details** (prompts as sent, ratings,
+  model, cost, notes) folded away.
+  - **Watch** (dailies): a render of the film, stepped frame by frame (← → one frame, Shift ± one second, space
+    plays, `[` `]` the shot before or after), with the timecode, the film's frame number, the shot on screen and the
+    frame within it. Below is a strip of the cut (acts, shots coloured by verdict, frame marks, the playhead), zoomable
+    to 16×; beside it, the shot on screen with its key frame, line and notes. `M` marks the frame; on a marked frame,
+    paused, a note can be **drawn on the picture** (strokes kept with the mark, shown again on that frame; the same on
+    a shot's clip). **Compare** puts a second picture beside it, or under a wipe, at the same frame on the same
+    transport: another render of this version or the same render of another version. **Animatic** plays each shot's
+    key frame for the shot's length with the dialogue, the music and the titles, so a cut can be judged before its
+    clips exist (and a version with no render can still be watched). **Review** steps through the shots that need a
+    fix or wait on a retake, those with a new take to judge, or those with notes. **Tracks** opens the strip into an
+    editor's timeline (picture, dialogue, music with its fades, titles) and **Export** writes the cut as an EDL
+    (CMX 3600, picture only) or an OpenTimelineIO file (picture, dialogue and music tracks).
+  - **Shots** (storyboard, animation, editorial): the acts and their shots as a list, every key frame as a contact
+    sheet, or every clip, filtered by verdict; a note on the whole film. **Status** is the shot tracker: one row per
+    shot with the state of its key frame, clip, voice, music and cast, its verdict and notes, and a toggle for the rows
+    that need attention. A shot's page holds its key frames (prompt as
+    sent and as written, model, cost, references, when asked), the takes set aside, the clip stepped frame by frame,
+    its **colour grade**, the voice parts heard in it and the shot on paper. **Script** shows the screenplay with each
+    shot's heading opening the shot and its lines, cues and cast one click away, or the **breakdown** (one row per shot:
+    cast, line, atmosphere, ambience, effects, music; as CSV).
+  - The colour grade is an ASC CDL (slope, offset, power per channel; saturation) behind six plain sliders (exposure,
+    warmth, tint, midtones, blacks, saturation), previewed on the key frame (hold for before) with an RGB parade;
+    **Match to shot** sets the slopes so the frame's average colour meets another shot's of the act. It is kept in the
+    draft and applied to the shot's clip when the runner rebuilds the film (production.json `grade`, studio.edit: the
+    same arithmetic); the grades download as a `.ccc` collection from Cast & Look.
+  - **Cast & Look** (art department): each character's sheet, the key frames drawn from it, the shots tagged to use
+    it, its lines; and the film's look: the style blocks every prompt is built from, and the **colour script** (each
+    shot's key frame as one colour, as wide as the shot is long, so a drift in palette shows at a glance).
+  - **Sound** (dialogue, music, mix, subtitles): every line, heard alone, with the transcription's verdict on each
+    take; every cue on a lane of the cut, played **with the picture** at its fades and level (the level is set while
+    it plays), with the dialogue under it, and the **cue sheet** as CSV (in, out, duration, use, take, model); the
+    **subtitles**, each title checked for reading speed (Chinese 9, English 20 characters a second), time on screen
+    (0.83–7 s) and line length (16 Chinese characters, two English lines of 42), with a jump to its moment and an
+    `.srt` download whose long English lines are broken in two.
+  - **Queue** (render queue, budget, delivery): the retakes and picks waiting to run, each with its model and price,
+    the budget, and the run (see "Running asks and picks"). Below: **Spend**, what the version's requests cost by
+    department (key frames, cast sheets, animation, dialogue, music), by model and by shot, against the budgets in
+    production.json (from the price list where the provider gave no bill), and
+    **Delivery**: the deliverables (the master, subtitles, cue sheet, EDL and OTIO, colour grades, script breakdown),
+    each with the place it is made or downloaded, and each render's loudness measured in the browser (BS.1770 integrated loudness, loudness range,
+    highest sample) against web (−16 LUFS), EBU R128 (−23) and Netflix (−27, a guide: theirs is dialogue-gated), and
+    its format. The colour script, the grade preview and the delivery check read media in the browser, so on Vercel
+    the bucket must let the site read it (CORS, which `scripts/setup_site.sh` sets).
   - **Records**: the version's records as text (screenplay, shot list, timeline, prompts, the journal of model
     requests, CHANGES.md), its note pictures and its renders.
+
+  A version that reused another's lines or score (an experiment that kept the sound) has no takes of its own there:
+  its cards show the take chosen in the version that made them, named as such, or, where that version chose none,
+  its first take, "which chose none".
 
 What a version holds is in `docs/STORAGE.md`. The film view is built in `studio/webapp/films.py`; prompts come from
 `notes/prompts.json`, `notes/clip_prompts.json`, `notes/takes.json` and `stills/prompts.json`. A version saved before
@@ -77,9 +115,12 @@ The site adds one record to a version: `site/edits.json` (`films.EDITS`), format
 it is). It holds:
 
 - a note on the film, and a note on the look (`style`);
-- per shot: a note, a verdict (keep / fix / retake), proposed prompts for the key frame and the clip, and the picked
-  key frame and clip (`still_pick`, `clip_pick`);
-- marks on single frames, of the film (with the render they were made on) or of the shot's clip, each with a note;
+- per shot: a note, a verdict (keep / fix / retake), proposed prompts for the key frame and the clip, the picked
+  key frame and clip (`still_pick`, `clip_pick`), and a colour grade (`grade`: an ASC CDL, `{slope, offset, power:
+  [r, g, b], sat}`, slope 0–4, offset −1–1, power 0.1–4, saturation 0–4; the identity grade, kept as it is, takes a
+  rendered grade off);
+- marks on single frames, of the film (with the render they were made on) or of the shot's clip, each with a note
+  and, if drawn on, `draw`: up to 60 strokes of points `[x, y, x, y, ...]` from 0 to 1 across and down the picture;
 - per line (`voice`), cue (`cues`) and character (`cast`): a note, a verdict, a picked take (`pick`); a cue's level
   (`gain`, dB, -24 to +12); the shots a character is tagged in (`shots`): the whole list, replacing the version's
   (`Character.tagged`); `shots: []` untags them all and is kept as it is; no `shots` keeps the version's tags;
@@ -158,7 +199,10 @@ studio:
    `deliveries` (new) for speech and a provider `voices` entry: the ask's voice, else the version's, else one the
    film's family used on that route, else the route's `default_voice`), and `cast` (new: `{"friend": {"prompt",
    "shots"}}` makes `image:REF_friend` at 1:1 and gives it to the key frames of the tagged shots as a reference
-   picture; `shots` is the whole list the site sent, an empty one untags; Li Bai keeps film.py's own tags as well).
+   picture; `shots` is the whole list the site sent, an empty one untags; Li Bai keeps film.py's own tags as well),
+   and `grade` (new: `{"B11": {"slope", "offset", "power", "sat"}}`, which `studio.edit` applies to the shot's clip
+   as it conforms the cut, with the arithmetic the site previews; a grade alone runs only `studio.timeline` and
+   `studio.edit`, and sends nothing).
    Takes are counted across asks: two asks for B11 make takes 2 and 3 in two rounds, two for line u05 make
    `u05_t2` and `u05_t3`; an ask is marked done only when all its takes were made. An ask that cannot run as it
    stands is skipped with a word on why ("u05: Gemini 3.8 Flash TTS needs a voice for libai; none is set ...") and

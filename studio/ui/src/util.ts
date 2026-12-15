@@ -3,13 +3,15 @@ import type { Area, Ask, AskKind, Cue, Edits, EditsV1, FilmView, ItemEdits, Rout
 
 // ---------------------------------------------------------------- routes (in the hash, so any path serves the app)
 // The five places (work/stages.tsx) and their views: Watch 'screening'; Shots 'shots' (views 'scenes' list, 'frames'
-// key frames, 'clips'); Cast & Look 'cast'; Sound 'sound' (tabs 'voice' dialogue, 'score' music); Queue 'queue' (also
-// 'runs'). Then 'records' and one shot's page, 'shot'. The view ids are kept in links (?stage=frames opens Shots there).
+// key frames, 'clips', 'status' tracker, 'script' screenplay and breakdown); Cast & Look 'cast'; Sound 'sound' (tabs
+// 'voice' dialogue, 'score' music, 'subtitles'); Queue 'queue' (also 'runs'). Then 'records' and one shot's page,
+// 'shot'. The view ids are kept in links (?stage=frames opens Shots there).
 export type Stage =
-  | 'screening' | 'shots' | 'scenes' | 'frames' | 'clips' | 'cast' | 'sound' | 'voice' | 'score' | 'queue' | 'runs'
-  | 'records' | 'shot';
+  | 'screening' | 'shots' | 'scenes' | 'frames' | 'clips' | 'status' | 'script' | 'cast' | 'sound' | 'voice' | 'score'
+  | 'subtitles' | 'queue' | 'runs' | 'records' | 'shot';
 export const STAGE_IDS: Stage[] = [
-  'screening', 'shots', 'scenes', 'frames', 'clips', 'cast', 'sound', 'voice', 'score', 'queue', 'runs', 'records', 'shot',
+  'screening', 'shots', 'scenes', 'frames', 'clips', 'status', 'script', 'cast', 'sound', 'voice', 'score', 'subtitles', 'queue',
+  'runs', 'records', 'shot',
 ];
 export type Route =
   | { page: 'library' }
@@ -177,10 +179,10 @@ export const dropAsk = (e: Edits, id: string): Edits => ({ ...e, asks: e.asks.fi
 /** How many picks (takes to use, levels, shot tags) the record holds. */
 export function countPicks(e: Edits): number {
   let n = 0;
-  for (const s of Object.values(e.shots)) n += (s.still_pick ? 1 : 0) + (s.clip_pick ? 1 : 0);
+  for (const s of Object.values(e.shots)) n += (s.still_pick ? 1 : 0) + (s.clip_pick ? 1 : 0) + (s.grade ? 1 : 0);
   for (const s of Object.values(e.voice)) n += s.pick ? 1 : 0;
   for (const s of Object.values(e.cues)) n += (s.pick ? 1 : 0) + (s.gain != null ? 1 : 0);
-  for (const s of Object.values(e.cast)) n += (s.pick ? 1 : 0) + (s.shots?.length ? 1 : 0);
+  for (const s of Object.values(e.cast)) n += (s.pick ? 1 : 0) + (s.shots ? 1 : 0);
   return n;
 }
 

@@ -136,7 +136,7 @@ def build(film):
     # a shot's colour grade (production.json grade, an ASC CDL set from the studio site) goes with it to studio.edit
     for s in tl["shots"]:
         g = prod.get("grade", {}).get(s["id"])
-        if g:
+        if g and (g["slope"], g["offset"], g["power"], g["sat"]) != ([1, 1, 1], [0, 0, 0], [1, 1, 1], 1):
             s["grade"] = g
     start = {s["id"]: s["start"] for s in tl["shots"]}
     end = {s["id"]: s["start"] + s["dur"] for s in tl["shots"]}

@@ -94,7 +94,7 @@ export function edl(view: FilmView, o: CutOptions = {}): string {
     const media = s.clip || s.stills[0];
     out.push(`${String(n + 1).padStart(3, '0')}  ${reel(s.id)} V     C        ${tc(0, fps)} ${tc(d, fps)} ${tc(i, fps)} ${tc(e, fps)}`);
     out.push(`* FROM CLIP NAME: ${media ? base(media.key) : s.id}`);
-    if (media) out.push(`* SOURCE FILE: ${url(media.url)}`);
+    if (media) out.push(`* FROM CLIP: ${url(media.url)}`); // the media itself (Avid's comment, read by OTIO's adapter)
     if (!s.clip && media) out.push('* COMMENT: KEY FRAME HELD (NO CLIP)');
     if (s.transition && s.transition !== 'cut') out.push(`* COMMENT: TRANSITION IN: ${s.transition.toUpperCase()}`);
     out.push('');

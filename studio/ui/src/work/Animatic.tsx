@@ -34,11 +34,12 @@ export function cueTakes(view: FilmView, edits: Edits, of: Takes['of']): Record<
 
 /** The takes index, asked for when a cue's take may be in it (a score reused from another version, or another take
  *  to use). */
-export function useCueIndex(view: FilmView, edits: Edits, takes: Takes) {
-  const need = view.cues.some((c) => !c.takes.length || edits.cues[c.id]?.pick);
-  const { load, state } = takes;
+export function useCueIndex(view: FilmView, edits: Edits, takes: Takes | undefined, active = true) {
+  const need = active && !!takes && view.cues.some((c) => !c.takes.length || edits.cues[c.id]?.pick);
+  const load = takes?.load;
+  const state = takes?.state;
   useEffect(() => {
-    if (need && state === 'idle') load();
+    if (need && state === 'idle') load?.();
   }, [need, state, load]);
 }
 
@@ -73,7 +74,7 @@ export function AnimaticStage({ view, edits, takes, head, clock, onStep, label }
   const near = (from: number, to: number) => to > t - 1 && from < t + AHEAD; // only the sound about to be heard is loaded
   const at = shotAt(view.shots, t);
   const shot = at && t < at.start + at.dur ? at : null; // after the last shot: the end titles, on black
-  const next = shot ? view.shots[view.shots.indexOf(shot) + 1] : view.shots[0];
+  const next = view.shots.find((s) => s.start > t); // its key frame loaded ahead
   const still = shot?.stills[0];
   const into = shot ? Math.min(1, Math.max(0, (t - shot.start) / Math.max(shot.dur, 0.001))) : 0;
   const words = view.titles.filter((x) => x.t0 <= t && t < x.t1 && x.text.some(Boolean));

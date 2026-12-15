@@ -41,7 +41,7 @@ export const PLACES: Place[] = [
     ),
   },
   {
-    id: 'shots', views: ['scenes', 'frames', 'clips'], label: 'Shots', sub: 'Storyboard · Animation · Editorial', icon: Rows3,
+    id: 'shots', views: ['scenes', 'frames', 'clips', 'status', 'script'], label: 'Shots', sub: 'Storyboard · Animation · Editorial', icon: Rows3,
     metric: (v, e) => needFix(Object.values(e.shots).filter((s) => fix(s.verdict)).length) || `${v.shots.length} shots`,
     page: Shots,
   },
@@ -55,7 +55,7 @@ export const PLACES: Place[] = [
     page: Cast,
   },
   {
-    id: 'sound', views: ['voice', 'score'], label: 'Sound', sub: 'Dialogue · Music · Mix', icon: Music2,
+    id: 'sound', views: ['voice', 'score', 'subtitles'], label: 'Sound', sub: 'Dialogue · Music · Subtitles', icon: Music2,
     metric: (v, e) => {
       const n = v.voice.filter((l) => (e.voice[l.id]?.verdict ? fix(e.voice[l.id].verdict) : misheard(l))).length
         + v.cues.filter((c) => fix(e.cues[c.id]?.verdict)).length;
@@ -64,7 +64,7 @@ export const PLACES: Place[] = [
     page: Sound,
   },
   {
-    id: 'queue', views: ['runs'], label: 'Queue', sub: 'Render queue', icon: ListChecks,
+    id: 'queue', views: ['runs'], label: 'Queue', sub: 'Render queue · Budget · Delivery', icon: ListChecks,
     metric: (_v, e) => {
       const n = e.asks.filter((a) => !a.done).length + countPicks(e);
       return n ? `${n} to run` : null;

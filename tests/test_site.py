@@ -921,9 +921,8 @@ class StagesTest(unittest.TestCase):
         self.assertEqual(conflicts, ["ask a1111"])
 
 
-class RunTest(unittest.TestCase):
-    """Running asks and picks: python -m studio.webapp apply (a dry run, picks end to end, the spending path with
-    studio.produce stood in for) and the local server's run endpoint."""
+class RunFixtures(unittest.TestCase):
+    """A reel in the fake bucket, a runs folder, and studio.produce stood in for (no tests of its own)."""
 
     def setUp(self):
         self.st, self.fake = reel_store()
@@ -953,6 +952,11 @@ class RunTest(unittest.TestCase):
     def ask(self, aid, kind, target, **more):
         return {"id": aid, "kind": kind, "target": target, "route": more.pop("route", ROUTE["image" if kind == "sheet" else kind]),
                 "added": "2026-12-15T10:00:00Z", **more}
+
+
+class RunTest(RunFixtures):
+    """Running asks and picks: python -m studio.webapp apply (a dry run, picks end to end, the spending path with
+    studio.produce stood in for) and the local server's run endpoint."""
 
     def test_a_dry_run_prices_the_plan_and_keeps_nothing(self):
         self.draft(asks=[self.ask("a0001", "image", "A01", prompt="a calmer sea", takes=2),
@@ -1152,7 +1156,7 @@ class RunTest(unittest.TestCase):
                 srv.server_close()
 
 
-class RunFixTest(RunTest):
+class RunFixTest(RunFixtures):
     """What a run does when something goes wrong, or the site changes while it goes on (the review of the stages)."""
 
     def produce_calls(self):

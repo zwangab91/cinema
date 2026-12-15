@@ -5,6 +5,7 @@
 import { Check, ClipboardCopy, LoaderCircle, Play, Terminal, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { api, notHere } from '../api';
+import { isIdentity } from '../cdl';
 import type { Ask, Edits, FilmView, RunState } from '../types';
 import { askEstimate, baseName, countPicks, cx, dropAsk, setItem, setShot, usd, when } from '../util';
 import { Chip, Empty, PageHead, SectionTitle } from './kit';
@@ -185,7 +186,7 @@ export function Queue(p: StageProps) {
 
       <div className="space-y-2 border-t border-hairline pt-4">
         <Spend view={view} />
-        <Delivery view={view} />
+        <Delivery view={view} openStage={p.openStage} />
       </div>
     </div>
   );
@@ -282,11 +283,45 @@ function RunPanel({ run, onOpen }: { run: RunState; onOpen: () => void }) {
           </button>
         )}
       </div>
+      {!running(run) && state !== 'idle' && <RunOutcome run={run} />}
       {log && (
         <pre className={cx('max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-[#141416] p-2.5 font-mono text-[11px] leading-relaxed text-white/85')}
           aria-label="The end of the run's log" aria-live="polite">
           {log}
         </pre>
+      )}
+    </div>
+  );
+}
+
+/** What a finished run did, in sentences: saved or not, what failed, what was left out. */
+function RunOutcome({ run }: { run: RunState }) {
+  const lines: { tone: 'ok' | 'warn' | 'bad'; text: string }[] = [];
+  if (run.refused) lines.push({ tone: 'bad', text: run.refused });
+  if (run.nothing) lines.push({ tone: 'warn', text: 'Nothing was run: no request was sent and nothing was picked, levelled or tagged, so no version was saved.' });
+  if (run.failedAt) lines.push({ tone: 'bad', text: `Stopped at ${run.failedAt}.${run.version != null ? ' What was paid for is saved in the new version.' : ''}` });
+  if (run.notSaved) lines.push({ tone: 'bad', text: `Not saved: ${run.notSaved}` });
+  if (run.version != null && !run.dryRun) lines.push({ tone: 'ok', text: `Saved as version ${run.version}${run.from != null ? `, from version ${run.from}` : ''}${run.label ? `: ${run.label}` : ''}.` });
+  const skipped = run.skipped || [];
+  const notRun = run.notRun || [];
+  if (!lines.length && !skipped.length && !notRun.length) return null;
+  return (
+    <div className="space-y-1 text-[12px]">
+      {lines.map((l, i) => (
+        <p key={i} className={l.tone === 'ok' ? 'text-leaf' : l.tone === 'bad' ? 'text-cinnabar' : 'text-ink-muted'}>{l.text}</p>
+      ))}
+      {skipped.length > 0 && (
+        <details open={skipped.length <= 3}>
+          <summary className="cursor-pointer text-amber">{skipped.length} request{skipped.length === 1 ? '' : 's'} left out (still in the queue)</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-ink-muted">
+            {skipped.map((x, i) => <li key={i}>{x.ask ? <span className="font-mono">{x.ask}: </span> : null}{x.why}</li>)}
+          </ul>
+        </details>
+      )}
+      {notRun.length > 0 && (
+        <p className="text-ink-muted">
+          Not run here: {notRun.join(', ')} (the studio machine's own models make these; see Records for the steps).
+        </p>
       )}
     </div>
   );
@@ -308,6 +343,9 @@ function usePicks(view: FilmView, edits: Edits, takes: Takes, openShot: (id: str
       if (s.clip_pick)
         out.push({ id: `clip:${sid}`, what: `Clip of ${sid}`, detail: use(s.clip_pick), title: s.clip_pick,
           go: () => openShot(sid), clear: (e) => setShot(e, sid, { clip_pick: undefined }) });
+      if (s.grade)
+        out.push({ id: `grade:${sid}`, what: `Grade of ${sid}`, detail: isIdentity(s.grade) ? 'no grade' : 'a new grade (rebuilds the film)', title: '',
+          go: () => openShot(sid), clear: (e) => setShot(e, sid, { grade: undefined }) });
     }
     for (const [id, s] of Object.entries(edits.voice))
       if (s.pick) out.push({ id: `voice:${id}`, what: `Line ${id}`, detail: use(s.pick), title: s.pick,
@@ -324,7 +362,7 @@ function usePicks(view: FilmView, edits: Edits, takes: Takes, openShot: (id: str
     for (const [id, s] of Object.entries(edits.cast)) {
       if (s.pick) out.push({ id: `sheet:${id}`, what: `Sheet of ${id}`, detail: use(s.pick), title: s.pick,
         go: () => openStage('cast', id), clear: (e) => setItem(e, 'cast', id, { pick: undefined }) });
-      if (s.shots?.length) out.push({ id: `tag:${id}`, what: `Tag ${id}'s sheet on`, detail: s.shots.join(', '), title: '',
+      if (s.shots) out.push({ id: `tag:${id}`, what: `Tag ${id}'s sheet on`, detail: s.shots.length ? s.shots.join(', ') : 'no shots', title: '',
         go: () => openStage('cast', id), clear: (e) => setItem(e, 'cast', id, { shots: undefined }) });
     }
     return out;
