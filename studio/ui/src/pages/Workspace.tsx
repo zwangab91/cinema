@@ -1,20 +1,16 @@
-// A film at work: the rail of stages and shots, the stage, and the checkpoint bar (the draft's state, Save Version,
-// Discard), with the banners that say what is on screen (an older version, a draft from one, a newer version saved
-// since, a locked film).
-import {
-  CircleDot, Clapperboard, FileText, GitBranch, History, LayoutGrid, ListVideo, LoaderCircle, Lock, Save, TriangleAlert,
-  Trash2, Undo2,
-} from 'lucide-react';
+// A film at work: the rail of departments (work/stages.tsx) and shots, the page, and the checkpoint bar (the draft's
+// state, Save Version, Discard), with the banners that say what is on screen (an older version, a draft from one, a
+// newer version saved since, a locked film). On narrow screens the rail is a row of tabs above the page.
+import { CircleDot, GitBranch, History, LoaderCircle, Lock, Save, TriangleAlert, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
 import type { Area, FilmView, Me } from '../types';
 import type { Route, Stage } from '../util';
 import { cx, href, VERDICT_STYLE, when } from '../util';
-import { Frames } from '../work/Frames';
-import { Records } from '../work/Records';
-import { Scenes } from '../work/Scenes';
-import { Screening } from '../work/Screening';
 import { ShotPage } from '../work/ShotPage';
+import type { StageProps } from '../work/stage';
+import { GROUPS, shownStages } from '../work/stages';
+import { useTakes } from '../work/takes';
 import { useDraft } from '../work/useDraft';
 import { useAsk } from '../ask';
 
@@ -26,17 +22,13 @@ interface Props {
   stage: Stage;
   shot: string | null;
   t: number | null;
+  item?: string | null;
   go: (r: Route, replace?: boolean) => void;
 }
 
-const STAGES: { id: Stage; label: string; icon: typeof Clapperboard }[] = [
-  { id: 'screening', label: 'Screening Room', icon: Clapperboard },
-  { id: 'scenes', label: 'Scenes', icon: ListVideo },
-  { id: 'frames', label: 'Key frames', icon: LayoutGrid },
-  { id: 'records', label: 'Records', icon: FileText },
-];
+const STAGES = shownStages();
 
-export function Workspace({ me, area, film, version, stage, shot, t, go }: Props) {
+export function Workspace({ me, area, film, version, stage, shot, t, item = null, go }: Props) {
   const [view, setView] = useState<FilmView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ask, asking] = useAsk();
@@ -55,6 +47,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
 
   const editable = !!view && view.editing && me.canEdit;
   const d = useDraft(view, editable);
+  const takes = useTakes(area, film, view?.latest ?? 0);
   const [saveOpen, setSaveOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -63,6 +56,8 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
     go({ page: 'film', area, film, version, stage, shot, t, ...patch }, replace);
   const openShot = (id: string) => nav({ stage: 'shot', shot: id, t: null });
   const filmAt = (x: number) => nav({ stage: 'screening', t: x, shot: null });
+  const openStage = (s: Stage, it: string | null = null) => nav({ stage: s, shot: null, item: it });
+  const setItem = (it: string | null) => nav({ item: it }, true);
   // the frame on screen stays in the address (a link to it, and a reload, open the same frame)
   const onTime = useCallback(
     (x: number) => history.replaceState(null, '', href({ page: 'film', area, film, version, stage: 'screening', shot: null, t: x })),
@@ -120,6 +115,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
     });
 
   const current = useMemo(() => (view && shot ? view.shots.find((s) => s.id === shot) || null : null), [view, shot]);
+  const entry = STAGES.find((s) => s.id === stage);
 
   if (err)
     return (
@@ -149,17 +145,36 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
   return (
     <div className="mx-auto flex max-w-[1600px] gap-6 px-4 py-5 lg:px-6">
       {asking}
-      {/* rail */}
-      <aside className="sticky top-[76px] hidden h-[calc(100vh-92px)] w-[240px] shrink-0 flex-col overflow-hidden rounded-lg bg-muted/60 lg:flex">
-        <div className="space-y-0.5 p-2">
-          {STAGES.map((s) => (
-            <button key={s.id} type="button" onClick={() => nav({ stage: s.id, shot: null })}
-              className={cx('flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] font-medium',
-                stage === s.id ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:bg-surface/60')}>
-              <s.icon size={15} /> {s.label}
-            </button>
-          ))}
-        </div>
+      {/* rail: the departments, then the shots */}
+      <aside className="sticky top-[76px] hidden h-[calc(100vh-92px)] w-[248px] shrink-0 flex-col overflow-hidden rounded-lg bg-muted/60 lg:flex">
+        <nav aria-label="Departments" className="shrink-0 space-y-1.5 overflow-y-auto p-2" style={{ maxHeight: '62%' }}>
+          {GROUPS.map((g) => {
+            const items = STAGES.filter((s) => s.group === g);
+            if (!items.length) return null;
+            return (
+              <div key={g}>
+                <div className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">{g}</div>
+                {items.map((s) => {
+                  const on = stage === s.id;
+                  const metric = s.metric(view, d.edits);
+                  return (
+                    <button key={s.id} type="button" title={s.hint} aria-current={on ? 'page' : undefined}
+                      onClick={() => nav({ stage: s.id, shot: null, item: null })}
+                      className={cx('flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-cinnabar',
+                        on ? 'border-hairline bg-surface text-ink shadow-sm' : 'border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink')}>
+                      <span className={cx('w-5 shrink-0 font-mono text-[11px] tabular-nums', on ? 'font-medium text-cinnabar' : 'text-ink-faint')}>{s.num}</span>
+                      <s.icon size={14} className="shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12.5px] font-medium">{s.label}</span>
+                        {metric && <span className="block truncate font-mono text-[10.5px] tabular-nums text-ink-faint">{metric}</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </nav>
         <div className="border-t border-hairline px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
           Shots
         </div>
@@ -187,6 +202,19 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
       </aside>
 
       <main className="min-w-0 flex-1 space-y-4">
+        {/* narrow screens: the departments as a row of tabs */}
+        <nav aria-label="Departments" className="-mx-4 flex gap-1 overflow-x-auto border-b border-hairline px-4 pb-2 lg:hidden">
+          {STAGES.map((s) => (
+            <button key={s.id} type="button" title={s.hint} aria-current={stage === s.id ? 'page' : undefined}
+              onClick={() => nav({ stage: s.id, shot: null, item: null })}
+              className={cx('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium',
+                stage === s.id ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
+              <span className={cx('font-mono text-[10px]', stage === s.id ? 'text-white/70' : 'text-ink-faint')}>{s.num}</span>
+              {s.short || s.label}
+            </button>
+          ))}
+        </nav>
+
         {/* the checkpoint bar */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0">
@@ -289,21 +317,16 @@ export function Workspace({ me, area, film, version, stage, shot, t, go }: Props
           </Banner>
         )}
 
-        {/* the stage */}
-        {stage === 'screening' && (
-          <Screening view={view} edits={d.edits} editable={editable} update={d.update} startAt={t} onOpenShot={openShot}
-            onTime={onTime} />
-        )}
-        {stage === 'scenes' && (
-          <Scenes view={view} edits={d.edits} editable={editable} update={d.update} onOpenShot={openShot} onFilmAt={filmAt} />
-        )}
+        {/* the page */}
         {stage === 'shot' && current && (
           <ShotPage key={current.id} view={view} shot={current} edits={d.edits} editable={editable} update={d.update}
-            onShot={openShot} onFilmAt={filmAt} />
+            onShot={openShot} onFilmAt={filmAt} takes={takes} />
         )}
         {stage === 'shot' && !current && <p className="text-ink-faint">No shot {shot} in this version.</p>}
-        {stage === 'frames' && <Frames view={view} edits={d.edits} onOpenShot={openShot} />}
-        {stage === 'records' && <Records view={view} />}
+        {entry?.page && <entry.page {...({
+          view, edits: d.edits, editable, update: d.update, takes, t, item, openShot, filmAt, onTime, openStage, setItem,
+          flush: d.flush, reload, dialog: ask,
+        } satisfies StageProps)} />}
       </main>
 
       {saveOpen && (
