@@ -37,7 +37,7 @@ export const PLACES: Place[] = [
     metric: (v) => (v.renders.some((r) => r.kind === 'video') ? clock(v.duration).replace(/\.\d$/, '') : 'no render yet'),
     page: (p) => (
       <Screening view={p.view} edits={p.edits} editable={p.editable} update={p.update} startAt={p.t} onOpenShot={p.openShot}
-        onTime={p.onTime} />
+        onTime={p.onTime} takes={p.takes} onOpenItem={p.openStage} />
     ),
   },
   {

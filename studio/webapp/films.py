@@ -50,6 +50,7 @@ ASK_TARGET = {"image": re.compile(r"[A-Za-z0-9_]{1,40}"), "video": re.compile(r"
               "speech": re.compile(r"[a-z0-9_]{1,40}"), "music": re.compile(r"[A-Za-z0-9_]{1,20}"),
               "sheet": re.compile(r"[a-z][a-z0-9_]{0,31}")}
 ASK_TAKES = (1, 4)
+ROUTE_NAME = re.compile(r"[a-z][a-z0-9_-]{0,30}:[A-Za-z0-9][A-Za-z0-9_.+-]{0,80}")   # provider:model
 GAIN = (-24.0, 12.0)                # dB a cue's level may be set to
 # a pick names a take: its object in the bucket (from the takes index), or its key in the version shown (media/...)
 PICK = re.compile(r"(?:(?:films|experiments)/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}/)?media/[A-Za-z0-9_][A-Za-z0-9_./-]{0,300}")
@@ -297,8 +298,10 @@ def _item(x, extra=()) -> dict:
     if "gain" in extra and isinstance(g, (int, float)) and not isinstance(g, bool) and GAIN[0] <= g <= GAIN[1]:
         o["gain"] = round(float(g), 2)
     if "shots" in extra and isinstance(x.get("shots"), list):
+        # the whole list of shots tagged with the character's sheet: an empty list is kept (it untags every shot);
+        # no "shots" at all keeps the version's tags as they are
         tags = sorted({t for t in x["shots"][:400] if isinstance(t, str) and ITEM_ID.fullmatch(t)})
-        if tags:
+        if tags or not x["shots"]:
             o["shots"] = tags
     return o
 
@@ -314,7 +317,10 @@ def _section(raw, extra=(), pattern=ITEM_ID) -> dict:
 
 
 def ask_problem(a, routes: dict | None = None) -> str | None:
-    """Why an ask cannot be kept (None: it can). routes: {name: capability} of the catalog (studio/models.toml)."""
+    """Why an ask cannot be kept at all (None: it can): what makes it no ask (its id, kind, target, route name, takes,
+    the kind of its fields), or a route of the catalog for another job. routes: {name: capability} of the catalog
+    (studio/models.toml). An ask that is kept may still not run as it stands (ask_warning): the runner says why
+    and skips it, and the others run."""
     if not isinstance(a, dict):
         return "an ask is an object"
     if not isinstance(a.get("id"), str) or not ASK_ID.fullmatch(a["id"]):
@@ -324,20 +330,32 @@ def ask_problem(a, routes: dict | None = None) -> str | None:
         return f"ask {a['id']}: kind must be one of {', '.join(ASK_KINDS)}"
     if not isinstance(target, str) or not ASK_TARGET[kind].fullmatch(target):
         return f"ask {a['id']}: {target!r} is not a {kind} it can be asked for"
+    if not isinstance(a.get("route"), str) or not ROUTE_NAME.fullmatch(a["route"]):
+        return f"ask {a['id']}: {a.get('route')!r} is not a route name (provider:model)"
     routes = route_kinds() if routes is None else routes
     wanted = "image" if kind == "sheet" else kind
-    if routes.get(a.get("route")) != wanted:
-        return f"ask {a['id']}: {a.get('route')!r} is not a {wanted} route of studio/models.toml"
+    if a.get("done") is None and routes.get(a["route"]) not in (None, wanted):
+        return f"ask {a['id']}: {a['route']!r} is a route for {routes[a['route']]}, not for {wanted}"
     takes = a.get("takes", 1)
     if isinstance(takes, bool) or not isinstance(takes, int) or not ASK_TAKES[0] <= takes <= ASK_TAKES[1]:
         return f"ask {a['id']}: takes must be {ASK_TAKES[0]} to {ASK_TAKES[1]}"
     for k in ("prompt", "delivery", "note", "voice"):
         if a.get(k) is not None and (not isinstance(a[k], str) or len(a[k]) > TEXT_MAX):
             return f"ask {a['id']}: {k} must be text of at most {TEXT_MAX} characters"
-    if kind == "sheet" and not _text(a.get("prompt")):
-        return f"ask {a['id']}: a character's sheet is drawn from a prompt"
     if a.get("done") is not None and (isinstance(a["done"], bool) or not isinstance(a["done"], int) or a["done"] < 1):
         return f"ask {a['id']}: done is the version that ran it"
+    return None
+
+
+def ask_warning(a, routes: dict | None = None) -> str | None:
+    """Why a kept ask (not yet run) would not run as it stands, or None: its route is not in studio/models.toml (renamed
+    or removed). It is kept as it is; the runner skips it with this, and runs the others."""
+    if not isinstance(a, dict) or a.get("done"):
+        return None
+    routes = route_kinds() if routes is None else routes
+    if routes and a.get("route") not in routes:
+        return (f"ask {a.get('id')}: the route {a.get('route')!r} is not in studio/models.toml (renamed or removed); "
+                "it is kept, and skipped when the asks are run: ask again with another route")
     return None
 
 
@@ -415,18 +433,26 @@ def clean_edits(e) -> dict:
 
 
 def ask_problems(e) -> list[str]:
-    """What is wrong with the asks a page sent (the draft refuses them rather than dropping them unseen)."""
+    """What is wrong with the asks a page sent: each one that cannot be kept (it is left out of the draft, and the
+    page is told: the rest of the draft, its notes and its other asks, is saved)."""
     asks = e.get("asks") if isinstance(e, dict) else None
     if asks is None:
         return []
     if not isinstance(asks, list):
-        return ["asks must be a list"]
+        return ["asks must be a list: none were kept"]
+    probs = [f"{p}: left out" for p in (ask_problem(a) for a in asks[:200]) if p]
     if len(asks) > 200:
-        return ["at most 200 asks"]
-    probs = [p for p in (ask_problem(a) for a in asks) if p]
+        probs.append(f"at most 200 asks: the last {len(asks) - 200} were left out")
     ids = [a.get("id") for a in asks if isinstance(a, dict)]
-    probs += [f"ask {i}: two asks have this id" for i in sorted({i for i in ids if ids.count(i) > 1 and i})]
+    probs += [f"ask {i}: two asks have this id: the first is kept" for i in sorted({i for i in ids if ids.count(i) > 1 and i})]
     return probs
+
+
+def ask_warnings(e) -> list[str]:
+    """What a page should be told about the asks it sent: those left out (ask_problems) and those kept that will not
+    run as they stand (ask_warning)."""
+    asks = e.get("asks") if isinstance(e, dict) and isinstance(e.get("asks"), list) else []
+    return ask_problems(e) + [w for w in (ask_warning(a) for a in asks[:200] if ask_problem(a) is None) if w]
 
 
 def has_edits(e: dict) -> bool:
@@ -451,7 +477,7 @@ def edits_summary(e: dict) -> dict:
             "picks": sum(1 for x in items if x.get("pick"))
             + sum(bool(s.get("still_pick")) + bool(s.get("clip_pick")) for s in shots.values()),
             "levels": sum(1 for x in e["cues"].values() if "gain" in x),
-            "tags": sum(1 for x in e["cast"].values() if x.get("shots")),
+            "tags": sum(1 for x in e["cast"].values() if "shots" in x),
             "asks": sum(1 for a in e["asks"] if not a.get("done")),
             "asks_done": sum(1 for a in e["asks"] if a.get("done"))}
 

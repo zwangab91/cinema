@@ -11,12 +11,15 @@ the film's open draft (--draft). This command, on a machine with the studio:
     with the film's script in film/ and its work folder in work/<slug>/
  2. turns the asks into the work folder's production.json (studio/plan.py), key by key:
         image/video   overrides["image:B11"] = route, takes["image:B11"] = the next take, prompts["image:B11"] = prompt
-                      (an ask for two takes makes them one after the other; the earlier is kept in stills/old/)
-        speech        new takes of the line (u05_t2, u05_t3 ...: speech_takes for that line), each routed, with its
-                      delivery (deliveries["u05_t2"]) and, for a provider's voice, voices[speaker]
+                      (the written text: the plan keeps what it puts around it). A key frame, clip or sheet is one
+                      request made again, so its takes are made one round after another, counted up across every ask
+                      for it (two asks on B11: takes 2 and 3, each with its own route and prompt); the earlier take is
+                      kept in stills/old/
+        speech        new takes of the line (u05_t2, u05_t3 ...: speech_takes for that line, counted up across asks),
+                      each routed, with its delivery (deliveries["u05_t2"]) and, for a provider's voice, voices[speaker]:
+                      the ask's, the version's, one its family used on that route, or the route's default_voice
         music         new takes of the cue (M3_s3 ...: music_takes), routed, with the prompt (prompts["music:M3_s3"])
-        sheet         cast[<id>] = {prompt, shots}: a reference sheet image:REF_<id> (1:1), and the shots it is tagged in
-                      take it as a reference picture
+        sheet         cast[<id>]["prompt"]: a reference sheet image:REF_<id> (1:1)
     and the picks and levels:
         a line's take   copied into voice/raw/ (a take from elsewhere gets a new name, u05_tp1.wav) and named in
                         voice/choices.json, which studio.voicecheck follows whatever the transcription says
@@ -25,19 +28,34 @@ the film's open draft (--draft). This command, on a machine with the studio:
         a key frame, a clip or a sheet   put in its place the way the journal adopts a file: the one there is moved to
                         old/, and journal/accepted.json takes the picked file as the request's answer, so that what is
                         made from it later follows it
-        tagged shots    cast[<id>]["shots"]: their key frames take the sheet as a reference when they are next made
-                        (with --dependents: now)
+        tagged shots    cast[<id>]["shots"] = the whole list the site sent (an empty one untags them all): their key
+                        frames take the sheet as a reference when they are next made (with --dependents: now). Li Bai
+                        keeps the shots film.py draws from his sheet whatever the list says
+    An ask that cannot run as it stands (a route studio/models.toml no longer has, a provider voice no one named, a
+    route too short for the cue, a key frame the film does not make ...) is skipped with a word on why; the rest run.
  3. without --yes: prints the requests, their routes and estimates (studio/models.toml, the plan's own prices), the
     picks, and the total; spends nothing, keeps nothing (the pulled records are removed again)
  4. with --yes: says yes in production.json (production_approved, and budgets: what was spent so far plus --budget
     dollars, default 5), runs `python -m studio.produce run` for exactly the asked requests (and what they invalidate
     only with --dependents), then studio.voicecheck, studio.score, studio.timeline, studio.mix and studio.edit as the
     changes need (--no-render: not studio.edit), and saves the folder as the film's next version: label "Applied: ...",
-    a note in notes/CHANGES.md, the asks marked done (done: the version that ran them) and the applied picks cleared
-    in its site/edits.json. The go-ahead and budgets are put back as the version had them before it is saved.
+    a note in notes/CHANGES.md, the asks whose takes were all made marked done (done: the version that ran them), the
+    applied picks, levels and tags cleared in its site/edits.json. The go-ahead and budgets are put back as the
+    version had them (always, whatever happens) before anything is saved.
+      - once studio.produce has sent anything, a later step that fails (studio.voicecheck, studio.score, studio.edit
+        ...) does not lose it: the version is saved all the same, with the journal and the new takes, labelled
+        "Applied: ...; render failed at <step>: <why>" (exit code 1)
+      - nothing sent, picked, levelled or tagged (every ask on a route this runner does not send, or skipped): no
+        version is saved ("nothing to save", exit code 0)
+      - a version saved on the site while this ran: its notes are merged with this run's (desk.merge_edits), so
+        nothing saved meanwhile is lost; if it changed the film's files or other records, this run is not saved and
+        its folder is kept (exit code 1)
+    --report FILE writes what happened as JSON (the local server's run state: studio/webapp/hosted.py).
 
 An ask for one of the studio's own (local) routes is listed, not run: those steps need the machine's models
-(studio.stills, studio.voice, studio.score gen, studio.motion), then `python -m studio.produce adopt`.
+(studio.stills, studio.voice, studio.score gen, studio.motion), then `python -m studio.produce adopt`. So is one for a
+route a connected tool or a person makes (execution "agent": studio.produce --handoff, then import). Only routes with
+execution "api" are sent here (stages.routes: runnable).
 Nothing here talks to a provider itself: studio.produce does, under its own gates (docs/MODELS.md).
 """
 from __future__ import annotations
@@ -57,9 +75,11 @@ from .. import store as S
 from ..routes import USD_UNITS, FilmError
 from . import films as F
 from . import stages
-from .desk import Desk, draft_object
+from .desk import Desk, changes, draft_object, merge_edits
 
 MAX_TAKE = 9    # studio/plan.py MAX_TAKE: a request's take, a line's or cue's takes
+PICTURES = ("image", "video", "sheet")   # asks for a request that is made again (a take after another)
+SETTINGS = ("overrides", "takes", "prompts", "deliveries", "cast", "cue_gain", "voices")
 
 
 class ApplyError(Exception):
@@ -93,7 +113,8 @@ def work_env(base: Path):
 
 # ------------------------------------------------------------------------------------------------ what was asked
 def order_of(edits: dict) -> dict:
-    """The asks not yet run, and the picks, levels and tags of a record (format 2)."""
+    """The asks not yet run, and the picks, levels and tags of a record (format 2). tags: {character: the whole list
+    of shots the site tags with its sheet} (an empty list untags them all)."""
     e = F.clean_edits(edits)
     picks = []
     for lid, x in e["voice"].items():
@@ -112,7 +133,7 @@ def order_of(edits: dict) -> dict:
             picks.append(("clip", sid, x["clip_pick"]))
     return {"asks": [a for a in e["asks"] if not a.get("done")], "picks": picks,
             "gains": {cid: x["gain"] for cid, x in e["cues"].items() if "gain" in x},
-            "tags": {xid: x["shots"] for xid, x in e["cast"].items() if x.get("shots")}}
+            "tags": {xid: x["shots"] for xid, x in e["cast"].items() if "shots" in x}}
 
 
 def _counts(value) -> dict:
@@ -132,96 +153,266 @@ def _existing(files: set, folder: str, prefix: str, marker: str) -> int:
     return best
 
 
-def production_for(film, data: dict, private: dict, order: dict, files: set) -> tuple[dict, dict, list[str]]:
-    """(production.json with the asks, levels and tags in it, {ask id: [(round, request id, take)]}, local asks
-    listed). data: the plan's settings now (film.PRODUCTION with production.json over it); private: production.json;
-    files: the version's files by their work-folder path."""
+def production_for(film, data: dict, private: dict, order: dict, files: set, *, skip: dict | None = None,
+                   voice_for=None) -> dict:
+    """What a run makes of a record's asks, levels and tags. data: the plan's settings now (film.PRODUCTION with
+    production.json over it); private: production.json; files: the version's files by their work-folder path.
+
+        base      production.json with all but what is made one take after another: the lines' and cues' new takes
+                  (their routes, deliveries and prompts), voices, levels, tags, the characters whose sheets are asked
+        jobs      one per new take: {ask, round, rid, take, route, prompt, sheet}. A line's or cue's takes are each a
+                  request of their own (u05_t2, u05_t3 ...), all in round 1. A key frame, clip or sheet is one request
+                  made again: its takes come in rounds 1, 2 ..., the take counted up across every ask for it
+        skipped   [{ask, why}] asks (and levels or tags: ask None) that cannot run as they stand; the rest run
+        local     asks listed, not run: routes the studio's own steps, a connected tool or a person make
+        notes     what was taken from elsewhere (a voice) or left as it is (a shot film.py tags)
+        gains, tags   the levels and tags applied ({cue: dB}, {character: the list as the site sent it})
+        redo      the shots whose key frames a --dependents run makes again: their sheet references changed, or
+                  their sheet is made again now
+    skip: {ask id: why} found by building the plan; voice_for(route name, speaker) -> (voice, where it is from)."""
     from .. import plan as P
-    out = json.loads(json.dumps(private))
-    for key in ("overrides", "takes", "prompts", "deliveries", "cast", "cue_gain", "voices"):
-        out.setdefault(key, {})
-    made: dict = {}
-    local: list[str] = []
-    cast_now = json.loads(json.dumps(data["cast"]))
     from .. import voice as V
+    from ..routes import catalog
+    cat = catalog()
+    skip = skip or {}
+    base = json.loads(json.dumps(private))
+    for key in SETTINGS:
+        if not isinstance(base.get(key), dict):
+            base[key] = {}
+    jobs: list = []
+    skipped: list = []
+    local: list = []
+    notes: list = []
     lines = {j["name"]: j for j in V.jobs(film)}
     cues = {c["id"] for c in film.CUES}
+    shot_ids = [s["id"] for s in film.all_shots()]
+    known = set(P.request_ids(film, data))
+    counter: dict = {}      # a request's (or a line's, a cue's) take so far, counted up across the asks
+    rounds: dict = {}       # how many rounds a request is made in
+
+    def cast_of(cid) -> dict:
+        """A character's entry in effect (PRODUCTION's with production.json's over it, as plan.production lays it)."""
+        return {**(data["cast"].get(cid) or {}), **(base["cast"].get(cid) or {})}
+
+    drawn = {cid for cid in set(data["cast"]) | set(base["cast"]) if cast_of(cid).get("prompt")} | {"libai"}
+    sheets_asked = set()
+
+    def refuse(a, why):
+        skipped.append({"ask": a["id"], "why": f"ask {a['id']} ({a['kind']} {a['target']}): {why}"})
+
     for a in order["asks"]:
-        route = P.resolve(a["route"], "image" if a["kind"] == "sheet" else a["kind"])
-        if route.local:
-            local.append(f"ask {a['id']} ({a['kind']} {a['target']}) is for {route.name}, one of the studio's own "
-                         "steps: make it on a machine with the models (studio.stills, studio.voice, studio.score gen, "
-                         "studio.motion), then python -m studio.produce adopt")
+        kind, target, n = a["kind"], a["target"], a.get("takes", 1)
+        if a["id"] in skip:
+            refuse(a, skip[a["id"]])
             continue
-        n = a.get("takes", 1)
-        if a["kind"] in ("image", "video", "sheet"):
-            rid = f"image:REF_{a['target']}" if a["kind"] == "sheet" else f"{a['kind']}:{a['target']}"
-            if a["kind"] == "sheet":
-                c = dict(cast_now.get(a["target"]) or {})
-                c["prompt"] = a["prompt"]
-                c["shots"] = sorted(set(c.get("shots") or []) | set(order["tags"].get(a["target"]) or []))
-                cast_now[a["target"]] = out["cast"][a["target"]] = c
-            take = data["takes"].get(rid) or data["takes"].get(P._group(rid)) or 1
-            if a["kind"] == "sheet" and f"stills/REF_{a['target']}.png" not in files \
-                    and not (data["cast"].get(a["target"]) or {}).get("prompt") and a["target"] != "libai":
-                take = 0    # a new character: its sheet's first take
-            if take + n > MAX_TAKE:
-                raise ApplyError(f"ask {a['id']}: {rid} is at take {take}; {n} more would pass take {MAX_TAKE}")
-            out["overrides"][rid] = route.name
-            if a.get("prompt") and a["kind"] != "sheet":
-                out["prompts"][rid] = a["prompt"]
-            made[a["id"]] = [(k, rid, take + k) for k in range(1, n + 1)]
-        elif a["kind"] == "speech":
-            job = lines.get(a["target"])
+        route = cat.get(a["route"])
+        if route is None:
+            refuse(a, f"the route {a['route']!r} is not in studio/models.toml (renamed or removed): ask again with "
+                      "another route")
+            continue
+        if route.capability != ("image" if kind == "sheet" else kind):
+            refuse(a, f"{route.name} makes {route.capability}, not {kind}")
+            continue
+        if not stages.runnable(route):
+            how = ("one of the studio's own steps: make it on a machine with the models (studio.stills, studio.voice, "
+                   "studio.score gen, studio.motion), then python -m studio.produce adopt") if route.local else \
+                  ("made by a connected tool or a person from an exported request (python -m studio.produce run "
+                   "--handoff, then import), not sent by this runner")
+            local.append(f"ask {a['id']} ({kind} {target}) is for {route.name}, {how}")
+            continue
+        if kind in PICTURES:
+            rid = f"image:REF_{target}" if kind == "sheet" else f"{kind}:{target}"
+            prompt = a.get("prompt")
+            if kind == "sheet":
+                if not prompt and target not in drawn:
+                    refuse(a, f"{target} has no sheet yet, and a sheet is drawn from a prompt: give the ask one")
+                    continue
+            elif rid not in known:
+                refuse(a, f"the film makes no {'key frame' if kind == 'image' else 'clip'} {target}" +
+                       (" (its shot reuses another's pictures)" if kind == "image" and
+                        any(s["id"] == target for s in film.all_shots()) else ""))
+                continue
+            if rid not in counter:
+                take = data["takes"].get(rid) or data["takes"].get(P._group(rid)) or 1
+                if kind == "sheet" and f"stills/REF_{target}.png" not in files and target not in drawn:
+                    take = 0    # a new character: its sheet's first take
+                counter[rid] = take
+            if counter[rid] + n > MAX_TAKE:
+                refuse(a, f"{rid} is at take {counter[rid]}; {n} more would pass take {MAX_TAKE}")
+                continue
+            if kind == "sheet":
+                sheets_asked.add(target)
+                base["cast"][target] = cast_of(target)
+            for _ in range(n):
+                counter[rid] += 1
+                rounds[rid] = rounds.get(rid, 0) + 1
+                jobs.append({"ask": a["id"], "round": rounds[rid], "rid": rid, "take": counter[rid],
+                             "route": route.name, "prompt": prompt, "sheet": target if kind == "sheet" else None})
+        elif kind == "speech":
+            job = lines.get(target)
             if job is None:
-                raise ApplyError(f"ask {a['id']}: the film has no line {a['target']!r}")
-            counts = _counts(out.get("speech_takes", data["speech_takes"]))
-            have = max(P._takes(data, "speech_takes", a["target"]), _existing(files, "voice/raw", a["target"], "t") + 1)
-            if have + n > MAX_TAKE:
-                raise ApplyError(f"ask {a['id']}: {a['target']} has {have} takes; {n} more would pass {MAX_TAKE}")
-            counts[a["target"]] = have + n
-            out["speech_takes"] = counts
-            ids = [f"speech:{a['target']}_t{k}" for k in range(have, have + n)]
-            for rid in ids:
-                out["overrides"][rid] = route.name
-                if a.get("delivery"):
-                    out["deliveries"][rid.split(":", 1)[1]] = a["delivery"]
+                refuse(a, f"the film has no line {target!r}")
+                continue
             speaker = job["speaker"]
-            if a.get("voice"):
-                if data["voices"].get(speaker) not in (None, a["voice"]):
-                    raise ApplyError(f"ask {a['id']}: {speaker} already speaks in {data['voices'][speaker]!r}; "
-                                     f"the film keeps one provider voice for each speaker")
-                out["voices"][speaker] = a["voice"]
-            made[a["id"]] = [(1, rid, None) for rid in ids]
-        elif a["kind"] == "music":
-            if a["target"] not in cues:
-                raise ApplyError(f"ask {a['id']}: the film has no cue {a['target']!r}")
-            counts = _counts(out.get("music_takes", data["music_takes"]))
-            have = max(P._takes(data, "music_takes", a["target"]), _existing(files, "score/takes", a["target"], "s"))
+            now = base["voices"].get(speaker) or data["voices"].get(speaker)
+            voice = a.get("voice")
+            if voice and now and voice != now:
+                refuse(a, f"{speaker} already speaks in {now!r}; the film keeps one provider voice for each speaker")
+                continue
+            if not voice and not now:
+                got = voice_for(route.name, speaker) if voice_for else None
+                if not got:
+                    refuse(a, f"{route.credit or route.name} needs a voice for {speaker}; none is set in this "
+                              "version, in the films it is related to or in studio/models.toml: ask again with a voice")
+                    continue
+                voice = got[0]
+                notes.append(f"ask {a['id']}: {speaker} speaks in {voice} on {route.name}, as in {got[1]}")
+            key = ("speech", target)
+            if key not in counter:
+                counter[key] = max(P._takes(data, "speech_takes", target),
+                                   _existing(files, "voice/raw", target, "t") + 1)
+            have = counter[key]
             if have + n > MAX_TAKE:
-                raise ApplyError(f"ask {a['id']}: {a['target']} has {have} takes; {n} more would pass {MAX_TAKE}")
-            counts[a["target"]] = have + n
-            out["music_takes"] = counts
-            ids = [f"music:{a['target']}_s{k}" for k in range(have + 1, have + n + 1)]
-            for rid in ids:
-                out["overrides"][rid] = route.name
+                refuse(a, f"{target} has {have} takes; {n} more would pass {MAX_TAKE}")
+                continue
+            counter[key] = have + n
+            counts = _counts(base.get("speech_takes", data["speech_takes"]))
+            counts[target] = have + n
+            base["speech_takes"] = counts
+            if voice:
+                base["voices"][speaker] = voice
+            for k in range(have, have + n):
+                rid = f"speech:{target}_t{k}"
+                base["overrides"][rid] = route.name
+                if a.get("delivery"):
+                    base["deliveries"][rid.split(":", 1)[1]] = a["delivery"]
+                jobs.append({"ask": a["id"], "round": 1, "rid": rid, "take": None, "route": route.name,
+                             "prompt": None, "sheet": None})
+        elif kind == "music":
+            if target not in cues:
+                refuse(a, f"the film has no cue {target!r}")
+                continue
+            key = ("music", target)
+            if key not in counter:
+                counter[key] = max(P._takes(data, "music_takes", target), _existing(files, "score/takes", target, "s"))
+            have = counter[key]
+            if have + n > MAX_TAKE:
+                refuse(a, f"{target} has {have} takes; {n} more would pass {MAX_TAKE}")
+                continue
+            counter[key] = have + n
+            counts = _counts(base.get("music_takes", data["music_takes"]))
+            counts[target] = have + n
+            base["music_takes"] = counts
+            for k in range(have + 1, have + n + 1):
+                rid = f"music:{target}_s{k}"
+                base["overrides"][rid] = route.name
                 if a.get("prompt"):
-                    out["prompts"][rid] = a["prompt"]
-            made[a["id"]] = [(1, rid, None) for rid in ids]
+                    base["prompts"][rid] = a["prompt"]
+                jobs.append({"ask": a["id"], "round": 1, "rid": rid, "take": None, "route": route.name,
+                             "prompt": None, "sheet": None})
+    gains = {}
     for cid, gain in order["gains"].items():
         if cid not in cues:
-            raise ApplyError(f"the film has no cue {cid!r} to set the level of")
-        out["cue_gain"][cid] = gain
+            skipped.append({"ask": None, "why": f"the level of {cid}: the film has no such cue"})
+            continue
+        base["cue_gain"][cid] = gain
+        gains[cid] = gain
+    # tags: the whole list in effect from now on (Li Bai keeps the shots film.py draws from his sheet)
+    tags, redo = {}, set()
+    own = {s["id"] for s in film.all_shots() if s.get("libai")}
+
+    def in_effect(cid, c) -> set:
+        return set(c.get("shots") or []) | (own if cid == "libai" else set())
     for xid, shots in order["tags"].items():
-        c = dict(cast_now.get(xid) or out["cast"].get(xid) or {})
-        if xid != "libai" and not c.get("prompt"):
-            raise ApplyError(f"{xid} has no reference sheet to tag shots with: ask for one (a sheet ask) first")
-        c["shots"] = sorted(set(c.get("shots") or []) | set(shots))
-        out["cast"][xid] = c
-    for key in ("overrides", "takes", "prompts", "deliveries", "cast", "cue_gain", "voices"):
-        if not out[key]:
-            out.pop(key)
-    return out, made, local
+        c = cast_of(xid)
+        if xid not in drawn and xid not in sheets_asked:
+            skipped.append({"ask": None, "why": f"shots tagged for {xid}: {xid} has no reference sheet to give them; "
+                                                "ask for one (a sheet ask) first. The tags stay in the notes until then"})
+            continue
+        unknown = sorted(set(shots) - set(shot_ids))
+        if unknown:
+            notes.append(f"shots tagged for {xid}: the film has no shot {', '.join(unknown)}; left out")
+        before = in_effect(xid, c)
+        new = set(shots) & set(shot_ids)
+        if xid == "libai" and own - new:
+            notes.append(f"shots tagged for libai: {', '.join(sorted(own - new))} stay drawn from Li Bai's sheet "
+                         "(film.py says so); the site cannot untag them")
+        new -= own if xid == "libai" else set()
+        if new:
+            c["shots"] = [s for s in shot_ids if s in new]
+        else:
+            c.pop("shots", None)
+        if c or xid in ((getattr(film, "PRODUCTION", None) or {}).get("cast") or {}):
+            base["cast"][xid] = c       # (an empty entry is kept only to stand over film.py's own)
+        else:
+            base["cast"].pop(xid, None)
+        redo |= before ^ in_effect(xid, c)
+        tags[xid] = shots
+    for xid in sheets_asked:
+        redo |= in_effect(xid, cast_of(xid))
+    return {"base": base, "jobs": jobs, "skipped": skipped, "local": local, "notes": notes, "gains": gains,
+            "tags": tags, "redo": [s for s in shot_ids if s in redo]}
+
+
+def settings_at(prep: dict, rnd: int | None = None) -> dict:
+    """production.json for a round of the run (None: after the last): the base, and each key frame's, clip's or
+    sheet's take, route and prompt as its latest round up to then asks."""
+    out = json.loads(json.dumps(prep["base"]))
+    for j in sorted(prep["jobs"], key=lambda j: j["round"]):
+        if j["take"] is None or (rnd is not None and j["round"] > rnd):
+            continue
+        out["overrides"][j["rid"]] = j["route"]
+        out["takes"][j["rid"]] = j["take"]
+        if j["prompt"] and j["sheet"]:
+            out["cast"][j["sheet"]] = {**(out["cast"].get(j["sheet"]) or {}), "prompt": j["prompt"]}
+        elif j["prompt"]:
+            out["prompts"][j["rid"]] = j["prompt"]
+    for key in SETTINGS:
+        if not out.get(key):
+            out.pop(key, None)
+    return out
+
+
+def rounds_of(prep: dict) -> list[int]:
+    return sorted({j["round"] for j in prep["jobs"]})
+
+
+PLAN_ERROR = re.compile(r"\s*((?:image|video|speech|music):[A-Za-z0-9_]+): (.+)")
+
+
+def family_voice(st: S.Store, area: str, film: str, route: str, speaker: str) -> tuple[str, str] | None:
+    """A provider voice for a speaker on a route that the film's family (studio/webapp/desk.py related: the film and
+    its experiments, newest first) used: its production.json (or film.py) voices where that route speaks, or a take
+    made on it (journal, notes/speech_prompts.json); else the route's default_voice in studio/models.toml.
+    -> (voice, where), or None."""
+    from ..routes import catalog
+    try:
+        family = Desk(st).related(area, film)
+    except Exception:   # noqa: BLE001 - no family to ask is no voice found
+        family = {}
+    latest = sorted(((h[-1].get("saved") or "", a, f, h[-1]["version"]) for (a, f), h in family.items() if h),
+                    reverse=True)
+    for _, a, f, v in latest:
+        rec = st.record(a, f, v) or {}
+        layer = {}
+        for got in (F.literal(F.film_source(rec, None), "PRODUCTION"), F.rj(rec, "production.json")):
+            for k, x in (got or {}).items() if isinstance(got, dict) else []:
+                layer[k] = {**layer[k], **x} if isinstance(x, dict) and isinstance(layer.get(k), dict) else x
+        voices = layer.get("voices") if isinstance(layer.get("voices"), dict) else {}
+        over = layer.get("overrides") if isinstance(layer.get("overrides"), dict) else {}
+        speaks = {layer.get("speech_model")} | {r for k, r in over.items() if str(k).startswith("speech:")}
+        if route in speaks and isinstance(voices.get(speaker), str) and voices[speaker].strip():
+            return voices[speaker], f"{a}/{f}@{v}"
+        for info in stages.journal_index(rec).values():
+            s = info.get("settings") or {}
+            if info.get("route") == route and s.get("speaker") == speaker and isinstance(s.get("voice"), str) \
+                    and s["voice"].strip():
+                return s["voice"], f"{a}/{f}@{v}"
+    r = catalog().get(route)
+    default = r.transport.get("default_voice") if r else None
+    if isinstance(default, str) and default.strip():
+        return default, "studio/models.toml"
+    return None
 
 
 # ------------------------------------------------------------------------------------------------ picks
@@ -242,7 +433,7 @@ class Picks:
 
     def index(self) -> dict:
         if self._index is None:
-            self._index = Desk(self.st).takes(self.area, self.film)
+            self._index = Desk(self.st).takes(self.area, self.film, seconds=float("inf"), records=10 ** 9)
         return self._index
 
     def find(self, kind: str, target: str, pick: str) -> dict:
@@ -356,6 +547,7 @@ def place_answer(plan, rid: str, src: Path, route: str | None, picked: str, log)
     return slot
 
 
+
 # ------------------------------------------------------------------------------------------------ the run
 def _spent(work: Path) -> dict:
     p = work / "journal" / "spend.json"
@@ -370,18 +562,43 @@ def _spent(work: Path) -> dict:
     return out
 
 
-def _label(order: dict, made: dict, picks_done: list) -> str:
+def _journal_sign(work: Path) -> dict:
+    """What the journal holds of what was sent ({file: its bytes' hash}): its attempts, spending and answers. A run
+    that changed them sent something, or began to (an attempt is on record before it leaves this machine)."""
+    folder = work / "journal"
+    paths = [folder / n for n in ("attempts.json", "spend.json", "accepted.json")]
+    paths += sorted((folder / "media").glob("*")) if (folder / "media").is_dir() else []
+    return {str(p.relative_to(folder)): S.hash_file(str(p))[0] for p in paths if p.is_file()}
+
+
+def _label(made_jobs: list, picks_done: list, gains: dict, tags: dict, failure: str | None = None) -> str:
     bits = []
-    n = sum(len(v) for v in made.values())
+    n = len(made_jobs)
     if n:
         bits.append(f"{n} new take{'s' * (n != 1)}")
     if picks_done:
         bits.append(f"{len(picks_done)} pick{'s' * (len(picks_done) != 1)}")
-    if order["gains"]:
-        bits.append(f"{len(order['gains'])} cue level{'s' * (len(order['gains']) != 1)}")
-    if order["tags"]:
-        bits.append("shots tagged for " + ", ".join(sorted(order["tags"])))
-    return "Applied: " + (", ".join(bits) or "nothing")
+    if gains:
+        bits.append(f"{len(gains)} cue level{'s' * (len(gains) != 1)}")
+    if tags:
+        bits.append("shots tagged for " + ", ".join(sorted(tags)))
+    text = "Applied: " + (", ".join(bits) or "nothing new")
+    return text + (f"; {failure}" if failure else "")
+
+
+def _short(e) -> str:
+    text = str(getattr(e, "message", None) or e).strip().splitlines()
+    return (text[-1] if text else type(e).__name__)[:200]
+
+
+def _same_but_notes(a: dict, b: dict) -> bool:
+    """Two version records hold the same film apart from the site's notes (site/edits.json)."""
+    def records(r):
+        return {k: v for k, v in (r.get("records") or {}).items() if k != F.EDITS}
+
+    def files(r):
+        return {k: e.get("sha256") or e.get("object") for k, e in (r.get("files") or {}).items()}
+    return records(a) == records(b) and files(a) == files(b)
 
 
 def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budget: float | None = None,
@@ -389,7 +606,8 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
           log=print) -> dict:
     """Run a version's (or the open draft's) asks and picks; see the module notes. runner(argv, env=, log=) -> exit
     code runs a studio command (tests stand in for it); made(plan, ids) -> the ids that are now accepted.
-    -> {"dryRun", "folder", "requests", "estimate", "picks", "local", "version", ...}"""
+    -> {"dryRun", "folder", "from" (the version run), "requests", "estimate", "picks", "local", "skipped",
+        "saved" (the new version, or None), "nothing", "failedAt", "notSaved", ...}"""
     from .. import load_film
     from .. import plan as P
     runner = runner or run_step
@@ -421,7 +639,7 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
     order = order_of(edits)
     if not (order["asks"] or order["picks"] or order["gains"] or order["tags"]):
         log(f"{S.ref_text(area, film, version)}{' (draft)' if draft else ''}: no asks, picks, levels or tags to run")
-        return {"dryRun": not yes, "nothing": True}
+        return {"dryRun": not yes, "nothing": True, "from": version, "saved": None}
     locked = desk.is_locked(area, film)
     if yes and locked:
         raise ApplyError(f"{area}/{film} is locked as Golden Master: unlock it on its Versions page first")
@@ -441,7 +659,13 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
     film_dir, base = folder / "film", folder / "work"
     wd = base / slug
     result: dict = {"dryRun": not yes, "folder": str(folder), "area": area, "film": film, "version": version,
-                    "draft": draft, "locked": locked}
+                    "from": version, "draft": draft, "locked": locked, "saved": None}
+    voices: dict = {}
+
+    def voice_for(route, speaker):
+        if (route, speaker) not in voices:
+            voices[(route, speaker)] = family_voice(st, area, film, route, speaker)
+        return voices[(route, speaker)]
     try:
         with work_env(base):
             log(f"pulling {S.ref_text(area, film, version)} into {folder}" + ("" if yes else " (records only)"))
@@ -455,25 +679,45 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
             private = json.loads(approval.read_text(encoding="utf-8")) if approval.exists() else {}
             before = {k2: private.get(k2) for k2 in ("production_approved", "budgets", "budget_usd")}
             files = {k[6:] if k.startswith("media/") else k for k in rec.get("files") or {}}
-            settings, asked, local = production_for(fm, data, private, order, files)
+            # the asks one by one: one that the plan refuses (a route that cannot make it) is skipped, not the run
+            skip: dict = {}
+            for _ in range(len(order["asks"]) + 2):
+                prep = production_for(fm, data, private, order, files, skip=skip, voice_for=voice_for)
+                plans, bad, stray = {}, {}, []
+                for rnd in rounds_of(prep) or [1]:
+                    approval.write_text(json.dumps(settings_at(prep, rnd), ensure_ascii=False, indent=1),
+                                        encoding="utf-8")
+                    try:
+                        plans[rnd] = P.build(fm)
+                    except FilmError as e:
+                        for line in str(e).splitlines()[1:] or [str(e)]:
+                            m = PLAN_ERROR.fullmatch(line)
+                            owners = {j["ask"] for j in prep["jobs"] if m and j["rid"] == m[1] and j["round"] == rnd}
+                            for o in owners:
+                                bad.setdefault(o, m[2] if m[1].split(":", 1)[0] == "music" else f"{m[1]}: {m[2]}")
+                            if not owners:
+                                stray.append(line.strip())
+                if not bad:
+                    if stray:
+                        raise ApplyError("the plan with these asks: " + "; ".join(stray))
+                    break
+                skip.update(bad)
+            settings = settings_at(prep)
             approval.write_text(json.dumps(settings, ensure_ascii=False, indent=1), encoding="utf-8")
-            try:
-                plan = P.build(fm)
-            except FilmError as e:
-                raise ApplyError(f"the plan with these asks: {e}") from None
             rows, totals, unpriced = [], {}, []
-            for aid, todo in asked.items():
-                for rnd, rid, take in todo:
-                    request = plan.request(rid)
-                    price = plan.price(request)
-                    route = plan.routes[request.route]
-                    rows.append({"ask": aid, "request": rid, "take": take or request.take, "route": route.name,
-                                 "unit": route.unit, "estimate": price, "round": rnd})
-                    if price is None:
-                        unpriced.append(rid)
-                    else:
-                        totals[route.unit] = round(totals.get(route.unit, 0) + price, 6)
-            result.update(requests=rows, totals=totals, unpriced=unpriced, local=local,
+            for j in prep["jobs"]:
+                plan = plans[j["round"]]
+                request = plan.request(j["rid"])
+                price = plan.price(request)
+                route = plan.routes[request.route]
+                rows.append({"ask": j["ask"], "request": j["rid"], "take": j["take"] or request.take,
+                             "route": route.name, "unit": route.unit, "estimate": price, "round": j["round"]})
+                if price is None:
+                    unpriced.append(j["rid"])
+                else:
+                    totals[route.unit] = round(totals.get(route.unit, 0) + price, 6)
+            result.update(requests=rows, totals=totals, unpriced=unpriced, local=prep["local"],
+                          skipped=prep["skipped"], notes=prep["notes"],
                           total=round(sum(v for u, v in totals.items() if u in USD_UNITS), 6))
             picks = Picks(st, area, film, rec, log)
             found = []
@@ -481,7 +725,7 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
                 found.append((kind, target, pick, picks.find(kind, target, pick)))
             result["picks"] = [{"kind": k2, "target": t, "pick": p, "from": f"{r['area']}/{r['film']}@{r['version']}",
                                 "file": r["rel"]} for k2, t, p, r in found]
-            result["gains"], result["tags"] = order["gains"], order["tags"]
+            result["gains"], result["tags"] = prep["gains"], prep["tags"]
             _say_plan(result, log)
             if not yes:
                 log("dry run: nothing was sent, spent or saved. Run again with --yes to make it.")
@@ -490,119 +734,197 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
             spent = _spent(wd)
             cap = float(stages.DEFAULT_BUDGET if budget is None else budget)
             units = sorted({r["unit"] for r in rows if r["unit"] in USD_UNITS})
-            run_settings = dict(settings, production_approved=True,
-                                budgets={**(settings.get("budgets") or {}),
-                                         **{u: round(spent.get(u, 0) + cap, 6) for u in units}},
-                                budget_usd=round(sum(spent.get(u, 0) for u in USD_UNITS) + cap, 6))
-            approval.write_text(json.dumps(run_settings, ensure_ascii=False, indent=1), encoding="utf-8")
-            plan = P.build(fm)
+
+            def approved(s: dict) -> dict:
+                return dict(s, production_approved=True,
+                            budgets={**(s.get("budgets") or {}), **{u: round(spent.get(u, 0) + cap, 6) for u in units}},
+                            budget_usd=round(sum(spent.get(u, 0) for u in USD_UNITS) + cap, 6))
             env = {**os.environ, "CINEMA_WORK": str(base)}
-            changed = {"voice": False, "music": False, "picture": False, "level": bool(order["gains"])}
-            done_picks = []
+            changed = {"voice": False, "music": False, "picture": False, "level": bool(prep["gains"])}
+            done_picks, made_jobs, failed = [], [], []
             choices = {"voice": {}, "cue": {}}
-            for kind, target, pick, r in found:
-                src = picks.fetch(r, wd, folder / "picked")
-                if kind in ("voice", "cue"):
-                    folder_rel, marker = ("voice/raw", "tp") if kind == "voice" else ("score/takes", "sp")
-                    name = place_take(src, wd / folder_rel, target, marker)
-                    choices[kind][target] = name
-                    changed["voice" if kind == "voice" else "music"] = True
-                    log(f"pick: {kind} {target} -> {folder_rel}/{name} (from {r['area']}/{r['film']}@{r['version']})")
-                else:
-                    rid = {"still": f"image:{r['slot'][6:]}" if r["slot"] else None, "clip": f"video:{target}",
-                           "sheet": f"image:REF_{target}"}[kind]
-                    slot = place_answer(plan, rid, src, r.get("route"), pick, log)
-                    changed["picture"] = True
-                    log(f"pick: {rid} -> {slot} (from {r['area']}/{r['film']}@{r['version']})")
-                done_picks.append((kind, target))
-            for kind, name in (("voice", "voice/choices.json"), ("cue", "score/choices.json")):
-                if choices[kind]:
-                    p = wd / name
-                    have = json.loads(p.read_text()) if p.exists() else {}
-                    p.parent.mkdir(parents=True, exist_ok=True)
-                    p.write_text(json.dumps({**have, **choices[kind]}, ensure_ascii=False, indent=1))
-            # the asks: the first take of every ask, then the second of those that asked for two ...
-            produced, failed = [], []
-            rounds = sorted({rnd for todo in asked.values() for rnd, _, _ in todo})
-            for rnd in rounds:
-                ids, takes = [], {}
-                for todo in asked.values():
-                    for r2, rid, take in todo:
-                        if r2 == rnd:
-                            ids.append(rid)
-                            if take is not None:
-                                takes[rid] = take
-                if takes:
-                    run_settings["takes"] = {**(run_settings.get("takes") or {}), **takes}
-                    approval.write_text(json.dumps(run_settings, ensure_ascii=False, indent=1), encoding="utf-8")
-                if rnd == 1 and dependents:
-                    ids += [i for i in _dependents(P.build(fm), ids, order) if i not in ids]
-                code = runner(["-m", "studio.produce", "run", str(film_dir), "--only", *ids,
-                               "--max-new-jobs", str(len(ids))], env=env, log=log)
-                if code == 2:
-                    raise ApplyError("studio.produce refused the run (said above); nothing more was made, and the "
-                                     f"folder is kept: {folder}")
-                if code not in (0, 1):
-                    raise ApplyError(f"studio.produce stopped with code {code}; the folder is kept: {folder}")
-                now = set((made or _made)(P.build(fm), ids))
-                produced += [i for i in ids if i in now]
-                failed += [i for i in ids if i not in now]
-            for rid in produced:
-                cap_ = rid.split(":", 1)[0]
-                changed["voice" if cap_ == "speech" else "music" if cap_ == "music" else "picture"] = True
-            result.update(produced=produced, failed=failed)
-            # the steps the changes need
-            steps = []
-            if changed["voice"]:
-                steps.append(["-m", "studio.voicecheck", str(film_dir)])
-            if any(r.startswith("music:") for r in produced):
-                steps.append(["-m", "studio.score", "pick", str(film_dir)])
-            elif choices["cue"]:
-                steps.append(["-m", "studio.score", "choose", str(film_dir)])
-            if changed["voice"] or changed["music"] or changed["level"]:
-                steps += [["-m", "studio.timeline", str(film_dir)], ["-m", "studio.mix", str(film_dir)]]
-            if render and (changed["picture"] or changed["voice"] or changed["music"] or changed["level"]):
-                steps.append(["-m", "studio.edit", str(film_dir)])
-            for argv in steps:
-                code = runner(argv, env=env, log=log)
-                if code != 0:
-                    raise ApplyError(f"python {' '.join(argv[:3])} stopped with code {code}; nothing was saved. The "
-                                     f"folder is kept: {folder} (python -m studio.store save saves it as it is)")
-            # the go-ahead and budgets stay this machine's: the version keeps them as it had them
-            final = json.loads(approval.read_text(encoding="utf-8"))
-            for k2, v in before.items():
-                if v is None:
-                    final.pop(k2, None)
-                else:
-                    final[k2] = v
-            approval.write_text(json.dumps(final, ensure_ascii=False, indent=1), encoding="utf-8")
-            n_next = st.latest_number(area, film) + 1
-            label = _label(order, {a: [x for x in v if x[1] in produced] for a, v in asked.items()}, done_picks)
-            _changes_note(wd, n_next, area, film, version, order, produced, failed, done_picks, local, log)
-            new_edits = _after(edits, order, asked, produced, n_next, done_picks)
-            kept = S.collect(str(film_dir), str(wd), slug)
-            kept.records[F.EDITS] = json.dumps(new_edits, ensure_ascii=False, indent=1)
-            n = st.save(area, film, kept, by="studio.webapp apply", what=f"{label[len('Applied: '):]}, asked on the "
-                        f"studio site for version {version}", label=label, carry_renders=rec.get("renders") or {},
-                        commit=S.run_commit())
-            if n is None:
-                log("nothing changed: no version was saved")
-            elif n != n_next:
-                log(f"note: saved as version {n}, not {n_next} (another save came first); its asks say {n_next}")
-            if n and draft and d is not None:
+            failure = None
+            journal_before = _journal_sign(wd)
+            jobs_by_round = {rnd: [j for j in prep["jobs"] if j["round"] == rnd] for rnd in rounds_of(prep)}
+            try:
+                approval.write_text(json.dumps(approved(settings_at(prep, 1)), ensure_ascii=False, indent=1),
+                                    encoding="utf-8")
+                plan = P.build(fm)
+                for kind, target, pick, r in found:
+                    src = picks.fetch(r, wd, folder / "picked")
+                    if kind in ("voice", "cue"):
+                        folder_rel, marker = ("voice/raw", "tp") if kind == "voice" else ("score/takes", "sp")
+                        name = place_take(src, wd / folder_rel, target, marker)
+                        choices[kind][target] = name
+                        changed["voice" if kind == "voice" else "music"] = True
+                        log(f"pick: {kind} {target} -> {folder_rel}/{name} (from {r['area']}/{r['film']}@{r['version']})")
+                    else:
+                        rid = {"still": f"image:{r['slot'][6:]}" if r["slot"] else None, "clip": f"video:{target}",
+                               "sheet": f"image:REF_{target}"}[kind]
+                        slot = place_answer(plan, rid, src, r.get("route"), pick, log)
+                        changed["picture"] = True
+                        log(f"pick: {rid} -> {slot} (from {r['area']}/{r['film']}@{r['version']})")
+                    done_picks.append((kind, target, pick))
+                for kind, name in (("voice", "voice/choices.json"), ("cue", "score/choices.json")):
+                    if choices[kind]:
+                        p = wd / name
+                        have = json.loads(p.read_text()) if p.exists() else {}
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        p.write_text(json.dumps({**have, **choices[kind]}, ensure_ascii=False, indent=1))
                 try:
-                    desk.put_working(draft_object(area, film), {
-                        "format": 1, "kind": "draft", "state": "saved", "area": area, "film": film,
-                        "base": d.get("base"), "from": d.get("from"), "savedAs": n, "saved": time.strftime(
-                            "%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "by": "studio.webapp apply", "what": label}, gen)
-                except Exception as e:  # noqa: BLE001 - the version is saved; the site shows the draft as stale
-                    log(f"the draft was not marked saved ({type(e).__name__}); discard it on the site")
-            result.update(saved=n, label=label)
-            log(f"saved {S.ref_text(area, film, n)}: {label}" if n else "")
-            return result
+                    # the asks: the first take of every ask, then the second of those that asked for two, or of a key
+                    # frame asked for twice ... each round with its own takes, routes and prompts
+                    for rnd, todo in jobs_by_round.items():
+                        approval.write_text(json.dumps(approved(settings_at(prep, rnd)), ensure_ascii=False, indent=1),
+                                            encoding="utf-8")
+                        ids = list(dict.fromkeys(j["rid"] for j in todo))
+                        if rnd == 1 and dependents:
+                            ids += [i for i in _dependents(P.build(fm), ids, prep["redo"]) if i not in ids]
+                        code = runner(["-m", "studio.produce", "run", str(film_dir), "--only", *ids,
+                                       "--max-new-jobs", str(len(ids))], env=env, log=log)
+                        if code not in (0, 1):
+                            failure = ("studio.produce", "it refused the run (said above)" if code == 2 else
+                                       f"it stopped with code {code}")
+                            failed += [j for r2 in rounds_of(prep) if r2 >= rnd for j in jobs_by_round[r2]]
+                            break
+                        now = set((made or _made)(P.build(fm), ids))
+                        made_jobs += [j for j in todo if j["rid"] in now]
+                        failed += [j for j in todo if j["rid"] not in now]
+                    produced = [j["rid"] for j in made_jobs]
+                    for rid in produced:
+                        cap_ = rid.split(":", 1)[0]
+                        changed["voice" if cap_ == "speech" else "music" if cap_ == "music" else "picture"] = True
+                    # the steps the changes need
+                    steps = []
+                    if changed["voice"]:
+                        steps.append(["-m", "studio.voicecheck", str(film_dir)])
+                    if any(r.startswith("music:") for r in produced):
+                        steps.append(["-m", "studio.score", "pick", str(film_dir)])
+                    elif choices["cue"]:
+                        steps.append(["-m", "studio.score", "choose", str(film_dir)])
+                    if changed["voice"] or changed["music"] or changed["level"]:
+                        steps += [["-m", "studio.timeline", str(film_dir)], ["-m", "studio.mix", str(film_dir)]]
+                    if render and (changed["picture"] or changed["voice"] or changed["music"] or changed["level"]):
+                        steps.append(["-m", "studio.edit", str(film_dir)])
+                    for argv in steps if failure is None else []:
+                        code = runner(argv, env=env, log=log)
+                        if code != 0:
+                            step = " ".join(a2 for a2 in argv[1:3] if not a2.startswith(("/", ".")) and a2 != str(film_dir))
+                            failure = (step, f"exit code {code}")
+                            break
+                except (ApplyError, FilmError, S.StoreError, OSError) as e:
+                    failure = failure or ("the run", _short(e))
+            finally:
+                # the go-ahead and budgets stay this machine's: the folder and the version keep them as they were
+                final = json.loads(approval.read_text(encoding="utf-8"))
+                for k2, v in before.items():
+                    if v is None:
+                        final.pop(k2, None)
+                    else:
+                        final[k2] = v
+                approval.write_text(json.dumps(final, ensure_ascii=False, indent=1), encoding="utf-8")
+            sent = bool(made_jobs) or _journal_sign(wd) != journal_before
+            produced = [j["rid"] for j in made_jobs]
+            result.update(produced=produced, failed=[j["rid"] for j in failed])
+            if failure:
+                log(f"{failure[0]} failed: {failure[1]}")
+                result["failedAt"] = f"{failure[0]}: {failure[1]}"
+                if not sent:
+                    raise ApplyError(f"{failure[0]} failed ({failure[1]}) before anything was sent: nothing was "
+                                     f"spent or saved. The folder is kept: {folder}")
+            if not (sent or done_picks or prep["gains"] or prep["tags"]):
+                log("nothing to save: nothing was sent, picked, levelled or tagged" +
+                    (f" ({len(prep['local'])} ask{'s' * (len(prep['local']) != 1)} for routes this runner does not "
+                     "send, listed above)" if prep["local"] else "") +
+                    (f"; {len(prep['skipped'])} skipped, said above" if prep["skipped"] else ""))
+                result.update(nothing=True, saved=None)
+                shutil.rmtree(folder, ignore_errors=True)
+                result["folder"] = None
+                return result
+            what_failed = None
+            if failure:
+                what_failed = (f"render failed at {failure[0]}: {failure[1]}" if failure[0] != "studio.produce"
+                               else f"stopped at studio.produce: {failure[1]}")
+            return _save(st, desk, result, area=area, film=film, version=version, latest=latest, draft=draft, d=d,
+                         gen=gen, edits=edits, order=order, prep=prep, made_jobs=made_jobs, failed=failed,
+                         done_picks=done_picks, failure=what_failed, rec=rec, film_dir=film_dir, wd=wd, slug=slug,
+                         folder=folder, log=log)
     finally:
         if not yes:
             shutil.rmtree(folder, ignore_errors=True)
+
+
+def _save(st, desk, result, *, area, film, version, latest, draft, d, gen, edits, order, prep, made_jobs, failed,
+          done_picks, failure, rec, film_dir, wd, slug, folder, log) -> dict:
+    """Save the run's folder as the film's next version, with its notes: the run's own (edits) merged with what the
+    site saved meanwhile, the asks run marked done and the picks, levels and tags applied cleared."""
+    now = st.latest_number(area, film)
+    merged, conflicts = edits, []
+    if now != latest:
+        then, newest = st.record(area, film, latest), st.record(area, film, now)
+        if not (then and newest and _same_but_notes(then, newest)):
+            why = (f"version {now} was saved while this ran and changed the film's files or records (not only its "
+                   f"notes): this run was not saved, so as not to undo it. Its new takes and journal are kept in "
+                   f"{folder}")
+            log(why)
+            result.update(notSaved=why, label=None)
+            return result
+        merged, conflicts = merge_edits(F.rj(then, F.EDITS), edits, F.rj(newest, F.EDITS))
+        log(f"version {now} was saved while this ran: its notes are kept" +
+            (f"; where both changed the same ({', '.join(conflicts[:6])}) this run's stand" if conflicts else ""))
+    n_next = now + 1
+    label = _label(made_jobs, done_picks, prep["gains"], prep["tags"], failure)
+    _changes_note(wd, n_next, area, film, version, prep, made_jobs, failed, done_picks, failure, log)
+    new_edits = _after(merged, edits, prep, made_jobs, n_next, done_picks, log)
+    kept = S.collect(str(film_dir), str(wd), slug)
+    kept.records[F.EDITS] = json.dumps(new_edits, ensure_ascii=False, indent=1)
+    try:
+        n = st.save(area, film, kept, by="studio.webapp apply", what=f"{label[len('Applied: '):]}, asked on the "
+                    f"studio site for version {version}", label=label, carry_renders=rec.get("renders") or {},
+                    commit=S.run_commit())
+    except S.StoreError as e:
+        why = f"the save failed ({_short(e)}): the run's folder is kept: {folder}"
+        log(why)
+        result.update(notSaved=why, label=label)
+        return result
+    if n is None:
+        log("nothing changed: no version was saved")
+    elif n != n_next:
+        log(f"note: saved as version {n}, not {n_next} (another save came first); its asks say {n_next}")
+    if n and draft and d is not None:
+        _settle_draft(desk, area, film, d, gen, edits, new_edits, n, label, log)
+    result.update(saved=n, label=label, conflicts=conflicts)
+    log(f"saved {S.ref_text(area, film, n)}: {label}" if n else "")
+    return result
+
+
+def _settle_draft(desk, area, film, d, gen, edits, new_edits, n, label, log):
+    """The draft the run was made from became version n. If the page changed it while the run went on, those changes
+    are kept: the draft stays open, moved onto version n (its notes merged with the version's)."""
+    t = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    saved = {"format": 1, "kind": "draft", "state": "saved", "area": area, "film": film, "base": d.get("base"),
+             "from": d.get("from"), "savedAs": n, "saved": t, "by": "studio.webapp apply", "what": label}
+    try:
+        d2, gen2 = desk.draft_of(area, film)
+        if d2 is None:
+            return
+        if gen2 == gen:
+            desk.put_working(draft_object(area, film), saved, gen)
+            return
+        mine, conflicts = merge_edits(edits, F.clean_edits(d2.get("edits")), new_edits)
+        what = changes(new_edits, mine)
+        if conflicts:
+            log(f"the draft was changed while this ran, in the same places ({', '.join(conflicts[:6])}): it is left "
+                "as it is; move it onto the new version on the site")
+            return
+        if not what:
+            desk.put_working(draft_object(area, film), saved, gen2)
+            return
+        desk.put_working(draft_object(area, film), {**d2, "base": n, "from": None, "saved": t, "what": what,
+                                                    "edits": mine}, gen2)
+        log(f"the draft was changed while this ran: its changes stay unsaved, on version {n} ({what})")
+    except Exception as e:  # noqa: BLE001 - the version is saved; the site shows the draft as stale
+        log(f"the draft was not marked saved ({type(e).__name__}); discard it on the site")
 
 
 def _made(plan, ids) -> list[str]:
@@ -613,13 +935,12 @@ def _made(plan, ids) -> list[str]:
     return [i for i in ids if (states.get(i) or {}).get("state") in ("accepted", "unfit")]
 
 
-def _dependents(plan, ids, order) -> list[str]:
-    """--dependents: the key frames of the shots tagged with a sheet asked for now, and the clips of the shots whose
-    key frames are made now."""
+def _dependents(plan, ids, shots) -> list[str]:
+    """--dependents: the key frames of the shots whose sheet references change now (tags) or whose sheet is made
+    again now, and the clips of the shots whose key frames are made now."""
     out = []
     have = {r.id for r in plan.requests}
-    for xid, shots in order["tags"].items():
-        out += [f"image:{s}" for s in shots if f"image:{s}" in have]
+    out += [f"image:{s}" for s in shots if f"image:{s}" in have]
     for i in ids + out:
         if i.startswith("image:") and not i.startswith("image:REF_"):
             v = f"video:{re.sub(r'[a-z]$', '', i[6:])}"
@@ -628,43 +949,65 @@ def _dependents(plan, ids, order) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def _after(edits: dict, order: dict, asked: dict, produced: list, n: int, picks: list) -> dict:
-    """The record the new version keeps: asks that ran marked done (n), applied picks, levels and tags cleared."""
-    e = F.clean_edits(edits)
+def _after(merged: dict, asked: dict, prep: dict, made_jobs: list, n: int, picks: list, log) -> dict:
+    """The record the new version keeps: merged (the run's notes with what was saved meanwhile), with the asks whose
+    takes were all made marked done (n); an ask some of whose takes were made stays, asking for the rest; the picks,
+    levels and tags applied cleared (each only where it is still what was applied)."""
+    e = F.clean_edits(merged)
+    ran = {a["id"]: a for a in F.clean_edits(asked)["asks"]}
+    jobs: dict = {}
+    for j in prep["jobs"]:
+        jobs.setdefault(j["ask"], []).append(j)
+    made = {id(j) for j in made_jobs}
     for a in e["asks"]:
-        todo = asked.get(a["id"])
-        if todo and any(rid in produced for _, rid, _ in todo):
+        todo = jobs.get(a["id"])
+        if not todo or a.get("done") or a != ran.get(a["id"]):
+            continue        # not run, or changed on the site while it ran: left as it is
+        got = sum(1 for j in todo if id(j) in made)
+        if got == len(todo):
             a["done"] = n
-    for kind, target in picks:
+        elif got:
+            a["takes"] = len(todo) - got
+            log(f"ask {a['id']}: {got} of its {len(todo)} takes made; it stays, asking for the other {a['takes']}")
+    for kind, target, pick in picks:
         section = {"voice": "voice", "cue": "cues", "sheet": "cast"}.get(kind)
         if section:
-            e[section].get(target, {}).pop("pick", None)
+            if e[section].get(target, {}).get("pick") == pick:
+                e[section][target].pop("pick")
         else:
-            e["shots"].get(target, {}).pop("still_pick" if kind == "still" else "clip_pick", None)
-    for cid in order["gains"]:
-        e["cues"].get(cid, {}).pop("gain", None)
-    for xid in order["tags"]:
-        e["cast"].get(xid, {}).pop("shots", None)
+            field = "still_pick" if kind == "still" else "clip_pick"
+            if e["shots"].get(target, {}).get(field) == pick:
+                e["shots"][target].pop(field)
+    for cid, gain in prep["gains"].items():
+        if e["cues"].get(cid, {}).get("gain") == gain:
+            e["cues"][cid].pop("gain")
+    for xid, shots in prep["tags"].items():
+        if e["cast"].get(xid, {}).get("shots") == shots:
+            e["cast"][xid].pop("shots")
     return F.clean_edits(e)
 
 
-def _changes_note(wd: Path, n: int, area, film, version, order, produced, failed, picks, local, log):
+def _changes_note(wd: Path, n: int, area, film, version, prep, made_jobs, failed, picks, failure, log):
     p = wd / "notes" / "CHANGES.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"\n## Version {n}: applied from the studio site\n",
              f"Asked on {area}/{film} version {version} (python -m studio.webapp apply).\n"]
-    for rid in produced:
-        lines.append(f"- made {rid}")
-    for rid in failed:
-        lines.append(f"- asked for {rid}, not made (see studio.produce status)")
-    for kind, target in picks:
+    for j in made_jobs:
+        lines.append(f"- made {j['rid']}" + (f" (take {j['take']})" if j["take"] else "") + f" on {j['route']}")
+    for j in failed:
+        lines.append(f"- asked for {j['rid']}, not made (see studio.produce status)")
+    for kind, target, _ in picks:
         lines.append(f"- picked the {kind} take of {target}")
-    for cid, g in order["gains"].items():
+    for cid, g in prep["gains"].items():
         lines.append(f"- {cid} level set to {g:+g} dB")
-    for xid, shots in order["tags"].items():
-        lines.append(f"- {xid}'s sheet tagged in {', '.join(shots)}")
-    for note in local:
+    for xid, shots in prep["tags"].items():
+        lines.append(f"- {xid}'s sheet tagged in {', '.join(shots) or 'no shot'}")
+    for note in prep["local"]:
         lines.append(f"- not run: {note}")
+    for s in prep["skipped"]:
+        lines.append(f"- skipped: {s['why']}")
+    if failure:
+        lines.append(f"- {failure}")
     text = p.read_text(encoding="utf-8") if p.exists() else "# Changes\n"
     p.write_text(text.rstrip("\n") + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
 
@@ -682,9 +1025,13 @@ def _say_plan(result: dict, log):
     for cid, g in result["gains"].items():
         log(f"level: {cid} {g:+g} dB")
     for xid, shots in result["tags"].items():
-        log(f"tag: {xid} in {', '.join(shots)}")
+        log(f"tag: {xid} in {', '.join(shots) or 'no shot (untagged)'}")
     for note in result["local"]:
         log("not run here: " + note)
+    for s in result["skipped"]:
+        log("skipped: " + s["why"])
+    for note in result.get("notes") or []:
+        log("note: " + note)
     totals = ", ".join(f"{v:g} {u}" for u, v in result["totals"].items()) or "nothing"
     log(f"expected to cost: {totals}" + (f"; no price known for {', '.join(result['unpriced'])}"
                                          if result["unpriced"] else ""))
@@ -693,6 +1040,8 @@ def _say_plan(result: dict, log):
 
 
 def main(argv=None, store: S.Store | None = None) -> int:
+    """Exit codes: 0 done (saved, nothing to save, or a dry run); 1 something was sent but the run did not end well
+    (a step failed: saved all the same, or not saved, as it says); 2 refused, nothing spent."""
     import argparse
     ap = argparse.ArgumentParser(prog="python -m studio.webapp apply",
                                  description="Run a version's asks and picks from the studio site.")
@@ -704,21 +1053,32 @@ def main(argv=None, store: S.Store | None = None) -> int:
     ap.add_argument("--no-render", dest="render", action="store_false", help="stop before studio.edit")
     ap.add_argument("--dependents", action="store_true",
                     help="also remake what the asks invalidate (tagged shots' key frames, their clips)")
+    ap.add_argument("--report", help="write what happened here as JSON (the local server's run state)")
     a = ap.parse_args(argv)
     if a.budget is not None and not 0 <= a.budget <= 1000:
         print("--budget is dollars, 0 to 1000", file=sys.stderr)
         return 2
+    report: dict = {"refused": "the run stopped unexpectedly (said above)"}
+    code = 1
     try:
         st = store or S.open_store()
-        apply(st, a.ref, work=a.work, draft=a.draft, budget=a.budget, yes=a.yes, render=a.render,
-              dependents=a.dependents)
+        report = apply(st, a.ref, work=a.work, draft=a.draft, budget=a.budget, yes=a.yes, render=a.render,
+                       dependents=a.dependents)
+        code = 1 if report.get("failedAt") or report.get("notSaved") else 0
     except ApplyError as e:
         print(f"refused: {e}", file=sys.stderr)
-        return 2
+        report, code = {"refused": str(e)}, 2
     except (S.StoreError, FilmError) as e:
         print(f"refused: {getattr(e, 'message', None) or e}", file=sys.stderr)
-        return 2
-    return 0
+        report, code = {"refused": str(getattr(e, "message", None) or e)}, 2
+    finally:
+        if a.report:
+            try:
+                Path(a.report).write_text(json.dumps({**report, "exit": code}, ensure_ascii=False, default=str),
+                                          encoding="utf-8")
+            except OSError as e:
+                print(f"the report was not written: {e}", file=sys.stderr)
+    return code
 
 
-__all__ = ["ApplyError", "apply", "main", "order_of", "production_for"]
+__all__ = ["ApplyError", "apply", "family_voice", "main", "order_of", "production_for", "settings_at"]

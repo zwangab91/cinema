@@ -132,10 +132,11 @@ export function upgradeEdits(e: Edits | EditsV1 | null | undefined): Edits {
   };
 }
 
-const prune = <T extends object>(cur: T): T => {
+// keep: list fields where an empty list is meant (a character's shot tags: none at all)
+const prune = <T extends object>(cur: T, keep: string[] = []): T => {
   for (const k of Object.keys(cur) as (keyof T)[]) {
     const v = cur[k];
-    if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete cur[k];
+    if (v === undefined || v === '' || (Array.isArray(v) && !v.length && !keep.includes(k as string))) delete cur[k];
   }
   return cur;
 };
@@ -150,7 +151,7 @@ export function setShot(e: Edits, id: string, patch: Partial<ShotEdits>): Edits 
 
 /** The same for a line (voice), a cue (cues) or a character (cast). */
 export function setItem<S extends 'voice' | 'cues' | 'cast'>(e: Edits, section: S, id: string, patch: Partial<Edits[S][string]>): Edits {
-  const cur = prune({ ...(e[section][id] || {}), ...patch } as Edits[S][string]);
+  const cur = prune({ ...(e[section][id] || {}), ...patch } as Edits[S][string], section === 'cast' ? ['shots'] : []);
   const sec = { ...e[section] } as Edits[S];
   if (Object.keys(cur).length) (sec as Record<string, unknown>)[id] = cur;
   else delete (sec as Record<string, unknown>)[id];

@@ -52,6 +52,14 @@ DRAFT_META = ("state", "base", "from", "saved", "by", "session", "savedAs", "kin
 _REFS: dict = {}
 _TAKES: dict = {}
 _CACHE_LOCK = threading.Lock()
+# the experiments' listing and histories, kept a short while (every takes index and family reads them; a version saved
+# meanwhile shows up once they are read again)
+_EXPS: dict = {}
+EXPERIMENTS_TTL = 30.0      # seconds
+# a takes index made from scratch reads one record per version of the family: newest first, and stops (partial) past
+# these, well inside a Vercel function's 60 seconds; what it read is kept, so the next request goes on from there
+TAKES_SECONDS = 25.0
+TAKES_RECORDS = 400
 
 
 class BadSave(Exception):
@@ -166,7 +174,7 @@ def merge_edits(start: dict, mine: dict, theirs: dict) -> tuple[dict, list[str]]
             o = {}
             for k in fields:
                 v = pick(x.get(k), y.get(k), z.get(k), f"{k} on {ITEM_NAMES[section]} {iid}")
-                if v is not None and v != []:
+                if v is not None:       # an empty list of tagged shots is kept: it untags them all
                     o[k] = v
             if o:
                 out[section][iid] = o
@@ -412,10 +420,30 @@ class Desk:
 
     # ------------------------------------------------------------------ the takes index
     def _experiments(self) -> tuple[dict, dict]:
-        """({experiment: its versions}, {experiment: the version its first one started from}) of the listed ones."""
-        names = [n for n in self.st.films("experiments") if self.listed("experiments", n)]
+        """({experiment: its versions}, {experiment: the version its first one started from}) of the listed ones.
+        The listing and each history are kept for EXPERIMENTS_TTL seconds in this process."""
+        bucket, t = (self.st.b.base, self.st.b.name), time.monotonic()
+        with _CACHE_LOCK:
+            hit = _EXPS.get((bucket, None))
+        if hit and t - hit[0] < EXPERIMENTS_TTL:
+            every = hit[1]
+        else:
+            every = self.st.films("experiments")
+            with _CACHE_LOCK:
+                _EXPS[(bucket, None)] = (t, every)
+        names = [n for n in every if self.listed("experiments", n)]
+
+        def history(n):
+            with _CACHE_LOCK:
+                got = _EXPS.get((bucket, n))
+            if got and t - got[0] < EXPERIMENTS_TTL:
+                return got[1]
+            h = self.st.history("experiments", n)
+            with _CACHE_LOCK:
+                _EXPS[(bucket, n)] = (time.monotonic(), h)
+            return h
         with ThreadPoolExecutor(max_workers=8) as ex:
-            hists = dict(zip(names, ex.map(lambda n: self.st.history("experiments", n), names)))
+            hists = dict(zip(names, ex.map(history, names)))
         return hists, {n: _parent_ref(h[0].get("parent")) if h else None for n, h in hists.items()}
 
     def related(self, area: str, film: str) -> dict[tuple[str, str], list[dict]]:
@@ -444,10 +472,13 @@ class Desk:
                 out[("experiments", n)] = h
         return out
 
-    def takes(self, area: str, film: str) -> dict:
+    def takes(self, area: str, film: str, *, seconds: float | None = None, records: int | None = None) -> dict:
         """Every take of every slot across the film's family (related), newest version first, each object once:
-        {"slots": {"speech:u05": [TakeRef ...]}, "films": [...]}. Kept in memory for as long as no version of the
-        family changes (their objects' generations)."""
+        {"slots": {"speech:u05": [TakeRef ...]}, "films": [...], "partial": bool}. Kept in memory for as long as no
+        version of the family changes (their objects' generations). Made from scratch, it reads the versions newest
+        first and stops after `seconds` (TAKES_SECONDS) or `records` version records read (TAKES_RECORDS): then
+        "partial" is true and "missing" says how many versions were not read yet (each one read is kept, so asking
+        again goes on from there)."""
         family = self.related(area, film)
         if not family:
             raise BadSave(404, f"{area}/{film} has no versions")
@@ -458,38 +489,53 @@ class Desk:
         if hit and hit[0] == sign:
             return hit[1]
         rows = [(a, f, h) for (a, f), hs in family.items() for h in hs]
-
-        def refs_of(row):
-            a, f, h = row
-            ck = (self.st.b.base, self.st.b.name, h["object"], str(h.get("generation")))
-            with _CACHE_LOCK:
-                got = _REFS.get(ck)
-            if got is None:
-                rec = self.st.record(a, f, h["version"])
-                got = stages.refs(rec) if rec else []
-                with _CACHE_LOCK:
-                    if len(_REFS) > 2000:
-                        _REFS.clear()
-                    _REFS[ck] = got
-            return got
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            found = list(ex.map(refs_of, rows))
         # newest first: by when each was saved, then by its object's generation (a bucket's generations grow with
         # time, so two saves in the same second still come in order)
         order = sorted(range(len(rows)), key=lambda i: (rows[i][2].get("saved") or "",
                                                         _int(rows[i][2].get("generation"), 0)), reverse=True)
+        deadline = time.monotonic() + (TAKES_SECONDS if seconds is None else seconds)
+        budget = [TAKES_RECORDS if records is None else records]
+
+        def cache_key(row):
+            return (self.st.b.base, self.st.b.name, row[2]["object"], str(row[2].get("generation")))
+
+        def refs_of(row):
+            ck = cache_key(row)
+            with _CACHE_LOCK:
+                got = _REFS.get(ck)
+                if got is None:
+                    if budget[0] <= 0 or time.monotonic() > deadline:
+                        return None         # not read: the index is partial
+                    budget[0] -= 1
+            if got is None:
+                a, f, h = row
+                rec = self.st.record(a, f, h["version"])
+                got = stages.refs(rec) if rec else []
+                with _CACHE_LOCK:
+                    if len(_REFS) > 4000:
+                        _REFS.clear()
+                    _REFS[ck] = got
+            return got
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            found = dict(zip(order, ex.map(lambda i: refs_of(rows[i]), order)))
         slots: dict = {}
         seen = set()
+        missing = 0
         for i in order:
+            if found[i] is None:
+                missing += 1
+                continue
             for r in found[i]:
                 if r["key"] in seen:
                     continue
                 seen.add(r["key"])
                 slots.setdefault(r["slot"], []).append(r)
         index = {"slots": slots, "films": [{"area": a, "film": f, "versions": len(hs)}
-                                           for (a, f), hs in sorted(family.items())]}
-        with _CACHE_LOCK:
-            _TAKES[key] = (sign, index)
+                                           for (a, f), hs in sorted(family.items())],
+                 "partial": bool(missing), "missing": missing}
+        if not missing:
+            with _CACHE_LOCK:
+                _TAKES[key] = (sign, index)
         return index
 
     def pending(self, area: str, film: str) -> dict:
@@ -593,9 +639,9 @@ class Desk:
             if not isinstance(base, int) or isinstance(base, bool) or not 1 <= base <= latest:
                 base = latest
             frm, session = None, str(body.get("session") or "")[:SESSION_MAX]
-        problems = F.ask_problems(body.get("edits"))
-        if problems:   # the page's own word, refused rather than dropped unseen
-            raise BadSave(400, "; ".join(problems[:4]), asks=problems)
+        # an ask that cannot be kept is left out and the page is told (warnings), and one that will not run as it
+        # stands is kept and the page is told: one ask never stops the notes from being kept
+        warnings = F.ask_warnings(body.get("edits"))
         edits = F.clean_edits(body.get("edits"))
         ref = F.clean_edits(F.rj(self._record(area, film, frm or base), F.EDITS))
         t = now()
@@ -605,7 +651,7 @@ class Desk:
                 gen = self._put_draft(area, film, {**d, "state": "discarded", "saved": t,
                                                    "what": f"back to version {base}"}, gen)
             return {"area": area, "film": film, "base": base, "latest": latest, "draft": None, "draftGen": gen,
-                    "changed": False}
+                    "changed": False, "warnings": warnings}
         if frm:
             what = f"from version {frm}" + (f"; {what}" if what else "")
         draft = {"format": 1, "kind": "draft", "state": "open", "area": area, "film": film, "base": base,
@@ -613,7 +659,8 @@ class Desk:
                  "edits": edits}
         gen = self._put_draft(area, film, draft, gen)
         return {"area": area, "film": film, "base": base, "latest": latest, "draftGen": gen, "changed": True,
-                "draft": {"base": base, "from": frm, "saved": t, "what": draft["what"], "stale": base != latest}}
+                "draft": {"base": base, "from": frm, "saved": t, "what": draft["what"], "stale": base != latest},
+                "warnings": warnings}
 
     def _write(self, area: str, film: str, content: dict, latest_rec: dict | None, edits: dict | None, *,
                base_version: int, what: str, label: str = "", session: str | None = None,

@@ -752,6 +752,8 @@ class StagesTest(unittest.TestCase):
         cast = {c["id"]: c for c in v["cast"]}
         self.assertEqual(list(cast), ["libai", "friend"])
         self.assertEqual(cast["libai"]["shots"], ["A02", "A03"])            # film.py's libai=True, no journal
+        self.assertEqual((cast["libai"]["tagged"], cast["libai"]["taggedByFilm"]), (["A02", "A03"], ["A02", "A03"]))
+        self.assertEqual((cast["friend"]["tagged"], cast["friend"]["taggedByFilm"]), ([], []))
         self.assertTrue(cast["libai"]["sheet"]["url"].startswith("/api/media/films/reel/media/stills/REF_libai."))
         self.assertIn("poet of the Tang dynasty", cast["libai"]["description"])
         self.assertEqual(cast["libai"]["lines"], ["u01", "u02", "libai_intro"])
@@ -762,6 +764,11 @@ class StagesTest(unittest.TestCase):
         self.assertIn("neutral", style["GRADES"]["text"])
         routes = {r["id"]: r for r in v["routes"]}
         self.assertEqual(len(routes), 20)
+        # runnable: what the site's runner sends itself (execution "api"); local and agent routes are listed, not run
+        self.assertEqual([routes[r]["runnable"] for r in ("fal:gpt-image-2.6", "local:flux-2-klein-4b", "runway:lyria-3-pro")],
+                         [True, False, False])
+        self.assertEqual({r["id"] for r in v["routes"] if r["runnable"]},
+                         {r["id"] for r in v["routes"] if r["execution"] == "api"})
         self.assertEqual(routes["fal:gpt-image-2.6"]["estimate"], {"base": 0.06, "perSecond": 0.0, "perReference": 0.008})
         self.assertEqual(routes["fal:gpt-image-2.6"]["price"], "$0.06 / image + $0.008 / reference picture")
         self.assertIsNone(routes["runway:lyria-3-pro"]["estimate"])
@@ -872,23 +879,29 @@ class StagesTest(unittest.TestCase):
         self.assertEqual(e["cues"], {"M1": {"gain": -3.0}})
         self.assertEqual(e["cast"], {"friend": {"shots": ["A01", "A04"]}})
         self.assertEqual(e["style"], {"note": "warmer"})
-        self.assertEqual([a["id"] for a in e["asks"]], ["a1b2c3d4"])     # bad id, wrong kind of route, no prompt, twice
+        # left out: a bad id, a route for another job, the same id twice. Kept: a sheet with no prompt (the runner
+        # says whether the character has one), as an ask on a route the catalog no longer has would be
+        self.assertEqual([a["id"] for a in e["asks"]], ["a1b2c3d4", "a0000y"])
         self.assertEqual(F.clean_edits({"format": 1, "shots": {"A01": {"note": "n"}}})["asks"], [])
-        probs = F.ask_problems({"asks": [ask, dict(ask, takes=5), dict(ask, route="nope")]})
-        self.assertTrue(any("takes must be 1 to 4" in p for p in probs) and any("not a speech route" in p for p in probs))
+        probs = F.ask_problems({"asks": [ask, dict(ask, takes=5), dict(ask, route="nope"), dict(ask, route="fal:flux-3.1")]})
+        self.assertTrue(any("takes must be 1 to 4" in p for p in probs) and any("not a route name" in p for p in probs))
+        self.assertTrue(any("is a route for image, not for speech" in p for p in probs))
         self.assertTrue(any("two asks have this id" in p for p in probs))
         s = F.edits_summary(e)
-        self.assertEqual((s["picks"], s["asks"], s["levels"], s["tags"]), (2, 1, 1, 1))
+        self.assertEqual((s["picks"], s["asks"], s["levels"], s["tags"]), (2, 2, 1, 1))
         self.assertEqual(F.describe_edits(e), "Notes on 1 shot, 2 notes on lines, cues, characters or the look, 1 to fix, "
-                                              "2 picks, 1 cue level, shots tagged for 1 character, 1 ask to run")
+                                              "2 picks, 1 cue level, shots tagged for 1 character, 2 asks to run")
         self.assertEqual(changes({}, e), "note on A01, u01 · verdict on u01 (fix) · take picked for A01, u01 · level of M1 · "
-                                         "shots tagged for friend · 1 ask added · a note on the look")
+                                         "shots tagged for friend · 2 asks added · a note on the look")
         self.assertTrue(F.has_edits({"asks": [ask]}))
         self.assertFalse(F.has_edits({"format": 2, "voice": {}}))
+        # the whole list of tagged shots: an empty one is kept (it untags them all), one of nothing but bad ids is not
+        self.assertEqual(F.clean_edits({"cast": {"friend": {"shots": []}, "deer": {"shots": ["?!"]}}})["cast"],
+                         {"friend": {"shots": []}})
         desk = Desk(self.st)
-        with self.assertRaises(BadSave) as caught:
-            desk.save("films", "reel", {"edits": {"asks": [dict(ask, route="nope")]}})
-        self.assertEqual(caught.exception.status, 400)
+        got = desk.save("films", "reel", {"edits": {"asks": [dict(ask, route="nope")]}})   # left out; nothing else
+        self.assertEqual((got["changed"], len(got["warnings"])), (False, 1))
+        self.assertIn("not a route name", got["warnings"][0])
 
     def test_asks_and_picks_merge_item_by_item(self):
         from studio.webapp.desk import merge_edits
@@ -921,7 +934,7 @@ class RunTest(unittest.TestCase):
         self.calls = []
 
     def draft(self, **edits):
-        self.desk.save("films", "reel", {"edits": edits, "base": 1})
+        return self.desk.save("films", "reel", {"edits": edits, "base": self.st.latest_number("films", "reel")})
 
     def runner(self, argv, env, log):
         """studio.produce and the studio's steps, stood in for: what was asked, and production.json as it was then."""
@@ -1071,15 +1084,41 @@ class RunTest(unittest.TestCase):
             code, got = site.get("/api/film/films/reel")
             self.assertTrue(got["runs"]["local"])
             self.assertIn("--draft --work " + str(app.runs.work), got["runs"]["command"])
+            # with no studio password, a run starts only from this machine: the socket's peer, not what Host says
+            real = srv.finish_request
+            srv.finish_request = lambda request, address: real(request, ("192.0.2.7", 40000))
+            code, got = site.post("/api/run/films/reel", {"dryRun": True, "budget": 3})
+            self.assertEqual(code, 403)
+            self.assertIn("Set STUDIO_PASSWORD to run from another machine", got["error"])
+            code, got = site.get("/api/run/films/reel")
+            self.assertEqual((code, got["state"], got["version"], got["from"]), (200, "idle", None, 1))
+            self.assertEqual(started, [])
+            srv.finish_request = lambda request, address: real(request, ("::ffff:127.0.0.1", 40000, 0, 0))
             code, got = site.post("/api/run/films/reel", {"dryRun": True, "budget": 3})
             self.assertEqual((code, got["state"], got["estimate"]["total"]), (200, "running", 0.06))
+            srv.finish_request = real
+            report = started[0][-1]
             self.assertEqual(started[0], ["-m", "studio.webapp", "apply", "films/reel", "--draft", "--work",
-                                          str(app.runs.work), "--budget", "3"])
+                                          str(app.runs.work), "--budget", "3", "--report", report])
+            self.assertTrue(report.startswith(str(app.runs.work / ".runs")) and report.endswith(".json"))
             code, got = site.post("/api/run/films/reel", {"dryRun": False})
             self.assertEqual((code, got.get("running")), (409, True))
             proc.code = 0
             code, got = site.get("/api/run/films/reel")
             self.assertEqual((got["state"], got["exit"], got["log"][-1]), ("done", 0, "expected to cost: 0.06 fal_usd"))
+            # version: only a run that finished and saved one (from: the version it ran)
+            self.assertEqual((got["version"], got["from"], got["nothing"]), (None, 1, False))
+            with open(report, "w") as f:
+                json.dump({"saved": None, "nothing": True, "local": ["ask a0001 is for local:..."], "exit": 0}, f)
+            code, got = site.get("/api/run/films/reel")
+            self.assertEqual((got["version"], got["nothing"], got["notRun"]), (None, True, ["ask a0001 is for local:..."]))
+            with open(report, "w") as f:
+                json.dump({"saved": 2, "label": "Applied: 1 new take; render failed at studio.edit: exit code 1",
+                           "failedAt": "studio.edit: exit code 1", "skipped": [{"ask": "a0002", "why": "..."}]}, f)
+            proc.code = 1
+            code, got = site.get("/api/run/films/reel")
+            self.assertEqual((got["state"], got["version"], got["from"], got["failedAt"], got["skipped"][0]["ask"]),
+                             ("failed", 2, 1, "studio.edit: exit code 1", "a0002"))
             self.desk.lock("films", "reel", {"locked": True})
             code, got = site.post("/api/run/films/reel", {"dryRun": False})
             self.assertEqual(code, 409)
@@ -1111,6 +1150,239 @@ class RunTest(unittest.TestCase):
             finally:
                 srv.shutdown()
                 srv.server_close()
+
+
+class RunFixTest(RunTest):
+    """What a run does when something goes wrong, or the site changes while it goes on (the review of the stages)."""
+
+    def produce_calls(self):
+        return [(argv, prod) for argv, prod in self.calls if argv[0] == "studio.produce"]
+
+    def edits_of(self, version=None):
+        return json.loads(self.st.record("films", "reel", version)["records"][F.EDITS])
+
+    def test_paid_takes_are_saved_when_a_later_step_fails(self):
+        self.draft(asks=[self.ask("a0001", "speech", "u01", delivery="slower", voice="Charon")])
+        self.desk.commit("films", "reel", {})                              # version 2 holds the ask
+        steps = []
+
+        def runner(argv, env, log):
+            steps.append(argv[1])
+            RunTest.runner(self, argv, env, log)
+            return 1 if argv[1] == "studio.voicecheck" else 0
+        self.runner = runner
+        out, said = self.apply(yes=True)
+        self.assertEqual(steps, ["studio.produce", "studio.voicecheck"])  # it stops at the step that failed ...
+        self.assertEqual((out["saved"], out["failedAt"]), (3, "studio.voicecheck: exit code 1"))   # ... and keeps it
+        rec = self.st.record("films", "reel")
+        self.assertEqual(rec["label"], "Applied: 1 new take; render failed at studio.voicecheck: exit code 1")
+        self.assertEqual([(a["id"], a.get("done")) for a in self.edits_of()["asks"]], [("a0001", 3)])
+        with open(os.path.join(out["folder"], "work", "demo", "production.json"), encoding="utf-8") as f:
+            in_folder = json.load(f)
+        for production in (json.loads(rec["records"]["production.json"]), in_folder):
+            self.assertFalse({"production_approved", "budget_usd", "budgets"} & set(production))   # put back
+        self.assertIn("render failed at studio.voicecheck", rec["records"]["notes/CHANGES.md"])
+        self.assertNotIn("studio.store save", said)
+        # studio.produce refusing before anything was sent: refused, nothing saved, the go-ahead put back all the same
+        self.draft(asks=[self.ask("a0002", "image", "A01", prompt="a calmer sea")])
+        self.runner = lambda argv, env, log: 2 if argv[1] == "studio.produce" else 0
+        from studio.webapp.apply import ApplyError
+        with self.assertRaises(ApplyError) as caught:
+            self.apply(draft=True, yes=True, made=lambda plan, ids: [])
+        self.assertIn("before anything was sent", str(caught.exception))
+        self.assertEqual(self.st.latest_number("films", "reel"), 3)
+        kept = [f for f in os.listdir(self.tmp) if f.startswith("films_reel_v3")]
+        with open(os.path.join(self.tmp, kept[0], "work", "demo", "production.json"), encoding="utf-8") as f:
+            production = json.load(f)
+        self.assertNotIn("production_approved", production)
+
+    def test_two_asks_for_one_line_or_one_key_frame_are_two_takes(self):
+        self.draft(asks=[self.ask("a0001", "speech", "u01", delivery="slower", voice="Charon"),
+                         self.ask("a0002", "speech", "u01", delivery="warmer"),
+                         self.ask("a0003", "image", "A01", prompt="a calmer sea"),
+                         self.ask("a0004", "image", "A01", prompt="a stormier sea", route="fal:flux-3.1")])
+        out, _ = self.apply(draft=True)
+        self.assertEqual([(r["ask"], r["request"], r["take"], r["round"]) for r in out["requests"]],
+                         [("a0001", "speech:u01_t2", 1, 1), ("a0002", "speech:u01_t3", 1, 1),
+                          ("a0003", "image:A01", 2, 1), ("a0004", "image:A01", 3, 2)])
+        out, _ = self.apply(draft=True, yes=True, made=lambda plan, ids: [i for i in ids if i != "speech:u01_t3"])
+        (one, first), (two, second) = self.produce_calls()
+        self.assertEqual(one[4:], ["speech:u01_t2", "speech:u01_t3", "image:A01", "--max-new-jobs", "3"])
+        self.assertEqual(two[4:], ["image:A01", "--max-new-jobs", "1"])
+        self.assertEqual((first["deliveries"], first["speech_takes"]),
+                         ({"u01_t2": "slower", "u01_t3": "warmer"}, {"default": 1, "u01": 4}))
+        self.assertEqual((first["takes"], first["prompts"], first["overrides"]["image:A01"]),
+                         ({"image:A01": 2}, {"image:A01": "a calmer sea"}, ROUTE["image"]))
+        self.assertEqual((second["takes"], second["prompts"], second["overrides"]["image:A01"]),
+                         ({"image:A01": 3}, {"image:A01": "a stormier sea"}, "fal:flux-3.1"))
+        # an ask is done only when its takes were made: u01_t3 was not, so a0002 still asks for it
+        self.assertEqual([(a["id"], a.get("done")) for a in self.edits_of()["asks"]],
+                         [("a0001", 2), ("a0002", None), ("a0003", 2), ("a0004", 2)])
+        saved = json.loads(self.st.record("films", "reel")["records"]["production.json"])
+        self.assertEqual((saved["takes"], saved["prompts"]), ({"image:A01": 3}, {"image:A01": "a stormier sea"}))
+
+    def test_what_the_site_saves_while_a_run_goes_on_is_kept(self):
+        self.draft(asks=[self.ask("a0001", "image", "A01", prompt="a calmer sea")])
+        self.desk.commit("films", "reel", {})                              # version 2 holds the ask
+
+        def runner(argv, env, log):
+            if argv[1] == "studio.produce":     # meanwhile, on the site: a note on the film, saved as version 3
+                e = F.clean_edits(self.edits_of())
+                e["film"] = {"note": "the sea is too dark"}
+                e["asks"].append(self.ask("a0009", "music", "M1", prompt="guqin alone"))
+                self.desk.save("films", "reel", {"edits": e, "base": 2})
+                self.desk.commit("films", "reel", {})
+            return RunTest.runner(self, argv, env, log)
+        self.runner = runner
+        out, said = self.apply(yes=True, render=False)
+        self.assertEqual((out["saved"], self.st.latest_number("films", "reel")), (4, 4))
+        e = self.edits_of(4)
+        self.assertEqual(e["film"], {"note": "the sea is too dark"})
+        self.assertEqual([(a["id"], a.get("done")) for a in e["asks"]], [("a0001", 4), ("a0009", None)])
+        self.assertIn("version 3 was saved while this ran: its notes are kept", said)
+        self.assertNotIn("note: saved as version", said)
+        # a version that changed the film itself meanwhile: this run is not saved over it, its folder is kept
+        self.draft(**{**self.edits_of(4), "asks": [self.ask("a0002", "image", "A02", prompt="a later banquet")]})
+
+        def runner2(argv, env, log):
+            if argv[1] == "studio.produce":
+                rec = self.st.record("films", "reel")
+                self.st.write_version("films", "reel", {"layout": rec["layout"], "files": rec["files"],
+                                                        "renders": rec["renders"],
+                                                        "records": {**rec["records"], "notes/other.md": "x"}},
+                                      rec["version"], by="test", what="another machine")
+            return RunTest.runner(self, argv, env, log)
+        self.runner = runner2
+        out, said = self.apply(draft=True, yes=True, render=False)
+        self.assertIsNone(out["saved"])
+        self.assertIn("this run was not saved", out["notSaved"])
+        self.assertEqual(self.st.latest_number("films", "reel"), 5)
+        self.assertTrue(os.path.isdir(out["folder"]))
+
+    def test_a_draft_changed_while_its_run_goes_on_keeps_its_changes(self):
+        self.draft(asks=[self.ask("a0001", "image", "A01", prompt="a calmer sea")])
+
+        def runner(argv, env, log):
+            if argv[1] == "studio.produce":     # the page keeps saving the draft
+                d, gen = self.desk.draft_of("films", "reel")
+                self.desk.save("films", "reel", {"edits": {**d["edits"], "film": {"note": "later"}}, "draftGen": gen})
+            return RunTest.runner(self, argv, env, log)
+        self.runner = runner
+        out, said = self.apply(draft=True, yes=True, render=False)
+        self.assertEqual(out["saved"], 2)
+        d, _ = self.desk.draft_of("films", "reel")
+        self.assertEqual((d["base"], d["edits"]["film"], [a.get("done") for a in d["edits"]["asks"]]),
+                         (2, {"note": "later"}, [2]))
+
+    def test_a_run_with_nothing_it_can_send_saves_nothing(self):
+        from studio.webapp.apply import main
+        self.draft(asks=[self.ask("a0001", "image", "A02", route="local:flux-2-klein-4b"),
+                         self.ask("a0002", "speech", "u01", route="runway:gemini-3.8-flash-tts")])
+        report = os.path.join(self.tmp, "report.json")
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = main(["films/reel", "--draft", "--work", self.tmp, "--yes", "--report", report], store=self.st)
+        self.assertIn("nothing to save", said.getvalue())
+        with open(report, encoding="utf-8") as f:
+            got = json.load(f)
+        self.assertEqual((code, got["exit"], got["saved"], got["nothing"]), (0, 0, None, True))
+        self.assertEqual(len(got["local"]), 2)
+        self.assertIn("connected tool or a person", got["local"][1])
+        self.assertEqual(self.st.latest_number("films", "reel"), 1)
+        self.assertEqual(self.desk.draft_of("films", "reel")[0]["state"], "open")      # the asks stay asked
+        self.assertEqual([f for f in os.listdir(self.tmp) if f.startswith("films_")], [])
+
+    def test_an_ask_that_cannot_run_is_skipped_and_the_rest_run(self):
+        from studio.webapp import desk as D
+        self.draft(asks=[self.ask("a0001", "speech", "u01", delivery="slower"),       # no voice for libai anywhere
+                         self.ask("a0002", "music", "M2", route="gemini:lyria-3-clip-preview"),   # 30 s; M2 runs 33
+                         self.ask("a0003", "image", "A04"),                            # A04 reuses A02's pictures
+                         self.ask("a0004", "image", "A01", prompt="a calmer sea")])
+        out, said = self.apply(draft=True)
+        self.assertEqual([r["request"] for r in out["requests"]], ["image:A01"])
+        why = {s["ask"]: s["why"] for s in out["skipped"]}
+        self.assertEqual(set(why), {"a0001", "a0002", "a0003"})
+        self.assertIn("u01): Gemini 3.8 Flash TTS needs a voice for libai; none is set in this version", why["a0001"])
+        self.assertIn("makes 30 seconds; the cue runs 33", why["a0002"])
+        self.assertIn("the film makes no key frame A04", why["a0003"])
+        self.assertIn("skipped: ask a0001", said)
+        # a voice the film's family used on that route (an experiment's production.json) is taken, and said so
+        self.st.write_version("experiments", "reel_voices", {
+            "layout": "work", "files": {}, "renders": {}, "records": {"production.json": json.dumps(
+                {"speech_model": ROUTE["speech"], "voices": {"libai": "Kore"}})}}, 0, by="test", what="voices",
+            parent={"area": "films", "film": "reel", "version": 1})
+        D._EXPS.clear()
+        out, said = self.apply(draft=True, yes=True)
+        self.assertEqual([r["request"] for r in out["requests"]], ["speech:u01_t2", "image:A01"])
+        self.assertIn("libai speaks in Kore on gemini:gemini-3.8-flash-tts, as in experiments/reel_voices@1", said)
+        first = self.produce_calls()[0][1]
+        self.assertEqual(first["voices"], {"libai": "Kore"})
+        asks = {a["id"]: a.get("done") for a in self.edits_of()["asks"]}
+        self.assertEqual(asks, {"a0001": 2, "a0002": None, "a0003": None, "a0004": 2})
+
+    def test_one_bad_ask_never_stops_the_notes_being_kept(self):
+        got = self.draft(film={"note": "keep this"},
+                         asks=[self.ask("a0001", "sheet", "deer"),                     # no prompt: kept, skipped later
+                               self.ask("a0002", "image", "A01", takes=7),             # not an ask: left out
+                               self.ask("a0003", "image", "A01", route="fal:gone-model"),   # renamed route: kept
+                               self.ask("a0004", "image", "A01", route="fal:gone-model", done=1)])
+        self.assertTrue(got["changed"])
+        self.assertEqual(len(got["warnings"]), 2)
+        self.assertTrue(any("a0002: takes must be 1 to 4: left out" in w for w in got["warnings"]))
+        self.assertTrue(any("a0003" in w and "not in studio/models.toml" in w for w in got["warnings"]))
+        d, _ = self.desk.draft_of("films", "reel")
+        self.assertEqual((d["edits"]["film"], [a["id"] for a in d["edits"]["asks"]]),
+                         ({"note": "keep this"}, ["a0001", "a0003", "a0004"]))
+        from studio.webapp import stages
+        est = stages.estimate(self.st.record("films", "reel"), d["edits"])
+        self.assertEqual({p["id"] for p in est["problems"]}, {"a0001", "a0003"})
+        out, said = self.apply(draft=True)
+        why = {s["ask"]: s["why"] for s in out["skipped"]}
+        self.assertIn("deer has no sheet yet", why["a0001"])
+        self.assertIn("'fal:gone-model' is not in studio/models.toml", why["a0003"])
+        self.assertEqual(out["requests"], [])
+
+    def test_tagged_shots_are_the_whole_list(self):
+        self.draft(asks=[self.ask("a0001", "sheet", "friend", prompt="a scholar in grey")],
+                   cast={"friend": {"shots": ["A01", "A05"]}, "deer": {"shots": ["A06"]}, "libai": {"shots": ["A01"]}})
+        out, said = self.apply(draft=True, yes=True, render=False)
+        self.assertEqual(out["saved"], 2)
+        self.assertIn("deer has no reference sheet", " ".join(s["why"] for s in out["skipped"]))
+        self.assertIn("A02, A03 stay drawn from Li Bai's sheet", said)
+        rec = self.st.record("films", "reel")
+        cast = json.loads(rec["records"]["production.json"])["cast"]
+        self.assertEqual(cast, {"friend": {"prompt": "a scholar in grey", "shots": ["A01", "A05"]},
+                                "libai": {"shots": ["A01"]}})
+        self.assertEqual(self.edits_of()["cast"], {"deer": {"shots": ["A06"]}})   # kept until deer has a sheet
+        view = {c["id"]: c for c in F.build(rec)["cast"]}
+        self.assertEqual(view["friend"]["tagged"], ["A01", "A05"])
+        self.assertEqual((view["libai"]["tagged"], view["libai"]["taggedByFilm"]), (["A01", "A02", "A03"], ["A02", "A03"]))
+        # the list replaces the one in effect: a shot left out is untagged, an empty list untags them all
+        self.draft(cast={"friend": {"shots": ["A05"]}})
+        self.apply(draft=True, yes=True, render=False)
+        cast = json.loads(self.st.record("films", "reel")["records"]["production.json"])["cast"]
+        self.assertEqual(cast["friend"], {"prompt": "a scholar in grey", "shots": ["A05"]})
+        self.draft(cast={"friend": {"shots": []}, "libai": {"shots": []}})
+        self.apply(draft=True, yes=True, render=False)
+        cast = json.loads(self.st.record("films", "reel")["records"]["production.json"])["cast"]
+        self.assertEqual(cast, {"friend": {"prompt": "a scholar in grey"}})
+        self.assertEqual(self.edits_of()["cast"], {})
+
+    def test_the_takes_index_is_bounded_and_the_experiments_kept_a_while(self):
+        from unittest import mock
+        from studio.webapp import desk as D
+        D._EXPS.clear()
+        part = self.desk.takes("films", "reel", records=1)
+        self.assertEqual((part["partial"], part["missing"]), (True, 1))
+        self.assertEqual({r["film"] for refs in part["slots"].values() for r in refs}, {"reel_alt"})   # newest first
+        whole = self.desk.takes("films", "reel")
+        self.assertEqual((whole["partial"], whole["missing"]), (False, 0))
+        self.assertIs(self.desk.takes("films", "reel"), whole)
+        with mock.patch.object(self.st, "history", wraps=self.st.history) as history:
+            self.desk.takes("films", "reel")
+            self.desk.related("experiments", "reel_alt")
+        self.assertEqual([c.args[0] for c in history.call_args_list], ["films", "films"])   # no experiment read again
 
 
 if __name__ == "__main__":

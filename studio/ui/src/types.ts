@@ -148,6 +148,7 @@ export interface Shot {
   takes: Take[];
   clip: Clip | null;
   voice: Voice[];
+  grade?: Cdl | null; // the grade this version's film was rendered with (production.json grade), if any
 }
 
 export interface Act {
@@ -169,6 +170,12 @@ export interface Mark {
   where: 'film' | 'clip';
   note: string;
   render?: string;
+  draw?: Stroke[]; // a note drawn on the frame
+}
+
+/** A stroke drawn on a frame: x, y, x, y, ... each from 0 to 1 across and down the picture. */
+export interface Stroke {
+  p: number[];
 }
 
 export interface ShotEdits {
@@ -179,6 +186,15 @@ export interface ShotEdits {
   marks?: Mark[];
   still_pick?: string; // a media object key from the takes index: use this take as the shot's key frame
   clip_pick?: string; // ... as the shot's clip
+  grade?: Cdl; // the shot's colour grade (ASC CDL), applied when the film is rebuilt
+}
+
+/** An ASC CDL grade: per channel (R, G, B) out = clamp(in * slope + offset) ^ power, then saturation about Rec. 709 luma. */
+export interface Cdl {
+  slope: [number, number, number];
+  offset: [number, number, number];
+  power: [number, number, number];
+  sat: number;
 }
 
 // a line, a cue, a character: a verdict, a note, and the take to use (a media object key from the takes index)
@@ -241,6 +257,8 @@ export interface RouteInfo {
   price: string; // "$0.045 / image"
   estimate: { base: number; perSecond: number; perReference: number } | null;
   local: boolean;
+  execution?: string; // 'api' | 'local' | 'agent'
+  runnable?: boolean; // the site's runner can send it (an API); local and agent routes are made with the pipeline's own commands
 }
 
 export interface VoiceTake extends Media {
@@ -321,6 +339,7 @@ export interface Character {
   sheet: Still | null; // stills/REF_<id>.png with its prompt/route
   sheets: Take[]; // earlier sheets of this version (stills/old)
   shots: string[]; // shots whose key-frame requests used the sheet
+  tagged?: string[]; // shots tagged to use the sheet in this version (production.json cast); edits.cast[id].shots replaces it
   lines: string[]; // voice lines this character speaks
   voice: string | null; // provider voice, e.g. "Charon"
 }

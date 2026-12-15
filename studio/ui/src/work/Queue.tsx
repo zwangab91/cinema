@@ -8,7 +8,9 @@ import { api, notHere } from '../api';
 import type { Ask, Edits, FilmView, RunState } from '../types';
 import { askEstimate, baseName, countPicks, cx, dropAsk, setItem, setShot, usd, when } from '../util';
 import { Chip, Empty, PageHead, SectionTitle } from './kit';
+import { Delivery } from './Delivery';
 import { kindLabel, RetakeDialog } from './RetakeDialog';
+import { Spend } from './Spend';
 import type { StageProps } from './stage';
 import type { Takes } from './takes';
 import { takeFrom } from './takes';
@@ -180,6 +182,11 @@ export function Queue(p: StageProps) {
           </ul>
         </details>
       )}
+
+      <div className="space-y-2 border-t border-hairline pt-4">
+        <Spend view={view} />
+        <Delivery view={view} />
+      </div>
     </div>
   );
 }
@@ -211,7 +218,7 @@ function JobRow({ view, a, editable, update, onOpen }: {
         </button>
       )}
       {editing && (
-        <RetakeDialog view={view} spec={{ kind: a.kind, target: a.target, prompt: promptOf(view, a), route: a.route }} existing={a}
+        <RetakeDialog view={view} spec={{ kind: a.kind, target: a.target, prompt: promptOf(view, a), delivery: a.kind === 'speech' ? view.voice.find((l) => l.id === a.target)?.delivery : null, route: a.route }} existing={a}
           update={update} onClose={() => setEditing(false)} />
       )}
     </li>
@@ -328,16 +335,16 @@ function usePicks(view: FilmView, edits: Edits, takes: Takes, openShot: (id: str
 function promptOf(view: FilmView, a: Ask): string | null {
   if (a.kind === 'image') {
     const st = view.shots.flatMap((s) => s.stills).find((x) => x.id === a.target) || view.shots.find((s) => s.id === a.target)?.stills[0];
-    return st?.prompt || st?.written || null;
+    return st?.written || st?.prompt || null;
   }
   if (a.kind === 'video') {
     const c = view.shots.find((s) => s.id === a.target)?.clip;
-    return c?.prompt || c?.written || null;
+    return c?.written || c?.prompt || null;
   }
   if (a.kind === 'music') return view.cues.find((c) => c.id === a.target)?.prompt || null;
   if (a.kind === 'sheet') {
     const c = view.cast.find((x) => x.id === a.target);
-    return c?.sheet?.prompt || c?.description || null;
+    return c?.sheet?.written || c?.sheet?.prompt || c?.description || null;
   }
   return null;
 }

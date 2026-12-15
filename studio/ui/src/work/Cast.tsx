@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { media } from '../api';
 import type { CastEdits, Character, FilmView, Still } from '../types';
 import { cx, setItem, usd, when } from '../util';
+import { ColourScript } from './ColourScript';
 import { Facts, ItemCard, statusOf } from './ItemCard';
 import { Chip, Empty, NoteField, PageHead, Prompt, Review, SectionTitle, UseTake, useMore } from './kit';
 import type { StageProps } from './stage';
@@ -38,9 +39,10 @@ export function Cast(p: StageProps) {
         </article>
       ))}
 
-      {(view.style.length > 0 || editable || edits.style.note) && (
+      {(view.style.length > 0 || editable || edits.style.note || view.shots.length > 0) && (
         <section className="space-y-2">
           <SectionTitle>The look</SectionTitle>
+          {view.shots.length > 0 && <ColourScript view={view} edits={edits} onShot={p.openShot} />}
           {view.style.map((s) => (
             <div key={s.id} className="rounded-lg border border-hairline bg-surface p-3">
               <div className="mb-1 text-[13px] font-semibold">{s.label}</div>
@@ -74,6 +76,7 @@ function CharacterCard({ c, p, onZoom }: { c: Character; p: StageProps; onZoom: 
   const used = useMemo(() => framesUsing(view, c), [view, c]);
   const [frames, more] = useMore(used, 10);
   const [tagOpen, setTagOpen] = useState(false);
+  const tagged = e?.shots ?? c.tagged ?? []; // the full list in effect: a change here replaces the version's
   const sheetKey = c.sheet?.key;
   const refs = takes.of(`image:REF_${c.id}`);
   const picked = e?.pick ? c.sheets.find((s) => s.key === e.pick) || refs.find((r) => r.key === e.pick) : undefined;
@@ -82,7 +85,7 @@ function CharacterCard({ c, p, onZoom }: { c: Character; p: StageProps; onZoom: 
   const pick = (key: string | undefined) => set({ pick: key && key !== sheetKey ? key : undefined });
   const own = new Set([...(c.sheet ? [c.sheet.key, c.sheet.url] : []), ...c.sheets.flatMap((s) => [s.key, s.url])]);
   return (
-    <ItemCard layout="side" sideClass="md:grid-cols-[220px_minmax(0,1fr)]" view={view} editable={editable} update={update}
+    <ItemCard edits={edits} layout="side" sideClass="md:grid-cols-[220px_minmax(0,1fr)]" view={view} editable={editable} update={update}
       title={<>
         <span className="font-display text-lg font-semibold">{c.name || c.id}</span>
         <span className="font-mono text-[11px] text-ink-faint">{c.id}</span>
@@ -99,8 +102,8 @@ function CharacterCard({ c, p, onZoom }: { c: Character; p: StageProps; onZoom: 
       )}
       take={shown && shown !== c.sheet ? <span className="font-mono">{shown.key.split('/').pop()}</span> : null}
       changed={!!e?.pick}
-      status={statusOf(view, edits, ['sheet'], [c.id], e?.verdict, !c.sheet)}
-      retake={{ kind: 'sheet', target: c.id, prompt: c.sheet?.prompt || c.sheet?.written || c.description, route: c.sheet?.route }}
+      status={statusOf(view, edits, ['sheet'], [c.id], e?.verdict)}
+      retake={{ kind: 'sheet', target: c.id, prompt: c.sheet?.written || c.sheet?.prompt || c.description, route: c.sheet?.route }}
       extra={
         <div>
           <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-faint">
@@ -158,14 +161,17 @@ function CharacterCard({ c, p, onZoom }: { c: Character; p: StageProps; onZoom: 
             ['Made', c.sheet?.asked ? when(c.sheet.asked) : null],
           ]} />
           {c.sheet && <Prompt label="Sheet prompt as sent" text={c.sheet.prompt || c.sheet.written} />}
-          <div>
-            <button type="button" onClick={() => setTagOpen(!tagOpen)} aria-expanded={tagOpen}
-              className="inline-flex items-center gap-1 text-[12px] text-ink-muted hover:text-ink">
-              {tagOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-              Shots that should use this sheet{e?.shots?.length ? ` (${e.shots.length} added)` : ''}
-            </button>
-            {tagOpen && <TagShots view={view} uses={c.shots} tagged={e?.shots || []} editable={editable} onChange={(s) => set({ shots: s })} />}
-          </div>
+          {c.sheet && (
+            <div>
+              <button type="button" onClick={() => setTagOpen(!tagOpen)} aria-expanded={tagOpen}
+                className="inline-flex items-center gap-1 text-[12px] text-ink-muted hover:text-ink">
+                {tagOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                Shots that should use this sheet{tagged.length ? ` (${tagged.length} tagged${e?.shots ? ', changed here' : ''})` : ''}
+              </button>
+              {tagOpen && <TagShots view={view} uses={c.shots} tagged={tagged} editable={editable}
+                onChange={(next) => set({ shots: sameSet(next, c.tagged || []) ? undefined : next })} />}
+            </div>
+          )}
           <Review label={`Note on ${c.name || c.id}`} verdict={e?.verdict} note={e?.note} editable={editable}
             onVerdict={(v) => set({ verdict: v })} onNote={(v) => set({ note: v })} placeholder="Face, age, costume, what drifts between frames…" />
         </>
@@ -173,6 +179,8 @@ function CharacterCard({ c, p, onZoom }: { c: Character; p: StageProps; onZoom: 
     />
   );
 }
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** The key frames made with a character's sheet: those whose references name it, else the shots' first frames. */
 function framesUsing(view: FilmView, c: Character): { shot: string; still: Still }[] {
@@ -201,8 +209,8 @@ function TagShots({ view, uses, tagged, editable, onChange }: {
   return (
     <div className="mt-1.5 space-y-1.5 rounded-md border border-hairline bg-surface p-2">
       <p className="text-[11px] text-ink-faint">
-        <Chip tone="ink">dark</Chip> made from the sheet already; <Chip tone="amber">amber</Chip> added here: the sheet joins their key
-        frames' references when the Queue runs.
+        <Chip tone="ink">dark</Chip> made from the sheet already; <Chip tone="amber">amber</Chip> tagged: the sheet joins their key
+        frames' references the next time they are retaken. Click to tag or untag.
       </p>
       {view.acts.map((a) => (
         <div key={a.id}>

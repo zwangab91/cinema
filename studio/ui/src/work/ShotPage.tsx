@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { media } from '../api';
 import type { Edits, FilmView, Mark, Shot, Still, TakeRef } from '../types';
 import { baseName, clock, cx, setShot, usd, when } from '../util';
+import { Grade } from './Grade';
 import { Facts, ItemCard, statusOf } from './ItemCard';
 import { Prompt, UseTake } from './kit';
 import { frameOf, seekFrame, useFrameClock, useStepKeys, VideoStage } from './player';
@@ -128,7 +129,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
             <FrameCard key={s.key} s={s} shot={shot} p={{ view, edits, editable, update, takes }} onZoom={setZoom} />
           ))}
 
-          <ItemCard layout="stack" view={view} editable={editable} update={update}
+          <ItemCard edits={edits} layout="stack" view={view} editable={editable} update={update}
             title={<span className="text-[13px] font-semibold">Clip</span>}
             media={clipShown ? (
               <div className="space-y-2">
@@ -145,7 +146,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
             take={clipPicked ? <span className="font-mono">{clipPicked.take || baseName(clipPicked.key)}</span> : null}
             changed={!!se.clip_pick}
             status={statusOf(view, edits, ['video'], [shot.id], se.verdict)}
-            retake={{ kind: 'video', target: shot.id, prompt: se.video_prompt || shot.clip?.prompt || shot.clip?.written, route: shot.clip?.route }}
+            retake={{ kind: 'video', target: shot.id, prompt: se.video_prompt || shot.clip?.written || shot.clip?.prompt, route: shot.clip?.route }}
             others={() => (
               <TakeRefs view={view} takes={takes} slots={[`video:${shot.id}`]} as="video" skip={new Set(shot.clip ? [shot.clip.key, shot.clip.url] : [])}
                 inUse={(k) => !se.clip_pick && k === shot.clip?.key} picked={se.clip_pick} editable={editable} onPick={pickClip} limit={8} />
@@ -166,6 +167,8 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
               </>
             ) : <p className="text-ink-faint">No clip in this version.</p>}
           />
+
+          <Grade view={view} shot={shot} edits={edits} editable={editable} update={update} />
 
           {shot.voice.length > 0 && (
             <section>
@@ -193,7 +196,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
                   ['Spoken on camera', shot.spoken ? String(shot.spoken) : null],
                   ['Atmosphere', shot.atmosphere.join(', ')],
                   ['Ambience', shot.ambience.join(', ')],
-                  ['Effects', shot.effects.join(', ')],
+                  ['Effects', [...new Set(shot.effects.map((e) => (Array.isArray(e) ? String(e[0]) : String(e))))].join(', ')],
                 ]} />
               </div>
             </details>
@@ -237,7 +240,7 @@ function FrameCard({ s, shot, p, onZoom }: {
   const pick = (key: string | undefined) => update((e) => setShot(e, shot.id, { still_pick: key && key !== s.key ? key : undefined }));
   const isUsed = (key: string) => !se.still_pick && key === s.key;
   return (
-    <ItemCard layout="side" view={view} editable={editable} update={update}
+    <ItemCard edits={edits} layout="side" view={view} editable={editable} update={update}
       title={<>
         <span className="text-[13px] font-semibold">Key frame</span>
         <span className="font-mono text-[12px] text-ink-muted">{s.id}</span>
@@ -251,7 +254,7 @@ function FrameCard({ s, shot, p, onZoom }: {
       take={picked ? <span className="font-mono">{baseName(picked.key)}</span> : s.reused ? <span>reuses {s.reused}</span> : null}
       changed={!!picked}
       status={statusOf(view, edits, ['image'], [s.id, shot.id], se.verdict)}
-      retake={{ kind: 'image', target: s.id, prompt: se.still_prompt || s.prompt || s.written, route: s.route }}
+      retake={{ kind: 'image', target: s.id, prompt: se.still_prompt || s.written || s.prompt, route: s.route }}
       others={() => (
         <div className="space-y-3">
           {aside.length > 0 && (

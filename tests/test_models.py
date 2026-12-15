@@ -474,8 +474,9 @@ class Asked(Studio):
         self.allow(prompts={"image:A01": "a calm sea at first light", "music:M1": "guqin alone"},
                    deliveries={"friend": "warmly, as to an old friend", "u01_t0": "slowly"})
         after = {r.id: r for r in self.plan().requests}
-        self.assertEqual(after["image:A01"].prompt, "a calm sea at first light")
-        self.assertEqual(after["music:M1_s1"].prompt, "guqin alone")
+        # the written text is given: the look's lead, the shot's grade and the tail stay around it
+        self.assertEqual(after["image:A01"].prompt, f"{stills.LEAD} A calm sea at first light. Natural light. {stills.TAIL}")
+        self.assertEqual(after["music:M1_s1"].prompt, "guqin alone")     # a local route: the prompt is the cue's own
         self.assertEqual(after["speech:friend_t0"].settings["delivery"], "warmly, as to an old friend")
         self.assertEqual(after["speech:u01_t0"].settings["delivery"], "slowly")
         made = {i: {"sha256": "0" * 64} for i in before} | {"part:libai_intro": {"sha256": "0" * 64}}
@@ -497,7 +498,7 @@ class Asked(Studio):
         self.assertEqual((sheet.prompt, sheet.references, sheet.settings["aspect_ratio"]),
                          ("a scholar in a grey robe", (), "1:1"))
         self.assertEqual(plan.slots["image:REF_friend"], "stills/REF_friend.png")
-        self.assertEqual(plan.request("image:REF_libai").prompt, "an older poet, white-haired")
+        self.assertEqual(plan.request("image:REF_libai").prompt, stills.REF_PROMPT.format(who="an older poet, white-haired"))
         self.assertEqual(plan.request("image:A01").references, ("image:REF_friend",))
         self.assertEqual(plan.request("image:A05").references, ("image:REF_libai",))
         self.assertEqual(plan.request("image:A02").references, ("image:REF_libai",))     # film.py's own tag stays
@@ -511,6 +512,31 @@ class Asked(Studio):
         self.allow(cast={"Deer!": {"prompt": "x"}})
         with self.assertRaises(FilmError):
             self.plan()
+
+    def test_a_prompt_asked_again_keeps_what_the_plan_puts_around_the_written_one(self):
+        """A retake's prompt is the written text (a shot's still text, a cue's prompt, a clip's prompt, who a character
+        is): sent, it keeps the lead and tail, the cue's tempo, key and 'Instrumental only', and a line said on camera."""
+        self.choose(music_model="gemini:lyria-3-pro-preview", clip_model="fal:seedance-2.5-reference")
+        built = {r.id: r.prompt for r in self.plan().requests}
+        self.assertTrue(built["music:M1_s1"].endswith("Tempo 56 BPM, in D minor. Instrumental only, no vocals."))
+        self.allow(prompts={"music:M1": "guqin alone, slower", "music:M2_s1": "drums only. Tempo 72 BPM, in D major. "
+                            "Instrumental only, no vocals.", "video:A03": "The poet raises his cup to his friends.",
+                            "image:A02b": "he drops his cup", "image:A05b": "the gate is half open"})
+        after = {r.id: r.prompt for r in self.plan().requests}
+        self.assertEqual(after["music:M1_s1"], "guqin alone, slower. Tempo 56 BPM, in D minor. Instrumental only, no vocals.")
+        self.assertEqual(after["music:M2_s1"], "drums only. Tempo 72 BPM, in D major. Instrumental only, no vocals.")  # once
+        said = planning.SPEAKING.format("诸君，且听我一梦。")
+        self.assertTrue(built["video:A03"].endswith(said))
+        self.assertEqual(after["video:A03"], "The poet raises his cup to his friends. " + said)
+        self.assertEqual(after["image:A02b"], stills.POSE_LEAD + "He drops his cup. " + stills.POSE_TAIL)
+        self.assertEqual(after["image:A05b"], stills.EDIT_LEAD + "The gate is half open. " + stills.POSE_TAIL)
+        # the written text of every key frame, wrapped, is the prompt the plan builds: nothing changes for a retake
+        # asked with the prompt as it was written
+        for name, prompt, shot in stills.jobs(self.film):
+            written = (self.film.LIBAI if name == "REF_libai" else shot["still"] if not shot.get("edit_of")
+                       else (shot.get("pose2") or shot.get("pre2") or [shot.get("strike")])[0])
+            self.assertEqual(planning._still_wrap(self.film, name, shot)(written), prompt, name)
+            self.assertEqual(planning._still_wrap(self.film, name, shot)(prompt), prompt, name)   # a whole prompt kept
 
     def test_a_cues_level_set_by_the_maker_is_the_one_the_timeline_carries(self):
         self.assertEqual([m["gain"] for m in timeline.build(self.film)["music"]], [0.0, 0.0])

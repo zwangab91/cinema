@@ -9,7 +9,7 @@ import { Facts, ItemCard, statusOf } from './ItemCard';
 import { Chip, Empty, Review, UseTake } from './kit';
 import type { StageProps } from './stage';
 import { AudioTake, TakeRefs } from './TakeRefs';
-import { useTakesOnOpen } from './takes';
+import { reusedTake, takeFrom, useTakesOnOpen } from './takes';
 
 /** Words heard wrong in the take in use (the transcription check), with no verdict to say otherwise. */
 export const misheard = (l: VoiceLine) => !!(l.takes.find((t) => t.chosen) || l.takes[0])?.wrong;
@@ -72,15 +72,19 @@ function LineCard({ l, p }: { l: VoiceLine; p: StageProps }) {
   const set = (patch: Partial<ItemEdits>) => update((x) => setItem(x, 'voice', l.id, patch));
   const chosen = l.takes.find((t) => t.chosen) || l.takes[0];
   const refs = takes.of(`speech:${l.id}`);
+  // a version that reused another version's lines has no takes of its own: the take that version chose is the one in use
+  const inherited = l.takes.length ? undefined : reusedTake(refs);
+  const newest = l.takes.length || inherited ? undefined : refs[0]; // none chosen where they were made: the newest, named as such
+  const used = chosen?.key ?? inherited?.key;
   const picked = e?.pick ? l.takes.find((t) => t.key === e.pick) || refs.find((r) => r.key === e.pick) : undefined;
-  const shown = picked || chosen;
+  const shown = picked || chosen || inherited || newest;
   const shownName = shown ? ('take' in shown && shown.take) || shown.key.split('/').pop() : '';
-  const pick = (key: string | undefined) => set({ pick: key && key !== chosen?.key ? key : undefined });
-  const isUsed = (key: string) => !e?.pick && key === chosen?.key;
+  const pick = (key: string | undefined) => set({ pick: key && key !== used ? key : undefined });
+  const isUsed = (key: string) => !e?.pick && key === used;
   const speaker = view.cast.find((c) => c.id === l.speaker);
   const own = new Set(l.takes.flatMap((t) => [t.key, t.url]));
   return (
-    <ItemCard layout="row" view={view} editable={editable} update={update}
+    <ItemCard edits={edits} layout="row" view={view} editable={editable} update={update}
       title={<>
         <span className="font-mono text-[12px] font-semibold">{l.id}</span>
         <span className="text-[12px] text-ink-muted">{speaker?.name || l.speaker}</span>
@@ -92,11 +96,11 @@ function LineCard({ l, p }: { l: VoiceLine; p: StageProps }) {
       media={shown
         ? <audio controls preload="none" src={media(shown.url)} className="h-8 w-full" aria-label={`Play ${l.id}`} />
         : <p className="text-[12px] text-ink-faint">No take yet.</p>}
-      take={shown ? <span className="font-mono">{shownName}</span> : null}
+      take={shown ? <span className="font-mono">{shownName}{shown === inherited && inherited ? <span className="font-sans"> · chosen in {takeFrom(view, inherited)}</span> : null}{shown === newest && newest ? <span className="font-sans"> · from {takeFrom(view, newest)}, which chose none</span> : null}</span> : null}
       badge={shown === chosen ? heardBadge(chosen) : null}
       changed={!!e?.pick}
-      status={statusOf(view, edits, ['speech'], [l.id], e?.verdict, misheard(l) || !l.takes.length)}
-      retake={{ kind: 'speech', target: l.id, delivery: l.delivery || chosen?.delivery, route: chosen?.route }}
+      status={statusOf(view, edits, ['speech'], [l.id], e?.verdict, misheard(l) || (!shown && (takes.state === 'ready' || takes.state === 'error')))}
+      retake={{ kind: 'speech', target: l.id, delivery: l.delivery || chosen?.delivery, route: chosen?.route ?? inherited?.route }}
       others={() => (
         <div className="space-y-3">
           {l.takes.length > 0 && (
@@ -123,7 +127,7 @@ function LineCard({ l, p }: { l: VoiceLine; p: StageProps }) {
             ['Heard', chosen?.heard],
             ['Checked', chosen?.of != null ? `${chosen.wrong ?? 0} of ${chosen.of} syllables wrong` : null],
             ['Speed', chosen?.rate != null ? `${chosen.rate.toFixed(1)} syllables/s${chosen.tempo && chosen.tempo !== 1 ? ` · tempo ×${chosen.tempo.toFixed(2)}` : ''}` : null],
-            ['Model', chosen?.route],
+            ['Model', chosen?.route ?? inherited?.route],
             ['Voice', chosen?.voice || speaker?.voice],
             ['Cost', chosen?.cost != null ? usd(chosen.cost) : null],
             ['Made', chosen?.asked ? when(chosen.asked) : null],

@@ -399,14 +399,20 @@ def cast(rec: dict, source: str | None, shots_out: list, lines: list, jinfo: dic
                 earlier.append({"key": k, "url": F.media_link(e["object"]), "bytes": int(e.get("bytes") or 0),
                                 "frame": f"REF_{cid}"})
         used = users.get(cid)
+        own = {sid for sid, kw in flags.items() if kw.get("libai")} if cid == "libai" else set()
         if used is None and cid == "libai":
-            used = {sid for sid, kw in flags.items() if kw.get("libai")}
-        tagged = [s for s in (tags.get(cid) or {}).get("shots") or [] if isinstance(s, str)]
+            used = own
+        # the shots whose key frames are drawn from the sheet in this version: PRODUCTION cast (production.json, where
+        # the site's runs put them), and for Li Bai also the shots film.py draws from his (taggedByFilm, which the
+        # site cannot untag)
+        given = {s for s in (tags.get(cid) or {}).get("shots") or [] if isinstance(s, str)}
+        tagged = [s for s in shot_ids if s in given | own] + sorted((given | own) - set(shot_ids))
         description = (tags.get(cid) or {}).get("prompt") or (F.literal(source, "LIBAI") if cid == "libai" else None)
         out.append({"id": cid, "name": "Li Bai" if cid == "libai" else cid.replace("_", " ").capitalize(),
                     "description": description, "sheet": sheet, "sheets": earlier,
                     "shots": [s for s in shot_ids if s in (used or set())],
-                    "tagged": tagged, "lines": [ln["id"] for ln in lines if ln["speaker"] == cid],
+                    "tagged": tagged, "taggedByFilm": [s for s in shot_ids if s in own],
+                    "lines": [ln["id"] for ln in lines if ln["speaker"] == cid],
                     "voice": voices.get(cid) if isinstance(voices.get(cid), str) else None})
     return out
 
@@ -467,6 +473,11 @@ def price_text(r) -> str:
     return " + ".join(bits) or f"{money(0)}"
 
 
+def runnable(route) -> bool:
+    """Whether the site's runner sends a route's requests itself (studio.produce, execution "api")."""
+    return route.execution == "api"
+
+
 def routes() -> list[dict]:
     """Every route of the catalog (studio/models.toml), cheapest first within each job."""
     try:
@@ -477,10 +488,13 @@ def routes() -> list[dict]:
     out = []
     for name, r in cat.items():
         priced = r.local or r.base is not None or r.per_second is not None
+        # runnable: the site's runner (studio/webapp/apply.py) sends it itself; a local route is made by one of the
+        # studio's own steps, an agent route by a connected tool or a person (studio.produce --handoff, import)
         out.append({"id": name, "kind": r.capability, "name": r.credit or r.native_model, "price": price_text(r),
                     "estimate": ({"base": r.base or 0.0, "perSecond": r.per_second or 0.0,
                                   "perReference": r.per_reference or 0.0} if priced else None),
-                    "local": r.local, "unit": r.unit, "execution": r.execution, "maxRefs": r.max_refs,
+                    "local": r.local, "runnable": runnable(r), "unit": r.unit, "execution": r.execution,
+                    "maxRefs": r.max_refs,
                     "minSeconds": r.min_seconds or None, "maxSeconds": r.max_seconds or None})
     order = {k: i for i, k in enumerate(("image", "video", "speech", "music"))}
     out.sort(key=lambda x: (order.get(x["kind"], 9), not x["local"], x["id"]))
@@ -508,13 +522,19 @@ def estimate(rec: dict, edits: dict) -> dict:
     music = {m.get("id"): m for m in timeline.get("music") or [] if isinstance(m, dict)}
     source = F.film_source(rec, F.repo_film_dir(rec.get("film") or ""))
     flags = F.shot_calls(source)
-    rows, totals, unpriced = [], {}, []
+    production = F.rj(rec, "production.json") or {}
+    drawn = {k for k, c in ((production.get("cast") or {}) if isinstance(production, dict) else {}).items()
+             if isinstance(c, dict) and c.get("prompt")} | {"libai"}
+    rows, totals, unpriced, problems = [], {}, [], []
     for a in edits["asks"]:
         if a.get("done"):
             continue
         r = cat.get(a["route"])
         if r is None:
+            problems.append({"id": a["id"], "why": F.ask_warning(a) or f"{a['route']} is not in studio/models.toml"})
             continue
+        if a["kind"] == "sheet" and not a.get("prompt") and a["target"] not in drawn:
+            problems.append({"id": a["id"], "why": f"{a['target']} has no sheet prompt yet: give the ask one"})
         seconds, refs = 0.0, 0
         target = a["target"]
         if a["kind"] == "video":
@@ -533,9 +553,13 @@ def estimate(rec: dict, edits: dict) -> dict:
         n = a.get("takes", 1)
         row = {"id": a["id"], "kind": a["kind"], "target": target, "route": r.name, "requests": n,
                "seconds": seconds or None, "references": refs, "unit": r.unit, "local": r.local,
-               "each": each, "total": None if each is None else round(each * n, 6)}
+               "runnable": runnable(r), "each": each, "total": None if each is None else round(each * n, 6)}
         if r.local:
             row["total"] = 0.0
+        elif not runnable(r):
+            row["total"] = None     # not sent by the runner: no estimate counted
+            rows.append(row)
+            continue
         elif each is None:
             unpriced.append(a["id"])
         else:
@@ -545,9 +569,9 @@ def estimate(rec: dict, edits: dict) -> dict:
     picks = sum(1 for x in [*edits["voice"].values(), *edits["cues"].values(), *edits["cast"].values()]
                 if x.get("pick")) + sum(bool(s.get("still_pick")) + bool(s.get("clip_pick"))
                                          for s in edits["shots"].values())
-    return {"asks": rows, "totals": totals, "total": usd, "unpriced": unpriced, "picks": picks,
+    return {"asks": rows, "totals": totals, "total": usd, "unpriced": unpriced, "problems": problems, "picks": picks,
             "levels": sum(1 for c in edits["cues"].values() if "gain" in c),
-            "tags": sum(1 for c in edits["cast"].values() if c.get("shots"))}
+            "tags": sum(1 for c in edits["cast"].values() if "shots" in c)}
 
 
 # ------------------------------------------------------------------------------------------------ the view

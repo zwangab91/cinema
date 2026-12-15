@@ -46,6 +46,7 @@ interface Props {
   details: () => ReactNode;
   extra?: ReactNode; // always shown, under the top (e.g. the frames a sheet made)
   view: FilmView;
+  edits: Edits; // a retake already queued for the item is reopened, not added twice
   editable: boolean;
   update: (fn: (e: Edits) => Edits) => void;
   className?: string;
@@ -56,6 +57,7 @@ export function ItemCard(p: Props) {
   const [open, setOpen] = useState<'others' | 'details' | null>(null);
   const [retaking, setRetaking] = useState(false);
   const flip = (w: 'others' | 'details') => setOpen(open === w ? null : w);
+  const queued = p.retake ? p.edits.asks.some((a) => !a.done && a.kind === p.retake!.kind && a.target === p.retake!.target) : false;
   const takeLine = (p.take || p.badge || p.changed) && (
     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
       {p.take}
@@ -73,7 +75,7 @@ export function ItemCard(p: Props) {
       {p.editable && p.retake && (
         <button type="button" onClick={() => setRetaking(true)}
           className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface px-2 py-1 text-[12px] font-semibold hover:bg-muted">
-          <RefreshCw size={12} /> Retake…
+          <RefreshCw size={12} /> {queued ? 'Retake (queued)…' : 'Retake…'}
         </button>
       )}
       <button type="button" aria-expanded={open === 'details'} onClick={() => flip('details')}
@@ -125,7 +127,8 @@ export function ItemCard(p: Props) {
       {open === 'others' && <div className="border-t border-hairline bg-canvas p-3">{p.others()}</div>}
       {open === 'details' && <div className="space-y-3 border-t border-hairline bg-canvas p-3 text-[12px]">{p.details()}</div>}
       {retaking && p.retake && (
-        <RetakeDialog view={p.view} spec={p.retake} update={p.update} onClose={() => setRetaking(false)} />
+        <RetakeDialog view={p.view} spec={p.retake} update={p.update} onClose={() => setRetaking(false)}
+          existing={p.edits.asks.find((a) => !a.done && a.kind === p.retake!.kind && a.target === p.retake!.target)} />
       )}
     </div>
   );

@@ -131,7 +131,13 @@ def build(film):
 
     # music cues span their shots; a cue's level is film.CUES' unless the maker set another (production.json cue_gain)
     from . import plan
-    levels = plan.production(film)["cue_gain"]
+    prod = plan.production(film)
+    levels = prod["cue_gain"]
+    # a shot's colour grade (production.json grade, an ASC CDL set from the studio site) goes with it to studio.edit
+    for s in tl["shots"]:
+        g = prod.get("grade", {}).get(s["id"])
+        if g:
+            s["grade"] = g
     start = {s["id"]: s["start"] for s in tl["shots"]}
     end = {s["id"]: s["start"] + s["dur"] for s in tl["shots"]}
     start["CREDITS"], end["CREDITS"] = tl["credits"]["t0"], tl["duration"]

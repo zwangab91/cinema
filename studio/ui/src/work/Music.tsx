@@ -2,7 +2,7 @@
 // take in use (play it alone, or with the picture), its rating, "Use another take" and "Retake…"; mood, prompt, tempo,
 // fades, level and the other ratings are in Details. "With picture" plays the render muted with the take placed at the
 // cue's span, its fades and level (set it there while listening), and the voice parts in that span, in step.
-import { Clapperboard, Music2, X } from 'lucide-react';
+import { Clapperboard, FileSpreadsheet, Music2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { media } from '../api';
 import type { Cue, CueEdits, CueTake, Edits, FilmView, Media } from '../types';
@@ -11,7 +11,7 @@ import { Facts, ItemCard, statusOf } from './ItemCard';
 import { Chip, Empty, Prompt, Review, UseTake } from './kit';
 import type { StageProps } from './stage';
 import { AudioTake, TakeRefs } from './TakeRefs';
-import { useTakesOnOpen } from './takes';
+import { reusedTake, takeFrom, useTakesOnOpen, type Takes } from './takes';
 
 interface Span { id: string; t0: number; t1: number; fin: number; fout: number }
 interface Part { key: string; url: string; t: number; dur: number; id: string }
@@ -19,6 +19,45 @@ interface Heard { cue: string; key: string; url: string; label: string }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 const db = (g: number) => `${g > 0 ? '+' : g < 0 ? '−' : ''}${fmt(Math.abs(g))} dB`;
+
+/** SMPTE-style timecode, hours:minutes:seconds:frames, as cue sheets write it. */
+function tc(t: number, fps: number): string {
+  const f = Math.max(0, Math.round(t * fps));
+  const s = Math.floor(f / fps);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(f % fps)}`;
+}
+
+/** The music cue sheet: one row per cue with the take in use (picked here, else chosen), where it plays, and what made it.
+ *  Use is BI (background instrumental) for every cue, the usual code for score; change it in the spreadsheet where a cue
+ *  is a main or end title. */
+export function cueSheet(view: FilmView, edits: Edits, takes: Takes): string {
+  const fps = view.fps || 24;
+  const rows: (string | number)[][] = [['Cue', 'Title / mood', 'In', 'Out', 'Duration', 'Use', 'Take', 'Model', 'Rights', 'Notes']];
+  for (const c of view.cues) {
+    const e = edits.cues[c.id];
+    const refs = takes.of(`music:${c.id}`);
+    const chosen = c.takes.find((t) => t.chosen) || c.takes[0] || (c.takes.length ? undefined : reusedTake(refs));
+    const key = e?.pick || chosen?.key;
+    const own = c.takes.find((t) => t.key === key);
+    const ref = refs.find((r) => r.key === key);
+    const route = own?.route || ref?.route;
+    const model = view.routes.find((r) => r.id === route)?.name || route || '';
+    const dur = Math.round(c.t1 - c.t0);
+    rows.push([c.id, c.mood || '', tc(c.t0, fps), tc(c.t1, fps), `${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}`, 'BI',
+      key ? (own?.take || key.split('/').pop() || key) : '', model, model ? `Generated with ${model}: see its terms of use` : '', e?.note || '']);
+  }
+  const cell = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  return '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+function saveText(name: string, text: string, type: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 /** The voice parts of the cut: from the lines (voice) when the view has them, else from the shots. */
 function voiceParts(view: FilmView): Part[] {
@@ -61,6 +100,15 @@ export function Music(p: StageProps) {
   if (!spans.length) return <Empty>The score's cues and their takes appear here; this version's record has none.</Empty>;
   return (
     <div className="space-y-4">
+      {view.cues.length > 0 && (
+        <div className="flex justify-end">
+          <button type="button" title="One row per cue: in, out, duration, use, the take in use and the model that made it"
+            onClick={() => saveText(`${view.film}-v${view.version}-cue-sheet.csv`, cueSheet(view, edits, takes), 'text/csv')}
+            className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface px-2 py-1 text-[11px] font-semibold hover:bg-muted">
+            <FileSpreadsheet size={12} /> Cue sheet (.csv)
+          </button>
+        </div>
+      )}
       <CueLane view={view} spans={spans} parts={parts} edits={edits.cues} sel={heard?.cue || item} head={head}
         onCue={(id) => cards.current[id]?.scrollIntoView({ block: 'start', behavior: 'smooth' })}
         onSeek={(t) => (heard ? setSeek({ t, n: Date.now() }) : undefined)} />
@@ -172,12 +220,16 @@ function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: He
   const set = (patch: Partial<CueEdits>) => update((x) => setItem(x, 'cues', c.id, patch));
   const chosen = c.takes.find((t) => t.chosen) || c.takes[0];
   const refs = takes.of(`music:${c.id}`);
+  // a version that reused another version's score has no takes of its own: show the take that version chose
+  const inherited = c.takes.length ? undefined : reusedTake(refs);
+  const newest = c.takes.length || inherited ? undefined : refs[0]; // none chosen where they were made: the newest, named as such
+  const used = chosen?.key ?? inherited?.key;
   const picked: (Media & { take?: string }) | undefined =
     e?.pick ? c.takes.find((t) => t.key === e.pick) || refs.find((r) => r.key === e.pick) : undefined;
-  const shown = picked || chosen;
+  const shown = picked || chosen || inherited || newest;
   const name = (t: Media & { take?: string }) => t.take || t.key.split('/').pop() || t.key;
-  const pick = (key: string | undefined) => set({ pick: key && key !== chosen?.key ? key : undefined });
-  const isUsed = (key: string) => !e?.pick && key === chosen?.key;
+  const pick = (key: string | undefined) => set({ pick: key && key !== used ? key : undefined });
+  const isUsed = (key: string) => !e?.pick && key === used;
   const gain = e?.gain ?? c.gain;
   const hear = (t: Media & { take?: string }) => onAudition({ cue: c.id, key: t.key, url: t.url, label: name(t) });
   const own = new Set(c.takes.flatMap((t) => [t.key, t.url]));
@@ -190,7 +242,7 @@ function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: He
     </button>
   );
   return (
-    <ItemCard layout="row" view={view} editable={editable} update={update}
+    <ItemCard edits={edits} layout="row" view={view} editable={editable} update={update}
       title={<>
         <span className="font-mono text-[13px] font-semibold">{c.id}</span>
         {c.mood && <span className="text-[13px]">{c.mood}</span>}
@@ -202,11 +254,11 @@ function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: He
           {withPicture(shown)}
         </div>
       ) : <p className="text-[12px] text-ink-faint">No take yet.</p>}
-      take={shown ? <span className="font-mono">{name(shown)}</span> : null}
+      take={shown ? <span className="font-mono">{name(shown)}{shown === inherited && inherited ? <span className="font-sans"> · chosen in {takeFrom(view, inherited)}</span> : null}{shown === newest && newest ? <span className="font-sans"> · from {takeFrom(view, newest)}, which chose none</span> : null}</span> : null}
       badge={shown === chosen && chosen?.score != null ? <Chip>rated {fmt(chosen.score)}</Chip> : null}
       changed={!!e?.pick}
       status={statusOf(view, edits, ['music'], [c.id], e?.verdict)}
-      retake={{ kind: 'music', target: c.id, prompt: c.prompt, route: chosen?.route }}
+      retake={{ kind: 'music', target: c.id, prompt: c.prompt, route: chosen?.route ?? inherited?.route }}
       others={() => (
         <div className="space-y-3">
           {c.takes.length > 0 && (
@@ -237,7 +289,7 @@ function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: He
             ['Ratings', chosen ? ratings(chosen) : null],
             ['Feels', chosen?.feels],
             ['Hears', chosen?.hears?.length ? chosen.hears.join(', ') : null],
-            ['Model', chosen?.route],
+            ['Model', chosen?.route ?? inherited?.route],
             ['Cost', chosen?.cost != null ? usd(chosen.cost) : null],
             ['Made', chosen?.asked ? when(chosen.asked) : null],
             ['From', chosen?.from],

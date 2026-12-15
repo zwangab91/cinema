@@ -12,7 +12,8 @@
     GET  /api/run/<area>/<film>                   the film's asks and picks: their estimate, the command that runs them,
                                                   and (on a local server started with --work) the run's state and log
     POST /api/run/<area>/<film> {budget, dryRun}  run them here (python -m studio.webapp apply, in a subprocess); on
-                                                  Vercel, or without --work, 501 with the command to run instead
+                                                  Vercel, or without --work, 501 with the command to run instead.
+                                                  With no STUDIO_PASSWORD, only from this machine (403 otherwise)
     POST /api/login {password} · /api/logout
     POST /api/<act>/<area>/<film>                 save (the draft) · commit (Save Version) · discard · continue
                                                   (from version N) · rebase · restore · promote · lock
@@ -82,10 +83,15 @@ class Runs:
         self._lock = threading.Lock()
 
     def state(self, area: str, film: str) -> dict:
+        """The film's run: state (idle | running | done | failed), exit, started, finished, dryRun, command, log
+        (its last lines), from (the version it runs), version (the version it saved: set only once it has
+        finished and saved one), and from its report: nothing (nothing to save), skipped ([{ask, why}]: asks it
+        could not run), notRun (asks for routes it does not send), failedAt (the step that failed), notSaved (why
+        what it made was not saved), refused (why it did nothing), label (the saved version's)."""
         with self._lock:
             r = self._runs.get((area, film))
         if r is None:
-            return {"state": "idle", "running": False}
+            return {"state": "idle", "running": False, "version": None, "from": None}
         code = r["proc"].poll()
         if code is not None and r.get("finished") is None:
             r["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -95,9 +101,24 @@ class Runs:
                 tail.extend(line.rstrip("\n") for line in fh)
         except OSError:
             pass
+        report: dict = {}
+        if code is not None:
+            try:
+                with open(r["report"], encoding="utf-8") as fh:
+                    got = json.load(fh)
+                report = got if isinstance(got, dict) else {}
+            except (OSError, ValueError, KeyError):
+                pass
+        saved = report.get("saved")
         return {"state": "running" if code is None else "done" if code == 0 else "failed", "running": code is None,
                 "exit": code, "started": r["started"], "finished": r.get("finished"), "dryRun": r["dryRun"],
-                "command": r["command"], "log": list(tail)}
+                "command": r["command"], "log": list(tail), "from": r.get("from"),
+                "version": saved if isinstance(saved, int) and not isinstance(saved, bool) else None,
+                "nothing": bool(report.get("nothing")), "label": report.get("label"),
+                "skipped": [x for x in report.get("skipped") or [] if isinstance(x, dict)],
+                "notRun": [x for x in report.get("local") or [] if isinstance(x, str)],
+                "failedAt": report.get("failedAt"), "notSaved": report.get("notSaved"),
+                "refused": report.get("refused")}
 
     def start(self, area: str, film: str, *, draft: bool, version: int, budget: float, dry_run: bool) -> dict:
         with self._lock:
@@ -105,15 +126,16 @@ class Runs:
             if r is not None and r["proc"].poll() is None:
                 raise BadSave(409, f"{area}/{film} is being run already; wait for it to finish.", running=True)
             ref = f"{area}/{film}" + ("" if draft else f"@{version}")
-            argv = ["-m", "studio.webapp", "apply", ref, *(["--draft"] if draft else []), "--work", str(self.work),
-                    "--budget", f"{budget:g}", *([] if dry_run else ["--yes"])]
             logs = self.work / RUNS_DIR
             logs.mkdir(parents=True, exist_ok=True)
             started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             log = logs / f"{area}_{film}_{started.replace(':', '')}.log"
+            report = log.with_suffix(".json")
+            argv = ["-m", "studio.webapp", "apply", ref, *(["--draft"] if draft else []), "--work", str(self.work),
+                    "--budget", f"{budget:g}", *([] if dry_run else ["--yes"]), "--report", str(report)]
             proc = self.start_process(argv, log)
-            self._runs[(area, film)] = {"proc": proc, "log": str(log), "started": started, "dryRun": dry_run,
-                                        "command": "python " + " ".join(argv)}
+            self._runs[(area, film)] = {"proc": proc, "log": str(log), "report": str(report), "started": started,
+                                        "dryRun": dry_run, "from": version, "command": "python " + " ".join(argv)}
         return self.state(area, film)
 
 
@@ -459,7 +481,8 @@ class HostedHandler(BaseHTTPRequestHandler):
         state = self.A.runs.state(area, film)
         return self._json(200, {**state, "local": True, "estimate": p["estimate"],
                                 "command": state.get("command") or self._command(desk, area, film),
-                                "draft": p["draft"], "version": p["version"]})
+                                "draft": p["draft"], "from": state.get("from") or p["version"],
+                                "pending": p["version"]})
 
     def _run(self, area: str, film: str):
         app, desk = self.A, self.A.desk
@@ -478,6 +501,9 @@ class HostedHandler(BaseHTTPRequestHandler):
         dry = body.get("dryRun", True)
         if not isinstance(dry, bool):
             raise BadRequest("dryRun is true or false")
+        why = self._run_refusal()
+        if why:
+            return self._error(403, why, local=True)
         if not dry:
             desk.refuse_if_locked(area, film)
         if not p["todo"]:
@@ -485,7 +511,22 @@ class HostedHandler(BaseHTTPRequestHandler):
         state = app.runs.start(area, film, draft=p["draft"], version=p["version"], budget=float(budget),
                                dry_run=dry)
         return self._json(200, {**state, "local": True, "estimate": p["estimate"], "draft": p["draft"],
-                                "version": p["version"]})
+                                "pending": p["version"]})
+
+    def _run_refusal(self) -> str | None:
+        """A run spends the owner's money: with no studio password (STUDIO_PASSWORD), every visitor of this local
+        server may edit, and Host and Origin are only what a client says they are. So a run is then started only by
+        this machine itself: the socket's peer must be a loopback address."""
+        if self.A.s.edit_password:
+            return None
+        try:
+            ip = ipaddress.ip_address(self.client_address[0].split("%", 1)[0])
+        except (ValueError, IndexError, TypeError, AttributeError):
+            return "set STUDIO_PASSWORD to run from another machine"
+        if ip.is_loopback or (getattr(ip, "ipv4_mapped", None) and ip.ipv4_mapped.is_loopback):
+            return None
+        return ("Runs spend money: with no studio password set, only this machine can start one. Set "
+                "STUDIO_PASSWORD to run from another machine.")
 
     def _media(self, parts):
         name = media_name(parts)

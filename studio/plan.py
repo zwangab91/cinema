@@ -16,8 +16,11 @@ own steps (the ``local:`` routes):
 
 The studio site's asks (studio/webapp/apply.py) add four more, in production.json, each laid over key by key:
 
-    prompts={"image:B11": "..."}                 # replaces the prompt the plan builds (a request id, or a line's or
-                                                 # cue's takes: speech:u05, music:M3); part of the fingerprint
+    prompts={"image:B11": "..."}                 # replaces the written text the plan builds the prompt from (a
+                                                 # request id, or a line's or cue's takes: speech:u05, music:M3): a
+                                                 # shot's still text (the look's lead, grade and tail stay around it),
+                                                 # a cue's prompt (its tempo, key and the route's tail stay), a clip's
+                                                 # prompt (a line said on camera stays); part of the fingerprint
     deliveries={"u05": "...", "u05_t2": "..."}   # replaces how a line (or one take of it) is to be said
     cast={"friend": {"prompt": "...", "shots": ["P07"]}}   # a character's reference sheet, image:REF_<id> (1:1),
                                                  # given to the key frames of the shots tagged with it (Li Bai keeps
@@ -251,10 +254,36 @@ def sheets(data: dict) -> list[str]:
     return sorted({"libai"} | {cid for cid, c in data["cast"].items() if c.get("prompt")})
 
 
-def prompt_for(data: dict, request_id: str, built: str) -> str:
-    """The prompt a request is sent with: one given in PRODUCTION['prompts'] for it (or for its line's or cue's
-    takes), else the one the plan built."""
-    return data["prompts"].get(request_id) or data["prompts"].get(_group(request_id)) or built
+def prompt_for(data: dict, request_id: str, built: str, wrap=None) -> str:
+    """The prompt a request is sent with: the plan's own, or one given in PRODUCTION['prompts'] for it (or for its
+    line's or cue's takes). A given prompt is the written one (a shot's still text, a cue's prompt, a character):
+    wrap(text) puts around it what the plan puts around the film's own text for this request and route (the look's
+    lead and tail, a cue's tempo, key and the route's tail, a line said on camera), so a retake asked with a new
+    prompt keeps them."""
+    given = data["prompts"].get(request_id) or data["prompts"].get(_group(request_id))
+    if not given:
+        return built
+    return wrap(given) if wrap else given
+
+
+def _still_wrap(film, name: str, shot):
+    """text -> the key frame's (or Li Bai's sheet's) prompt as studio.stills builds it from its written text. A text
+    that already begins as that prompt does (a prompt as sent, kept from before) is taken as it is."""
+    from . import stills
+
+    def whole(lead, make):
+        return lambda text: text if text.startswith(lead.strip()) else make(text)
+    if name == "REF_libai":
+        lead = stills.REF_PROMPT.split("{who}")[0]
+        return whole(lead, lambda text: stills.REF_PROMPT.format(who=text))
+    if shot is None:
+        return lambda text: text
+    if name.endswith("_fix"):
+        return whole(stills.FIX_LEAD, lambda text: stills.FIX_LEAD + stills._cap(text) + ". " + stills.POSE_TAIL)
+    if shot.get("edit_of"):
+        lead = stills.POSE_LEAD if shot.get("libai") and shot.get("pose2") else stills.EDIT_LEAD
+        return whole(lead, lambda text: lead + stills._cap(text) + ". " + stills.POSE_TAIL)
+    return whole(stills.LEAD, lambda text: stills.prompt_for(film, dict(shot, still=text)))
 
 
 def route_for(film, request_id: str, data: dict | None = None) -> Route:
@@ -466,7 +495,7 @@ def build(film) -> Plan:
             routes[route.name] = _quote(route, data["prices"][route.name]) if route.name in data["prices"] else route
         return routes[route.name]
 
-    def add(kind, request_id, route, prompt, references=(), settings=None, ask=None, **check):
+    def add(kind, request_id, route, prompt, references=(), settings=None, ask=None, wrap=None, **check):
         try:
             route.validate(references=sum(r.startswith("image:") for r in references), **check)
         except FilmError as e:
@@ -477,7 +506,7 @@ def build(film) -> Plan:
                         f"PRODUCTION['overrides'][{request_id!r}] = one of {can}")
             errors.append(f"{request_id}: {e}{hint}")
         take = data["takes"].get(request_id) or data["takes"].get(_group(request_id)) or 1
-        requests.append(kind(request_id, route.name, prompt_for(data, request_id, prompt), tuple(references), take,
+        requests.append(kind(request_id, route.name, prompt_for(data, request_id, prompt, wrap), tuple(references), take,
                              settings or {}, route.version(), ask or {}))
         capability, name = request_id.split(":", 1)
         slots[request_id] = SLOTS[capability].format(name)
@@ -495,13 +524,15 @@ def build(film) -> Plan:
         rid = f"image:{name}"
         if rid not in names:
             continue    # a correction that has been taken over
+        wrap = _still_wrap(film, name, shot)
         if name == "REF_libai" and cast.get("libai", {}).get("prompt"):
-            prompt = cast["libai"]["prompt"]
+            prompt = wrap(cast["libai"]["prompt"])      # who he is: the sheet's prompt is built around it
         refs = () if shot is None else (f"image:{shot['edit_of']}",) if shot.get("edit_of") else \
             ("image:REF_libai",) if shot.get("libai") else ()
         if shot is not None and not shot.get("edit_of"):
             refs += tuple(r for r in tagged.get(shot["id"], []) if r not in refs)
-        add(ImageRequest, rid, routed(rid), prompt, refs, {"aspect_ratio": "1:1" if name.startswith("REF_") else "16:9"})
+        add(ImageRequest, rid, routed(rid), prompt, refs, {"aspect_ratio": "1:1" if name.startswith("REF_") else "16:9"},
+            wrap=wrap)
 
     # voices
     for job in voice.jobs(film):
@@ -534,11 +565,12 @@ def build(film) -> Plan:
                 if needed > route.max_seconds:
                     errors.append(f"{rid}: {route.name} makes {route.max_seconds:g} seconds; the cue runs {needed:g}")
                 asked = min(route.max_seconds, max(route.min_seconds, asked))
-            prompt = cue["prompt"]
-            if not route.local:     # how long it should run is said when the request is sent (prompt_as_sent)
-                prompt = f"{prompt}. Tempo {cue['bpm']} BPM, in {key}. {route.transport.get('prompt_tail', '')}".strip()
-            add(MusicRequest, rid, route, prompt, (), {"bpm": cue["bpm"], "key": key, "instrumental": True},
-                {"seconds": asked, "needed": needed}, seconds=asked)
+            def wrap(text, route=route, bpm=cue["bpm"], key=key):
+                if route.local or f"Tempo {bpm} BPM" in text:   # how long it should run: said when it is sent
+                    return text
+                return f"{text}. Tempo {bpm} BPM, in {key}. {route.transport.get('prompt_tail', '')}".strip()
+            add(MusicRequest, rid, route, wrap(cue["prompt"]), (), {"bpm": cue["bpm"], "key": key, "instrumental": True},
+                {"seconds": asked, "needed": needed}, wrap=wrap, seconds=asked)
 
     # clips
     at = {s["id"]: s for s in tl["shots"]}
@@ -571,8 +603,11 @@ def build(film) -> Plan:
                 if needed > route.max_seconds:
                     errors.append(f"{rid}: {route.name} makes at most {route.max_seconds:g} seconds; the shot runs {needed:g}")
                 asked = min(route.max_seconds, max(route.min_seconds, asked))
-            if spoken:
-                prompt += " " + SPEAKING.format(shot["say"][1])
+        said = SPEAKING.format(shot["say"][1]) if spoken and not route.local else ""
+
+        def wrap(text, said=said):
+            return text + " " + said if said and said not in text else text
+        prompt = wrap(prompt)
         refs = [f"image:{p}" for p in pictures] + [f"part:{s['id']}" for s in spoken]
         for ref in refs:
             if ref.startswith("image:") and ref not in names:
@@ -581,7 +616,7 @@ def build(film) -> Plan:
         if not route.local:
             settings["resolution"] = spec.get("args", {}).get("resolution", RESOLUTION)
         add(VideoRequest, rid, route, prompt, refs, settings, {"seconds": asked, "needed": needed},
-            seconds=asked, audio=bool(spoken))
+            wrap=wrap, seconds=asked, audio=bool(spoken))
 
     unused = set(data["prices"]) - set(routes)
     if unused:

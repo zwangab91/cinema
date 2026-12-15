@@ -46,10 +46,10 @@ keeps several takes of everything, so every stage shows the takes and lets a per
 | stage | what the view holds (`FilmView`, built by `studio/webapp/stages.py` from the version's records only) |
 |---|---|
 | Story & Voice | `voice`: every spoken line (the poem's units `u01`..., then `film.DIALOGUE`): text, the homophones sent instead (`say`), English, speaker, delivery (production.json `deliveries` over film.py), the parts of the cut it became (`voice/voice.json`, `timeline.json`), and its takes in `voice/raw` and `voice/raw/old` with the transcription's word on each (wrong syllables, what was heard, rate, tempo) and, from the journal, route, cost and voice. The take the parts were cut from comes first. |
-| Cast & Style | `cast`: Li Bai (`film.LIBAI`), the speakers of `film.DIALOGUE` and anyone given a sheet (production `cast`): the sheet `stills/REF_<id>.png` with its prompt and route, earlier sheets (`stills/old`), the shots whose accepted key frames were drawn from it (the journal's requests; film.py's `libai=True` for a version without one), the shots tagged for it, its lines, its provider voice. `style`: film.py's `STYLE_STILL`, `STYLE_VIDEO`, `LIBAI`, `LIBAI_FAR`, `NEGATIVE`, and the key-frame prompt's `LEAD`, `TAIL`, `REF_LEAD`, `REF_PROMPT` and `GRADES` from `studio/stills.py` (as deployed), and notes named `*style*` or `*look*`. |
+| Cast & Style | `cast`: Li Bai (`film.LIBAI`), the speakers of `film.DIALOGUE` and anyone given a sheet (production `cast`): the sheet `stills/REF_<id>.png` with its prompt and route, earlier sheets (`stills/old`), the shots whose accepted key frames were drawn from it (the journal's requests; film.py's `libai=True` for a version without one), `tagged`: the shots tagged for it in this version (the production's `cast` list and, for Li Bai, the shots film.py draws from his sheet, also given as `taggedByFilm`: those stay tagged whatever the list says), its lines, its provider voice. `style`: film.py's `STYLE_STILL`, `STYLE_VIDEO`, `LIBAI`, `LIBAI_FAR`, `NEGATIVE`, and the key-frame prompt's `LEAD`, `TAIL`, `REF_LEAD`, `REF_PROMPT` and `GRADES` from `studio/stills.py` (as deployed), and notes named `*style*` or `*look*`. |
 | Key frames, Animation | the shots as before; earlier takes from the takes index. |
 | Score & Mix | `cues`: every cue's span in the cut, fades and level (`timeline.json`), mood, prompt, tempo and key (film.py), and its takes in `score/takes` with the listening model's ratings (`score/score.json`); the take in use first. |
-| Runs | `routes`: every route of `studio/models.toml` with its price (`"$0.06 / image + $0.008 / reference picture"`) and the numbers behind it; `runs`: whether this server runs asks (`local`) and the command that does. |
+| Runs | `routes`: every route of `studio/models.toml` with its price (`"$0.06 / image + $0.008 / reference picture"`), the numbers behind it, `local` (the studio's own step) and `runnable` (true only for `execution = "api"`: the routes the runner sends; a `local` route needs the machine's models, an `agent` route a connected tool or a person); `runs`: whether this server runs asks (`local`) and the command that does. |
 
 film.py is read, never run: `films.constants` evaluates only literals, earlier constants, `+` and `dict(...)` with
 `ast` (so `CUES`, `DIALOGUE`, `PRODUCTION` of tianmu are read; a call or a comprehension is left out), and
@@ -66,7 +66,10 @@ work-folder path: `voice/raw[/old]/<line>_t<k>.wav`, `voice/parts/<p>.wav`, `sco
 `journal/media/<kind>-<name>.<hash>.<ext>` (a provider's file as returned, unless its installed copy is in the same
 version). Each `TakeRef` has `key` (the bucket object: what a pick names), `url`, `file`, `record` (its key in its
 version), `area`, `film`, `version`, `take`, `chosen` (in use in that version) and, from that version's journal,
-`route`. `?slot=` and `?kind=` narrow it. The index is kept in memory until a version of the family changes.
+`route`. `?slot=` and `?kind=` narrow it. The index is kept in memory until a version of the family changes. A
+first build reads the versions newest first and stops after 25 seconds or 400 version records: then it answers
+with what it has, `partial: true` and `missing` (how many versions were not read); a partial index is not kept, and
+each version read is, so asking again reads on. The list of experiments and their versions is kept 30 seconds.
 
 ## Notes, and how they are kept (checkpoints)
 
@@ -78,11 +81,16 @@ it is). It holds:
   key frame and clip (`still_pick`, `clip_pick`);
 - marks on single frames, of the film (with the render they were made on) or of the shot's clip, each with a note;
 - per line (`voice`), cue (`cues`) and character (`cast`): a note, a verdict, a picked take (`pick`); a cue's level
-  (`gain`, dB, -24 to +12); the shots a character is tagged in (`shots`);
+  (`gain`, dB, -24 to +12); the shots a character is tagged in (`shots`): the whole list, replacing the version's
+  (`Character.tagged`); `shots: []` untags them all and is kept as it is; no `shots` keeps the version's tags;
 - `asks`: retakes to run, each `{id, kind: image|video|speech|music|sheet, target, route, prompt?, delivery?,
-  takes: 1-4, note?, added, done?}`. The route must be one of `studio/models.toml` for that kind (a sheet is an image);
-  a sheet needs a prompt. The draft refuses (400) asks that are not right rather than dropping them; `done` is the
-  version that ran it.
+  takes: 1-4, note?, added, done?}`; `done` is the version that ran it. `prompt` is the text as written (the shot
+  list's still or clip, the sheet's description, the cue's prompt without tempo and key), never the prompt as sent:
+  the plan puts around it what it puts around the written one (the key frame's lead and tail, a clip's spoken line,
+  a cue's tempo, key and tail). An ask that is malformed (no id, an unknown kind, takes out of 1-4, a route of another
+  kind, not a route name) is left out and the rest is kept; one for a route `studio/models.toml` no longer has is kept
+  and skipped when run. Saving a draft never fails for its asks: `POST /api/save/<area>/<film>` answers with
+  `warnings` (a list of strings, empty when all is well) naming what was left out or will be skipped.
 
 A pick names a take by its bucket object (from the takes index) or by its key in the version shown (`media/...`).
 Texts of the newer sections are kept to 4000 characters; notes on shots and the film to 20000 as before.
@@ -145,11 +153,18 @@ studio:
    film's script in `film/`, its work folder in `work/<slug>/`;
 2. it writes the asks into that work folder's `production.json`, as `studio/plan.py` reads it: `overrides`, the next
    `takes` (an ask for two takes of a key frame or clip makes them one after the other; the one before goes to
-   `old/`), `prompts` (new: replaces the prompt the plan builds; part of the fingerprint), new takes of a line or cue
-   (`speech_takes`, `music_takes` for that line or cue, each new take routed on its own, with `deliveries` (new) for
-   speech and a provider `voices` entry when the ask names one), and `cast` (new: `{"friend": {"prompt", "shots"}}`
-   makes `image:REF_friend` at 1:1 and gives it to the key frames of the tagged shots as a reference picture; Li Bai
-   keeps film.py's own tags as well);
+   `old/`), `prompts` (new: the written text, which the plan wraps as it wraps its own; part of the fingerprint), new
+   takes of a line or cue (`speech_takes`, `music_takes` for that line or cue, each new take routed on its own, with
+   `deliveries` (new) for speech and a provider `voices` entry: the ask's voice, else the version's, else one the
+   film's family used on that route, else the route's `default_voice`), and `cast` (new: `{"friend": {"prompt",
+   "shots"}}` makes `image:REF_friend` at 1:1 and gives it to the key frames of the tagged shots as a reference
+   picture; `shots` is the whole list the site sent, an empty one untags; Li Bai keeps film.py's own tags as well).
+   Takes are counted across asks: two asks for B11 make takes 2 and 3 in two rounds, two for line u05 make
+   `u05_t2` and `u05_t3`; an ask is marked done only when all its takes were made. An ask that cannot run as it
+   stands is skipped with a word on why ("u05: Gemini 3.8 Flash TTS needs a voice for libai; none is set ...") and
+   the rest run: a route `studio/models.toml` no longer has, a provider voice no one named, a music route too short
+   for the cue, a key frame the film does not make, a sheet with no description, a take past the ninth. Tagging a
+   character with no sheet (and none asked) is skipped too, and the tags stay in the notes;
 3. the picks: a line's take is copied into `voice/raw/` (a take from elsewhere as `<line>_tp<n>.wav`) and named in
    `voice/choices.json`, which `studio.voicecheck` now follows whatever the transcription says; a cue's take likewise
    into `score/takes/` (`<cue>_sp<n>.wav`) and `score/choices.json` (`studio.score pick` follows it; `studio.score
@@ -164,21 +179,50 @@ studio:
    `--budget` dollars (default 5) for the units the asks use, then `python -m studio.produce run --only <exactly the
    asked requests>` (with `--dependents`, also the tagged shots' key frames and the clips of shots whose key frames
    were made), then as the changes need `studio.voicecheck`, `studio.score pick` or `choose`, `studio.timeline`,
-   `studio.mix`, and `studio.edit` (not with `--no-render`). If a step fails nothing is saved and the folder is kept.
-   Then the go-ahead and budgets are put back as the version had them, a note goes into `notes/CHANGES.md`, and the
-   folder is saved as the film's next version, labelled "Applied: ...", with its `site/edits.json` marking the asks
-   that ran `done` and the applied picks, levels and tags cleared (they are in the version's files now). Renders that
-   were not made again are kept from the version applied. A draft that was run is marked saved.
+   `studio.mix`, and `studio.edit` (not with `--no-render`). The go-ahead and budgets are put back as the version
+   had them whatever happens, a note goes into `notes/CHANGES.md`, and the folder is saved as the film's next
+   version, labelled "Applied: ...", with its `site/edits.json` marking the asks that ran `done` and the applied
+   picks, levels and tags cleared (they are in the version's files now). Renders that were not made again are kept
+   from the version applied. A draft that was run is marked saved; one changed while the run went on stays open,
+   with its changes, on the new version.
+   - Once `studio.produce` has sent anything, a later step that fails does not lose it: the version is saved all the
+     same, labelled "Applied: 2 new takes; render failed at studio.voicecheck: exit code 1" (exit code 1). A step
+     that fails before anything was sent saves nothing (exit code 2) and keeps the folder.
+   - Nothing sent, picked, levelled or tagged (every ask skipped or on a route it does not send): no version is
+     saved, "nothing to save" (exit code 0).
+   - A version saved on the site while the run went on: if it changed only notes, they are merged with the run's
+     (each note, ask, pick on its own, as "Save on version N" does), so nothing saved meanwhile is lost; if it changed
+     the film's files or other records, the run is not saved (exit code 1) and its folder is kept.
+   - `--report FILE` writes what happened as JSON; the exit code is 0 for done (saved, nothing to save, or a dry
+     run), 1 for sent but not ended well, 2 for refused (nothing spent).
 
 An ask for one of the studio's own routes (`local:`) is listed, not run: those steps need the machine's models
-(studio.stills, studio.voice, studio.score gen, studio.motion), then `python -m studio.produce adopt`.
+(studio.stills, studio.voice, studio.score gen, studio.motion), then `python -m studio.produce adopt`. So is one for a
+route a connected tool or a person makes (`execution = "agent"`). Only `runnable` routes are sent.
 
 On a local site started with a work folder, `python -m studio.webapp --edit --work DIR`, the Runs page runs the same
 command: `POST /api/run/<area>/<film> {budget, dryRun}` starts it in a subprocess for the film's draft (or its latest
 version), one run per film at a time, refused while the film is locked (a dry run is still allowed) or when nothing
-is asked; `GET /api/run/<area>/<film>` gives its state (`idle`, `running`, `done`, `failed`), exit code, the last 200
-lines of its log (kept in `DIR/.runs/`), the estimate and the command. On Vercel, or without `--work` (and with
-`--demo`), both answer 501 with the command to run instead.
+is asked. With no `STUDIO_PASSWORD` a run is started only from this machine (the connection's peer is a loopback
+address); from another one it answers 403, "Set STUDIO_PASSWORD to run from another machine". `GET
+/api/run/<area>/<film>` gives `state` (`idle`, `running`, `done`, `failed`), `exit`, `started`, `finished`, `dryRun`,
+the last 200 lines of its `log` (kept in `DIR/.runs/`, with the run's report beside it), `estimate`, `command`,
+`draft`, and:
+
+| field | |
+|---|---|
+| `from` | the version the run started from (idle: the one a run would start from) |
+| `pending` | the version a run started now would start from |
+| `version` | the version the run saved: a number only once it has finished and saved one, else `null` |
+| `label` | that version's label ("Applied: ...") |
+| `nothing` | true when it finished with nothing to save |
+| `skipped` | `[{ask, why}]`: asks it could not run (`ask` is null for a level or tag) |
+| `notRun` | asks for routes it does not send, as text |
+| `failedAt` | the step that failed (`"studio.voicecheck: exit code 1"`), saved or not |
+| `notSaved` | why what it made was not saved |
+| `refused` | why it did nothing |
+
+On Vercel, or without `--work` (and with `--demo`), both answer 501 with the command to run instead.
 
 Not done: running asks on the hosted site. Paperwing runs them on a Cloud Run service within a per-film budget; here
 that needs a Cloud Run service with the studio, its model keys and the bucket's service account, which only the owner
@@ -197,7 +241,9 @@ For work on the pages: `cd studio/ui && npm run dev` (http://localhost:5174/stud
 Tests: `python -m unittest tests.test_site`. They cover the API over the fake bucket, every checkpoint and refusal,
 the media proxy, `middleware.ts` run by Node against cookies signed by the Python code, the production stages, the
 takes index, the record's format 2 and its merge, and `apply`: a dry run, picks end to end, and the spending path
-with `studio.produce` stood in for (no provider and no real bucket is reached). The engine's new settings (prompts,
+with `studio.produce` stood in for (no provider and no real bucket is reached), including a failing step after
+takes were paid for, two asks on one line or key frame, saves made while a run goes on, a run with nothing to send,
+skipped asks and tag lists. The engine's new settings (prompts,
 deliveries, cast, cue levels, chosen takes) are tested in `tests/test_models.py` (`Asked`).
 
 `VITE_DEMO=1 npm run build` builds a self-contained preview (`studio/ui/src/demo.ts`). It runs the same pages over a

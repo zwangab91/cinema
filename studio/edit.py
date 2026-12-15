@@ -7,7 +7,8 @@
     python -m studio.edit films/tianmu --deliver 500      # a copy of the finished film that fits under 500 MiB
 
 Each shot is a clip in work/<slug>/clips/<id>.mp4 (from studio.motion, or any
-1920x1080 clip with the same name — e.g. footage from a video model).
+1920x1080 clip with the same name — e.g. footage from a video model). A shot with a grade in production.json
+("grade": {shot: ASC CDL}, set from the studio site) has it applied to its clip's frames as they are read.
 
 The full film is conformed in parts of 30 s, several at a time, and the parts
 are joined without re-encoding. A part is kept until the cut, the titles, the export
@@ -36,9 +37,30 @@ def sstep(x):
     return x * x * (3 - 2 * x)
 
 
+LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
+
+
+def cdl_tables(g):
+    """An ASC CDL grade (slope, offset, power per channel; sat) as three 256-entry tables of 0-1 values: per channel,
+    clamp(in * slope + offset) ^ power. The site's preview (ui/src/cdl.ts) does the same arithmetic."""
+    x = np.arange(256, dtype=np.float64) / 255
+    return np.stack([np.clip(x * g["slope"][c] + g["offset"][c], 0, 1) ** g["power"][c] for c in range(3)]).astype(np.float32)
+
+
+def apply_cdl(frame, tables, sat):
+    """An RGB uint8 frame through the grade's tables, then saturation about Rec. 709 luma."""
+    if sat == 1:
+        return np.stack([(tables[c][frame[..., c]] * 255 + 0.5).astype(np.uint8) for c in range(3)], axis=-1)
+    f = np.stack([tables[c][frame[..., c]] for c in range(3)], axis=-1)
+    y = f @ LUMA
+    f = y[..., None] + sat * (f - y[..., None])
+    return (np.clip(f, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
 class Clip:
-    def __init__(self, path):
+    def __init__(self, path, grade=None):
         self.path = path
+        self.grade = (cdl_tables(grade), float(grade.get("sat", 1.0))) if grade else None
         self.p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vf", f"scale={W}:{H}", "-f", "rawvideo",
                                    "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.last = np.zeros((H, W, 3), np.uint8)
@@ -48,6 +70,8 @@ class Clip:
         b = self.p.stdout.read(W * H * 3)
         if len(b) == W * H * 3:
             self.last = np.frombuffer(b, np.uint8).reshape(H, W, 3)
+            if self.grade:
+                self.last = apply_cdl(self.last, *self.grade)
         else:
             self.short += 1  # clip ran out: hold its last frame
         return self.last
@@ -138,7 +162,7 @@ def conform(film, out, t_range=None, crf=19, preset="medium", grain=1.5, scale=1
             if not p.exists():
                 missing.append(shots[nxt]["id"])
             elif shots[nxt]["f1"] > n0:
-                active[nxt] = Clip(p)
+                active[nxt] = Clip(p, shots[nxt].get("grade"))
             nxt += 1
         while cur + 1 < len(shots) and shots[cur + 1]["fc"] <= n:
             cur += 1

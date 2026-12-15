@@ -72,3 +72,10 @@ export function takeFrom(view: FilmView, r: Pick<TakeRef, 'area' | 'film' | 'ver
   const same = r.area === view.area && r.film === view.film;
   return same ? `v${r.version}` : `${r.area === view.area ? '' : `${r.area}/`}${r.film} v${r.version}`;
 }
+
+/** For a version with no takes of its own in a slot (it reused another version's lines or score): the take chosen in
+ *  the newest version that has takes there, or none when that version chose none (it may have kept several). */
+export function reusedTake(refs: TakeRef[]): TakeRef | undefined {
+  const n = refs[0];
+  return n ? refs.find((r) => r.chosen && r.area === n.area && r.film === n.film && r.version === n.version) : undefined;
+}

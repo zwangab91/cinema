@@ -155,7 +155,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
             const metric = x.metric(view, d.edits);
             return (
               <button key={x.id} type="button" aria-current={on ? 'page' : undefined}
-                onClick={() => nav({ stage: x.id, shot: null, item: null })}
+                onClick={() => { nav({ stage: x.id, shot: null, item: null }); window.scrollTo(0, 0); }}
                 className={cx('flex w-full items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-cinnabar',
                   on ? 'border-hairline bg-surface text-ink shadow-sm' : 'border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink')}>
                 <x.icon size={15} className={cx('shrink-0', on && 'text-cinnabar')} />
@@ -196,7 +196,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
         </div>
         <div className="flex shrink-0 gap-3 border-t border-hairline px-3 py-2 text-[11px]">
           {MINOR.map((x) => (
-            <button key={x.id} type="button" onClick={() => nav({ stage: x.id, shot: null, item: null })} title={x.sub}
+            <button key={x.id} type="button" onClick={() => { nav({ stage: x.id, shot: null, item: null }); window.scrollTo(0, 0); }} title={x.sub}
               aria-current={stage === x.id ? 'page' : undefined}
               className={cx('inline-flex items-center gap-1 hover:text-ink', stage === x.id ? 'font-semibold text-ink' : 'text-ink-muted')}>
               <x.icon size={12} /> {x.label}
@@ -210,7 +210,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
         <nav aria-label="Places" className="-mx-4 flex gap-1 overflow-x-auto border-b border-hairline px-4 pb-2 lg:hidden">
           {[...RAIL, ...MINOR].map((x) => (
             <button key={x.id} type="button" aria-current={place?.id === x.id ? 'page' : undefined}
-              onClick={() => nav({ stage: x.id, shot: null, item: null })}
+              onClick={() => { nav({ stage: x.id, shot: null, item: null }); window.scrollTo(0, 0); }}
               className={cx('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium',
                 place?.id === x.id ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
                 x.minor && 'ml-auto')}>

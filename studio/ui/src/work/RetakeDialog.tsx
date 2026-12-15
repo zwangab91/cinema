@@ -3,13 +3,14 @@
 // Queue until Run there; the price shown is the page's guess, which the runner checks again.
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import type { Ask, AskKind, Edits, FilmView } from '../types';
+import type { Ask, AskKind, Edits, FilmView, RouteInfo } from '../types';
 import { askBasis, cx, estimate, newAskId, putAsk, routeKind, usd } from '../util';
 import { field } from './kit';
 
 const KIND: Record<AskKind, string> = { image: 'key frame', video: 'clip', speech: 'line', music: 'cue', sheet: 'cast sheet' };
 export const kindLabel = (k: AskKind) => KIND[k] || k;
 const MAX = 4000;
+const runnable = (r: RouteInfo) => r.runnable ?? (r.execution ? r.execution === 'api' : !r.local);
 
 export interface RetakeSpec {
   kind: AskKind;
@@ -23,16 +24,25 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
   view: FilmView; spec: RetakeSpec; existing?: Ask; update: (fn: (e: Edits) => Edits) => void; onClose: () => void;
 }) {
   const { kind, target } = spec;
-  const routes = useMemo(() => view.routes.filter((r) => r.kind === routeKind(kind)), [view.routes, kind]);
-  const first = existing?.route || spec.route || routes[0]?.id || '';
+  const b = askBasis(view, { kind, target });
+  const all = useMemo(() => view.routes.filter((r) => r.kind === routeKind(kind)), [view.routes, kind]);
+  // only the models the site's runner can send; the rest (on this machine, through an agent) are made with the pipeline
+  const routes = useMemo(() => all.filter(runnable), [all]);
+  const inUse = all.find((r) => r.id === spec.route);
+  const cheapest = routes
+    .filter((r) => r.estimate)
+    .sort((x, y) => (estimate(x, b.seconds, b.references) ?? 0) - (estimate(y, b.seconds, b.references) ?? 0))[0];
+  const first = existing?.route || (inUse && runnable(inUse) ? inUse.id : '') || cheapest?.id || routes[0]?.id || '';
   const [model, setModel] = useState(first);
   const speech = kind === 'speech';
+  const base = ((speech ? spec.delivery : spec.prompt) || '').trim(); // what the item is made from now
   const [text, setText] = useState((speech ? existing?.delivery ?? spec.delivery : existing?.prompt ?? spec.prompt) || '');
   const [takes, setTakes] = useState(existing?.takes || 1);
   const [note, setNote] = useState(existing?.note || '');
-  const b = askBasis(view, { kind, target });
   const price = estimate(routes.find((r) => r.id === model), b.seconds, b.references, takes);
   const long = text.length > MAX || note.length > MAX;
+  const needsText = kind === 'sheet' && !text.trim(); // a sheet is drawn from a description: there is nothing to send without one
+  const ok = !!model.trim() && !long && !needsText;
   useEffect(() => {
     const on = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', on);
@@ -40,9 +50,11 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
   }, [onClose]);
 
   const save = () => {
-    if (!model.trim() || long) return;
+    if (!ok) return;
     const a: Ask = { id: existing?.id || newAskId(), kind, target, route: model.trim(), takes, added: existing?.added || new Date().toISOString() };
-    if (text.trim()) {
+    // sent only when changed: unchanged, the runner makes it from the item's own prompt or delivery (with the model's own
+    // additions, a cue's tempo and key), as the pipeline does
+    if (text.trim() && (text.trim() !== base || (speech ? existing?.delivery : existing?.prompt))) {
       if (speech) a.delivery = text;
       else a.prompt = text;
     }
@@ -65,6 +77,11 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
         </h2>
         <label className="block text-[12px]">
           <span className="mb-1 block font-semibold">Model</span>
+          {inUse && !runnable(inUse) && (
+            <span className="mb-1 block text-[11px] font-normal text-ink-muted">
+              The take in use came from {inUse.name}, {inUse.local ? 'made on the studio machine' : 'made through an agent'}; from here you can ask:
+            </span>
+          )}
           {routes.length ? (
             <select value={model} onChange={(e) => setModel(e.target.value)} className={field}>
               {model && !routes.some((r) => r.id === model) && <option value={model}>{model}</option>}
@@ -83,6 +100,7 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
             placeholder={speech ? 'How the line should be said, e.g. slower, warm, a smile on the last word' : 'What to make'}
             className={cx(field, !speech && 'font-mono text-[12px]')} />
           {text.length > MAX && <span className="text-[11px] text-cinnabar">Too long: at most {MAX} characters are kept. Shorten it.</span>}
+          {needsText && <span className="text-[11px] text-cinnabar">Describe the character first: the sheet is drawn from this.</span>}
         </label>
         <details className="text-[12px]">
           <summary className="cursor-pointer text-ink-muted">More</summary>
@@ -105,7 +123,7 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
         </p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-md px-3 py-1.5 text-[13px] text-ink-muted hover:bg-muted">Cancel</button>
-          <button type="submit" disabled={!model.trim() || long}
+          <button type="submit" disabled={!ok}
             className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-40">
             <RefreshCw size={13} /> {existing ? 'Save' : 'Add to Queue'}
           </button>
