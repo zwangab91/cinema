@@ -6,7 +6,9 @@ Cue lengths come from the timeline, so run ``studio.timeline`` first.
     python -m studio.score pick films/tianmu       # rank the takes by ear-proxy (CLAP) and copy the winners
 
 ``gen`` writes score/takes/<cue>_s<seed>.wav; ``pick`` writes score/<cue>.wav
-and score/score.json with the numbers behind each choice. ``gen`` makes the takes of the film's ``local:`` music
+and score/score.json with the numbers behind each choice. A take a person chose (score/choices.json, {"M3":
+"M3_sp1.wav"}: the studio site's picks) is used whatever the ranking says; ``choose`` puts such choices in place
+without ranking anything (no listening model needed). ``gen`` makes the takes of the film's ``local:`` music
 route with that route's checkpoint, and leaves alone the takes another route makes (studio.produce); ``pick``
 ranks whatever takes are there, whoever made them.
 """
@@ -97,6 +99,39 @@ def stats(x, sr):
                 centroid_hz=int((spec * f).sum() / (spec.sum() + 1e-9)), clipped=round(float((np.abs(x) > 0.999).mean()), 5))
 
 
+def choices(score_dir) -> dict:
+    """{cue: take file} that a person chose (score/choices.json), or {}."""
+    p = score_dir / "choices.json"
+    if not p.exists():
+        return {}
+    got = json.loads(p.read_text(encoding="utf-8"))
+    return {k: v for k, v in got.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(got, dict) else {}
+
+
+def order(rows, chosen=None):
+    """A cue's ranked takes, with the take a person chose first (marked chosen_by); one that was never ranked is
+    put first as it is."""
+    if not chosen:
+        return rows
+    mine = next((r for r in rows if r["take"] == chosen), None) or {"take": chosen}
+    return [dict(mine, chosen_by="person")] + [r for r in rows if r["take"] != chosen]
+
+
+def choose(film):
+    """Put the takes a person chose in place (score/<cue>.wav) and first in score/score.json, without ranking."""
+    wd = work_dir(film.SLUG) / "score"
+    report = json.loads((wd / "score.json").read_text()) if (wd / "score.json").exists() else {}
+    for cue, take in choices(wd).items():
+        src = wd / "takes" / take
+        if not src.is_file():
+            print(f"{cue}: the chosen take {take} is not in score/takes", flush=True)
+            continue
+        shutil.copyfile(src, wd / f"{cue}.wav")
+        report[cue] = order(report.get(cue) or [], take)
+    (wd / "score.json").write_text(json.dumps(report, indent=1))
+    return report
+
+
 def pick(film, threads=3):
     """Rank the takes of every cue by ear-proxy and copy the best one to score/<cue>.wav."""
     import torch
@@ -129,6 +164,7 @@ def pick(film, threads=3):
     base = embed_text([f"The sound of {x}." for x in labels] + list(SUNG))
     nc, no = len(CHINESE), len(OFF)
     moods = embed_text([f"{m} music" for m in MOODS])
+    chosen = choices(wd)
     report = {}
     for c in cues(film):
         own = embed_text([c["prompt"]])
@@ -153,6 +189,7 @@ def pick(film, threads=3):
         if not rows:
             continue
         rows.sort(key=lambda r: -r["score"])
+        rows = order(rows, chosen.get(c["id"]) if (wd / "takes" / chosen.get(c["id"], "-")).is_file() else None)
         shutil.copyfile(wd / "takes" / rows[0]["take"], wd / f"{c['id']}.wav")
         report[c["id"]] = rows
         for r in rows:
@@ -163,7 +200,7 @@ def pick(film, threads=3):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["gen", "pick"])
+    ap.add_argument("cmd", choices=["gen", "pick", "choose"])
     ap.add_argument("film")
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--seeds", nargs="*", type=int, default=[1])
@@ -175,6 +212,8 @@ def main(argv=None):
     film = load_film(a.film)
     if a.cmd == "gen":
         gen(film, a.only, a.seeds, a.model, a.steps, a.force, a.threads)
+    elif a.cmd == "choose":
+        choose(film)
     else:
         pick(film, min(a.threads, 2))
 

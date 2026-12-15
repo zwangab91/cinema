@@ -129,7 +129,9 @@ def build(film):
             r.append([a["t0"], a["t1"]])
     tl["amb"] = sorted((dict(name=n, t0=a, t1=b) for n, rr in runs.items() for a, b in rr), key=lambda d: d["t0"])
 
-    # music cues span their shots
+    # music cues span their shots; a cue's level is film.CUES' unless the maker set another (production.json cue_gain)
+    from . import plan
+    levels = plan.production(film)["cue_gain"]
     start = {s["id"]: s["start"] for s in tl["shots"]}
     end = {s["id"]: s["start"] + s["dur"] for s in tl["shots"]}
     start["CREDITS"], end["CREDITS"] = tl["credits"]["t0"], tl["duration"]
@@ -138,7 +140,7 @@ def build(film):
         t0 = start[c["first"]] + c.get("at", 0.0)
         t1 = min(tl["duration"], end[c["last"]] + c.get("tail", 3.0))
         tl["music"].append(dict(id=c["id"], t0=q(t0), t1=q(t1), fin=c.get("fin", 2.0), fout=c.get("fout", 3.0),
-                                gain=c.get("gain", 0.0), length=int(t1 - t0 + 3)))
+                                gain=levels.get(c["id"], c.get("gain", 0.0)), length=int(t1 - t0 + 3)))
     return tl
 
 

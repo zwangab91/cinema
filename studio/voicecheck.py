@@ -8,6 +8,9 @@ unit at its pauses into the parts the shot list refers to ("5a", "5b" ...).
     python -m studio.voicecheck films/tianmu
 
 Writes work/<slug>/voice/parts/<id>.wav (48 kHz) and voice/voice.json.
+
+A take chosen by a person wins over the transcription: voice/choices.json, {"u05": "u05_tp1.wav"} (the studio site's
+picks, written by python -m studio.webapp apply). The take is still transcribed and reported.
 """
 import argparse
 import json
@@ -131,6 +134,25 @@ def level(y, target_db=-20.0, peak_db=-2.0):
     return y.astype(np.float32)
 
 
+# ------------------------------------------------------------ choosing
+def choices(voice_dir) -> dict:
+    """{line: take file} that a person chose (voice/choices.json), or {}."""
+    p = voice_dir / "choices.json"
+    if not p.exists():
+        return {}
+    got = json.loads(p.read_text(encoding="utf-8"))
+    return {k: v for k, v in got.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(got, dict) else {}
+
+
+def order(cands, chosen=None):
+    """The takes best first: fewest wrong syllables, then the slower (longer) reading; a take a person chose
+    (its file name) comes first whatever the transcription says."""
+    out = sorted(cands, key=lambda c: (c["err"], -c["dur"]))
+    if chosen:
+        out.sort(key=lambda c: c["path"].name != chosen)
+    return out
+
+
 # ------------------------------------------------------------ main
 def run(film, tempo_floor=0.86, target_rate=2.15, verbose=True):
     import torch
@@ -140,6 +162,7 @@ def run(film, tempo_floor=0.86, target_rate=2.15, verbose=True):
     raw, parts_dir = wd / "raw", wd / "parts"
     parts_dir.mkdir(parents=True, exist_ok=True)
     asr = pipeline("automatic-speech-recognition", model=str(models_dir() / "whisper-turbo"), torch_dtype=torch.float32)
+    chosen = choices(wd)
 
     def hear(x24):
         x16 = resample_poly(x24, 2, 3).astype(np.float32)
@@ -173,8 +196,7 @@ def run(film, tempo_floor=0.86, target_rate=2.15, verbose=True):
                 print(f"  {p.name}: {err}/{n} wrong  {len(x) / sr:.2f}s  heard: {text.strip()}", flush=True)
         if not cands:
             raise FileNotFoundError(f"no takes for {prefix}")
-        # fewest wrong syllables; then the slower (longer) reading
-        cands.sort(key=lambda c: (c["err"], -c["dur"]))
+        cands = order(cands, chosen.get(prefix))
         return cands[0], cands
 
     out = dict(parts={}, lines={}, report=[])
@@ -219,7 +241,8 @@ def run(film, tempo_floor=0.86, target_rate=2.15, verbose=True):
                                      pause_at=None if pause_at is None else round(pause_at / tempo, 3))
         out["report"].append(dict(unit=unit, take=c["path"].name, wrong=c["err"], of=c["n"], heard=c["text"].strip(),
                                   rate=round(float(rate), 2), tempo=round(tempo, 3),
-                                  others=[dict(take=o["path"].name, wrong=o["err"]) for o in cands[1:]]))
+                                  others=[dict(take=o["path"].name, wrong=o["err"]) for o in cands[1:]],
+                                  **({"chosen_by": "person"} if chosen.get(f"u{unit:02d}") == c["path"].name else {})))
     for key, d in film.DIALOGUE.items():
         if verbose:
             print(f"line {key}: {d['text']}", flush=True)
@@ -232,7 +255,9 @@ def run(film, tempo_floor=0.86, target_rate=2.15, verbose=True):
         y = level(resample_poly(y, 2, 1).astype(np.float32))
         sf.write(parts_dir / f"{key}.wav", y, SR, subtype="PCM_24")
         out["lines"][key] = dict(file=f"voice/parts/{key}.wav", dur=round(len(y) / SR, 3))
-        out["report"].append(dict(line=key, take=c["path"].name, wrong=c["err"], of=c["n"], heard=c["text"].strip()))
+        out["report"].append(dict(line=key, take=c["path"].name, wrong=c["err"], of=c["n"], heard=c["text"].strip(),
+                                  others=[dict(take=o["path"].name, wrong=o["err"]) for o in cands[1:]],
+                                  **({"chosen_by": "person"} if chosen.get(key) == c["path"].name else {})))
     (wd / "voice.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
     bad = [r for r in out["report"] if r["wrong"]]
     print(f"\n{len(out['parts'])} parts, {len(out['lines'])} lines; {len(bad)} with syllables the recogniser heard differently:")

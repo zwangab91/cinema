@@ -1,8 +1,10 @@
 // The notes being written on a film, kept in its draft on the bucket a moment after each change (POST /api/save/...),
-// the way Paperwing Studio keeps a story's edits: no version is made until Save Version.
+// the way Paperwing Studio keeps a story's edits: no version is made until Save Version. The record is format 2: the
+// shots' notes, picks (takes to use) for shots, lines, cues and sheets, the cues' levels, and the retake requests (asks).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import type { DraftInfo, Edits, FilmView } from '../types';
+import { upgradeEdits } from '../util';
 
 export type SaveState = 'clean' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict';
 
@@ -21,7 +23,7 @@ export interface Draft {
 const DELAY = 700;
 
 export function useDraft(view: FilmView | null, editable: boolean): Draft {
-  const [edits, setEdits] = useState<Edits>(() => view?.edits || { format: 1, shots: {}, film: {} });
+  const [edits, setEdits] = useState<Edits>(() => upgradeEdits(view?.edits));
   const [draft, setDraft] = useState<DraftInfo | null>(view?.draft || null);
   const [state, setState] = useState<SaveState>('clean');
   const [error, setError] = useState<string | null>(null);
@@ -36,8 +38,10 @@ export function useDraft(view: FilmView | null, editable: boolean): Draft {
   useEffect(() => {
     viewRef.current = view;
     if (!view) return;
-    setEdits(view.edits);
-    latest.current = view.edits;
+    // format 1 (an older server or draft) is upgraded here: voice, cues, cast, style and asks start empty
+    const e = upgradeEdits(view.edits);
+    setEdits(e);
+    latest.current = e;
     setDraft(view.draft);
     gen.current = view.draftGen || '0';
     dirty.current = false;

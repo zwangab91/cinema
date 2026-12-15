@@ -1,12 +1,18 @@
 // One shot, everything about it: its key frames with the prompts that made them, the takes set aside, its clip stepped
-// frame by frame, the voice heard in it, the paper (line, caption, camera), and the notes on it.
+// frame by frame, the voice heard in it, the paper (line, caption, camera), and the notes on it. Its earlier takes from
+// every version (the takes index) can be used instead, and a retake of the key frame or the clip requested.
 import { ArrowLeft, ArrowRight, Clapperboard, Flag, Maximize2, Mic, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { media } from '../api';
-import type { Edits, FilmView, Mark, Shot, Still, Take } from '../types';
+import type { Edits, FilmView, Mark, Shot } from '../types';
 import { clock, cx, setShot, usd, when } from '../util';
 import { frameOf, seekFrame, useFrameClock, useStepKeys, VideoStage } from './player';
+import { Chip as TagChip, UseTake } from './kit';
+import { Retakes } from './Retake';
 import { ShotNotes } from './ShotNotes';
+import { TakeRefs } from './TakeRefs';
+import type { Takes } from './takes';
+import { useTakesOnOpen } from './takes';
 
 interface Props {
   view: FilmView;
@@ -16,16 +22,26 @@ interface Props {
   update: (fn: (e: Edits) => Edits) => void;
   onShot: (id: string) => void;
   onFilmAt: (t: number) => void;
+  takes: Takes;
 }
 
-export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt }: Props) {
+export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt, takes }: Props) {
+  useTakesOnOpen(takes);
   const i = view.shots.indexOf(shot);
   const prev = view.shots[i - 1];
   const next = view.shots[i + 1];
   const ref = useRef<HTMLVideoElement>(null);
   const src = shot.clip ? media(shot.clip.url) : '';
   const c = useFrameClock(ref, view.fps, src);
-  const [zoom, setZoom] = useState<Still | Take | null>(null);
+  const [zoom, setZoom] = useState<string | null>(null);
+  const se = edits.shots[shot.id] || {};
+  const stillKeys = new Set(shot.stills.map((s) => s.key));
+  const stillInUse = (key: string) => !se.still_pick && stillKeys.has(key);
+  const pickStill = (key: string | undefined) =>
+    update((e) => setShot(e, shot.id, { still_pick: key && !stillKeys.has(key) ? key : undefined }));
+  const pickClip = (key: string | undefined) =>
+    update((e) => setShot(e, shot.id, { clip_pick: key && key !== shot.clip?.key ? key : undefined }));
+  const stillSlots = shot.stills.length ? shot.stills.map((s) => `image:${s.id}`) : [`image:${shot.id}`];
   const act = view.acts.find((a) => a.id === shot.act);
 
   const step = (n: number) => {
@@ -117,15 +133,16 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
           )}
 
           <section>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+            <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
               Key frame{shot.stills.length > 1 ? 's' : ''}
+              {se.still_pick && <TagChip tone="leaf">take changed: {se.still_pick.split('/').pop()}</TagChip>}
             </h3>
             {!shot.stills.length && <p className="text-[13px] text-ink-faint">No key frame in this version.</p>}
             <div className="space-y-4">
               {shot.stills.map((s) => (
                 <article key={s.key} className="overflow-hidden rounded-lg border border-hairline bg-surface">
                   <div className="grid gap-0 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-                    <button type="button" className="group relative block bg-black" onClick={() => setZoom(s)}>
+                    <button type="button" className="group relative block bg-black" onClick={() => setZoom(media(s.url))} aria-label={`Look at ${s.id}`}>
                       <img src={media(s.url)} alt={s.id} loading="lazy" className="aspect-video w-full object-contain" />
                       <span className="absolute right-2 top-2 rounded bg-black/50 p-1 text-white opacity-0 group-hover:opacity-100">
                         <Maximize2 size={14} />
@@ -147,6 +164,9 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
                       {(s.asked || s.made) && (
                         <p className="text-ink-faint">{s.asked ? `asked ${when(s.asked)}` : ''}{s.made ? ` · ${s.made}` : ''}</p>
                       )}
+                      <Retakes view={view} edits={edits} update={update} editable={editable} kind="image" target={s.id}
+                        prompt={se.still_prompt || s.prompt || s.written} route={s.route}
+                        label={`Request a retake of key frame ${s.id}`} />
                     </div>
                   </div>
                 </article>
@@ -161,24 +181,40 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
               </h3>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {shot.takes.map((t) => (
-                  <button key={t.key} type="button" onClick={() => setZoom(t)}
-                    className="overflow-hidden rounded-lg border border-hairline bg-surface text-left hover:border-ink-muted">
-                    <img src={media(t.url)} alt={t.frame || ''} loading="lazy" className="aspect-video w-full bg-black object-contain" />
-                    <div className="p-2 text-[11px] text-ink-muted">
-                      <span className="font-mono">{t.frame}</span>
-                      {t.version != null && ` · made in v${t.version}`}
-                      {t.route && ` · ${t.route}`}
-                      {t.cost != null && ` · ${usd(t.cost)}`}
-                      {t.prompt && <span className="mt-1 line-clamp-3 block text-ink-faint">{t.prompt}</span>}
+                  <div key={t.key}
+                    className={cx('overflow-hidden rounded-lg border bg-surface text-left', se.still_pick === t.key ? 'border-leaf' : 'border-hairline')}>
+                    <button type="button" onClick={() => setZoom(media(t.url))} className="block w-full" aria-label={`Look at ${t.frame || t.key}`}>
+                      <img src={media(t.url)} alt={t.frame || ''} loading="lazy" className="aspect-video w-full bg-black object-contain" />
+                    </button>
+                    <div className="space-y-1 p-2 text-[11px] text-ink-muted">
+                      <div>
+                        <span className="font-mono">{t.frame}</span>
+                        {t.version != null && ` · made in v${t.version}`}
+                        {t.route && ` · ${t.route}`}
+                        {t.cost != null && ` · ${usd(t.cost)}`}
+                      </div>
+                      {t.prompt && <span className="line-clamp-3 block text-ink-faint">{t.prompt}</span>}
+                      <UseTake inUse={false} picked={se.still_pick === t.key} editable={editable}
+                        onUse={() => pickStill(t.key)} onUndo={() => pickStill(undefined)} />
                     </div>
-                  </button>
+                  </div>
                 ))}
               </div>
             </section>
           )}
 
           <section>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Clip</h3>
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Earlier takes of the key frame</h3>
+            <TakeRefs view={view} takes={takes} slots={stillSlots} as="image"
+              skip={new Set([...stillKeys, ...shot.takes.map((t) => t.key)])} inUse={stillInUse} picked={se.still_pick}
+              editable={editable} onPick={pickStill} onZoom={setZoom} />
+          </section>
+
+          <section>
+            <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+              Clip
+              {se.clip_pick && <TagChip tone="leaf">take changed: {se.clip_pick.split('/').pop()}</TagChip>}
+            </h3>
             {!shot.clip && <p className="text-[13px] text-ink-faint">No clip in this version.</p>}
             {shot.clip && (
               <div className="space-y-2">
@@ -205,6 +241,18 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
                 </div>
               </div>
             )}
+            <div className="mt-2">
+              <Retakes view={view} edits={edits} update={update} editable={editable} kind="video" target={shot.id}
+                prompt={se.video_prompt || shot.clip?.prompt || shot.clip?.written} route={shot.clip?.route}
+                label={shot.clip ? 'Request a retake of the clip' : 'Request a clip'} />
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Earlier takes of the clip</h3>
+            <TakeRefs view={view} takes={takes} slots={[`video:${shot.id}`]} as="video"
+              skip={new Set(shot.clip ? [shot.clip.key] : [])} inUse={(k) => !se.clip_pick && k === shot.clip?.key}
+              picked={se.clip_pick} editable={editable} onPick={pickClip} limit={8} />
           </section>
 
           {shot.voice.length > 0 && (
@@ -234,10 +282,10 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
 
       {zoom && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6" onClick={() => setZoom(null)}>
-          <button type="button" className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20" title="Close (Esc)">
+          <button type="button" className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20" title="Close (Esc)" aria-label="Close">
             <X size={18} />
           </button>
-          <img src={media(zoom.url)} alt="" className="max-h-full max-w-full object-contain" />
+          <img src={zoom} alt="" className="max-h-full max-w-full object-contain" />
         </div>
       )}
     </div>

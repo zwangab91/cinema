@@ -177,12 +177,196 @@ export interface ShotEdits {
   still_prompt?: string;
   video_prompt?: string;
   marks?: Mark[];
+  still_pick?: string; // a media object key from the takes index: use this take as the shot's key frame
+  clip_pick?: string; // ... as the shot's clip
 }
 
-export interface Edits {
+// a line, a cue, a character: a verdict, a note, and the take to use (a media object key from the takes index)
+export interface ItemEdits {
+  note?: string;
+  verdict?: Verdict;
+  pick?: string;
+}
+
+export interface CueEdits extends ItemEdits {
+  gain?: number; // dB, -24..+12
+}
+
+export interface CastEdits extends ItemEdits {
+  shots?: string[]; // shots to tag with this character's sheet
+}
+
+export type AskKind = 'image' | 'video' | 'speech' | 'music' | 'sheet';
+
+// a retake request: run by `python -m studio.webapp apply` (or the Render Queue on a local studio)
+export interface Ask {
+  id: string; // /^a[0-9a-z]{4,16}$/, made in the page
+  kind: AskKind;
+  target: string; // shot or key-frame id | line id | cue id | character id
+  route: string;
+  prompt?: string;
+  delivery?: string;
+  takes?: number; // 1..4
+  note?: string;
+  added: string; // ISO time
+  done?: number; // the version that ran it (set by the runner)
+}
+
+/** The site's record as the server kept it before format 2: read and upgraded (util.upgradeEdits). */
+export interface EditsV1 {
   format: 1;
   shots: Record<string, ShotEdits>;
   film: { note?: string };
+}
+
+/** The site's record (site/edits.json), format 2: what the pages edit. */
+export interface Edits {
+  format: 2;
+  film: { note?: string };
+  shots: Record<string, ShotEdits>;
+  voice: Record<string, ItemEdits>;
+  cues: Record<string, CueEdits>;
+  cast: Record<string, CastEdits>;
+  style: { note?: string };
+  asks: Ask[];
+}
+
+// ---------------------------------------------------------------- the production stages (built from the version's records)
+export type RouteKind = 'image' | 'video' | 'speech' | 'music';
+
+export interface RouteInfo {
+  id: string;
+  kind: RouteKind;
+  name: string;
+  price: string; // "$0.045 / image"
+  estimate: { base: number; perSecond: number; perReference: number } | null;
+  local: boolean;
+}
+
+export interface VoiceTake extends Media {
+  take: string; // "u05_t1" (file stem)
+  route?: string;
+  wrong?: number;
+  of?: number;
+  heard?: string;
+  rate?: number;
+  tempo?: number;
+  chosen: boolean; // the take this version's parts were cut from
+  from?: string | null; // "experiments/<film>@1" when not this version
+  version?: number;
+  cost?: number;
+  asked?: string;
+  delivery?: string;
+  voice?: string;
+}
+
+export interface VoicePart {
+  id: string;
+  key: string;
+  url: string;
+  t: number;
+  dur: number;
+  shot: string | null;
+}
+
+export interface VoiceLine {
+  id: string; // "u05" | "eunuch" | ...
+  kind: 'poem' | 'dialogue';
+  unit?: number;
+  speaker: string;
+  text: string | null;
+  say: string | null;
+  en: string | null;
+  delivery: string | null;
+  parts: VoicePart[];
+  takes: VoiceTake[]; // this version's takes (chosen first)
+}
+
+export interface CueTake extends Media {
+  take: string; // "M3_s1"
+  route?: string;
+  score?: number;
+  hears?: string[];
+  feels?: string;
+  mood?: number;
+  cueFit?: number;
+  chinese?: number;
+  chosen: boolean;
+  from?: string | null;
+  version?: number;
+  cost?: number;
+  asked?: string;
+  prompt?: string;
+}
+
+export interface Cue {
+  id: string;
+  t0: number;
+  t1: number;
+  fin: number;
+  fout: number;
+  gain: number;
+  length: number;
+  mood: string | null;
+  prompt: string | null;
+  bpm: number | null;
+  key: string | null;
+  takes: CueTake[];
+}
+
+export interface Character {
+  id: string;
+  name: string;
+  description: string | null;
+  sheet: Still | null; // stills/REF_<id>.png with its prompt/route
+  sheets: Take[]; // earlier sheets of this version (stills/old)
+  shots: string[]; // shots whose key-frame requests used the sheet
+  lines: string[]; // voice lines this character speaks
+  voice: string | null; // provider voice, e.g. "Charon"
+}
+
+export interface StyleBlock {
+  id: string;
+  label: string;
+  text: string;
+  source: 'film' | 'code' | 'note';
+}
+
+export interface RunsInfo {
+  local: boolean;
+  command: string;
+}
+
+/** One take of a slot, from any version of the film or its related films (GET /api/takes/<area>/<film>). */
+export interface TakeRef extends Media {
+  slot: string; // "speech:u05" | "music:M3" | "image:B11" | "video:B11" | "image:REF_libai" | "part:5a"
+  file: string;
+  area: Area;
+  film: string;
+  version: number;
+  route?: string;
+  take?: string;
+  chosen?: boolean;
+}
+
+export interface TakesIndex {
+  slots: Record<string, TakeRef[]>; // newest version first
+}
+
+/** GET/POST /api/run/<area>/<film> on a local studio (the server's shape is read loosely: see work/RenderQueue.tsx). */
+export interface RunState {
+  state?: string; // 'idle' | 'running' | 'done' | 'failed' ...
+  running?: boolean;
+  log?: string | string[];
+  estimate?: number | { total?: number } | null;
+  dryRun?: boolean;
+  started?: string | null;
+  finished?: string | null;
+  exit?: number | null;
+  code?: number | null;
+  version?: number | null;
+  command?: string;
+  error?: string;
 }
 
 export interface FilmView {
@@ -218,7 +402,14 @@ export interface FilmView {
   renders: Render[];
   notes: { key: string; kind: 'text' | 'image'; url?: string; bytes: number }[];
   records: { key: string; bytes: number }[];
-  edits: Edits;
+  edits: Edits; // upgraded to format 2 by api.film (an older server sends format 1)
+  // the production stages: missing from an older server's view, then [] / null (api.film fills them in)
+  voice: VoiceLine[];
+  cues: Cue[];
+  cast: Character[];
+  style: StyleBlock[];
+  routes: RouteInfo[];
+  runs: RunsInfo | null;
   repoFilm: string | null;
   editing: boolean;
   draft: DraftInfo | null;

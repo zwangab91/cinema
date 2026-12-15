@@ -14,6 +14,17 @@ own steps (the ``local:`` routes):
         takes={"video:A05": 2},                     # a request made again: the earlier attempt is kept
     )
 
+The studio site's asks (studio/webapp/apply.py) add four more, in production.json, each laid over key by key:
+
+    prompts={"image:B11": "..."}                 # replaces the prompt the plan builds (a request id, or a line's or
+                                                 # cue's takes: speech:u05, music:M3); part of the fingerprint
+    deliveries={"u05": "...", "u05_t2": "..."}   # replaces how a line (or one take of it) is to be said
+    cast={"friend": {"prompt": "...", "shots": ["P07"]}}   # a character's reference sheet, image:REF_<id> (1:1),
+                                                 # given to the key frames of the shots tagged with it (Li Bai keeps
+                                                 # the shots film.py gives him, and these)
+    cue_gain={"M3": 1.5}                         # a cue's level in dB, in place of film.CUES' gain (timeline, mix);
+                                                 # remakes nothing
+
 Approval to spend, budgets and price quotes are not the film's but its maker's: they go in
 ``<work folder>/production.json``, which is laid over PRODUCTION and never committed:
 
@@ -48,8 +59,12 @@ from .routes import CAPABILITIES, FIELDS, UNITS, FilmError, Route, catalog, dige
 PROFILE = "cinema-studio/1"   # how requests are put together; a change here remakes everything, so it does not change
 MODES = ("agent-assisted", "unattended")
 KEYS = set(FIELDS.values()) | {"overrides", "takes", "speech_takes", "music_takes", "voices", "execution_mode",
-                               "production_approved", "budgets", "budget_usd", "prices"}
-MERGED = ("overrides", "takes", "voices", "budgets", "prices")   # laid over key by key, not replaced whole
+                               "production_approved", "budgets", "budget_usd", "prices",
+                               "prompts", "deliveries", "cast", "cue_gain"}
+# laid over key by key, not replaced whole
+MERGED = ("overrides", "takes", "voices", "budgets", "prices", "prompts", "deliveries", "cast", "cue_gain")
+CAST_ID = re.compile(r"[a-z][a-z0-9_]{0,31}")
+GAIN = (-24.0, 12.0)    # dB a cue's level may be moved to
 MAX_TAKE = 9      # a request can be made again this often; after that it is the request itself that has to change
 SLOTS = {"image": "stills/{}.png", "speech": "voice/raw/{}.wav", "music": "score/takes/{}.wav", "video": "clips/{}.mp4"}
 HANDLE = 0.2          # seconds asked of a video model beyond what the cut needs
@@ -159,7 +174,7 @@ def production(film) -> dict:
         raise FilmError(f"PRODUCTION: unknown settings {sorted(unknown)}; known: {sorted(KEYS)}")
     for capability, key in FIELDS.items():
         resolve(data.get(key), capability)
-    for key in ("overrides", "takes", "voices", "budgets", "prices"):
+    for key in ("overrides", "takes", "voices", "budgets", "prices", "prompts", "deliveries", "cast", "cue_gain"):
         if not isinstance(data.setdefault(key, {}), dict):
             raise FilmError(f"PRODUCTION[{key!r}] must be a dict")
     if data.setdefault("execution_mode", MODES[0]) not in MODES:
@@ -178,6 +193,23 @@ def production(film) -> dict:
     for key, value in data["voices"].items():
         if not isinstance(value, str) or not value.strip():
             raise FilmError(f"voices[{key!r}] must name a voice")
+    for label in ("prompts", "deliveries"):
+        for key, value in data[label].items():
+            if not isinstance(value, str) or not value.strip() or len(value) > 20000:
+                raise FilmError(f"{label}[{key!r}] must be text (at most 20000 characters)")
+    for key, value in data["cast"].items():
+        if not isinstance(key, str) or not CAST_ID.fullmatch(key) or not isinstance(value, dict) \
+                or set(value) - {"prompt", "shots"}:
+            raise FilmError(f"cast[{key!r}]: a character is a lowercase id with a prompt for its sheet and the shots "
+                            "it is in: {\"prompt\": \"...\", \"shots\": [\"P07\"]}")
+        if "prompt" in value and (not isinstance(value["prompt"], str) or not value["prompt"].strip()):
+            raise FilmError(f"cast[{key!r}]['prompt'] must be text")
+        if not isinstance(value.get("shots", []), list) or not all(isinstance(x, str) for x in value.get("shots", [])):
+            raise FilmError(f"cast[{key!r}]['shots'] must be a list of shot ids")
+    for key, value in data["cue_gain"].items():
+        number(value, f"cue_gain[{key!r}]", minimum=GAIN[0])
+        if value > GAIN[1]:
+            raise FilmError(f"cue_gain[{key!r}] must be {GAIN[0]:g} to {GAIN[1]:g} dB")
     for key in ("speech_takes", "music_takes"):
         value = data.setdefault(key, 1)
         counts = value.values() if isinstance(value, dict) else [value]
@@ -205,11 +237,24 @@ def request_ids(film, data: dict | None = None) -> list[str]:
     data = production(film) if data is None else data
     done = stills.accepted(film)
     out = [f"image:{name}" for name, _, _ in stills.jobs(film) if not (name.endswith("_fix") and name[:-4] in done)]
+    out[1:1] = [f"image:REF_{cid}" for cid in sheets(data) if cid != "libai"]
     for job in voice.jobs(film):
         out += [f"speech:{job['name']}_t{k}" for k in range(_takes(data, "speech_takes", job["name"]))]
     for cue in film.CUES:
         out += [f"music:{cue['id']}_s{k}" for k in range(1, _takes(data, "music_takes", cue["id"]) + 1)]
     return out + [f"video:{s['id']}" for s in film.all_shots()]
+
+
+def sheets(data: dict) -> list[str]:
+    """The characters the plan makes a reference sheet of: the lead (REF_libai, from film.py) and every one in
+    PRODUCTION['cast'] given a prompt."""
+    return sorted({"libai"} | {cid for cid, c in data["cast"].items() if c.get("prompt")})
+
+
+def prompt_for(data: dict, request_id: str, built: str) -> str:
+    """The prompt a request is sent with: one given in PRODUCTION['prompts'] for it (or for its line's or cue's
+    takes), else the one the plan built."""
+    return data["prompts"].get(request_id) or data["prompts"].get(_group(request_id)) or built
 
 
 def route_for(film, request_id: str, data: dict | None = None) -> Route:
@@ -227,10 +272,23 @@ def route_names(film, data: dict | None = None) -> dict[str, str]:
     ids = request_ids(film, data)
     # a correction that has been taken over is no longer made, but a word about it is not a mistake
     known = set(ids) | {_group(i) for i in ids} | {f"image:{name}" for name, _, _ in stills.jobs(film)}
-    for label in ("overrides", "takes"):
+    for label in ("overrides", "takes", "prompts"):
         if set(data[label]) - known:
             raise FilmError(f"PRODUCTION[{label!r}] names requests the film does not have: "
                             f"{sorted(set(data[label]) - known)}")
+    lines = {i.split(":", 1)[1] for i in known if i.startswith("speech:")}
+    if set(data["deliveries"]) - lines:
+        raise FilmError(f"PRODUCTION['deliveries'] names lines the film does not have: "
+                        f"{sorted(set(data['deliveries']) - lines)}")
+    cues = {c["id"] for c in film.CUES}
+    if set(data["cue_gain"]) - cues:
+        raise FilmError(f"PRODUCTION['cue_gain'] names cues the film does not have: {sorted(set(data['cue_gain']) - cues)}")
+    shots, drawn = {s["id"] for s in film.all_shots()}, set(sheets(data))
+    for cid, c in data["cast"].items():
+        if set(c.get("shots", [])) - shots:
+            raise FilmError(f"cast[{cid!r}] tags shots the film does not have: {sorted(set(c['shots']) - shots)}")
+        if c.get("shots") and cid not in drawn:
+            raise FilmError(f"cast[{cid!r}] tags shots but has no sheet to give them: give it a prompt")
     return {i: route_for(film, i, data).name for i in ids}
 
 
@@ -419,19 +477,31 @@ def build(film) -> Plan:
                         f"PRODUCTION['overrides'][{request_id!r}] = one of {can}")
             errors.append(f"{request_id}: {e}{hint}")
         take = data["takes"].get(request_id) or data["takes"].get(_group(request_id)) or 1
-        requests.append(kind(request_id, route.name, prompt, tuple(references), take, settings or {},
-                             route.version(), ask or {}))
+        requests.append(kind(request_id, route.name, prompt_for(data, request_id, prompt), tuple(references), take,
+                             settings or {}, route.version(), ask or {}))
         capability, name = request_id.split(":", 1)
         slots[request_id] = SLOTS[capability].format(name)
 
-    # key frames
+    # key frames, and the characters' reference sheets they are made from
+    cast, tagged = data["cast"], {}
+    for cid in sheets(data):
+        for sid in cast.get(cid, {}).get("shots", []):
+            tagged.setdefault(sid, []).append(f"image:REF_{cid}")
+    for cid in sheets(data):
+        if cid != "libai":
+            rid = f"image:REF_{cid}"
+            add(ImageRequest, rid, routed(rid), cast[cid]["prompt"], (), {"aspect_ratio": "1:1"})
     for name, prompt, shot in stills.jobs(film):
         rid = f"image:{name}"
         if rid not in names:
             continue    # a correction that has been taken over
+        if name == "REF_libai" and cast.get("libai", {}).get("prompt"):
+            prompt = cast["libai"]["prompt"]
         refs = () if shot is None else (f"image:{shot['edit_of']}",) if shot.get("edit_of") else \
             ("image:REF_libai",) if shot.get("libai") else ()
-        add(ImageRequest, rid, routed(rid), prompt, refs, {"aspect_ratio": "1:1" if name == "REF_libai" else "16:9"})
+        if shot is not None and not shot.get("edit_of"):
+            refs += tuple(r for r in tagged.get(shot["id"], []) if r not in refs)
+        add(ImageRequest, rid, routed(rid), prompt, refs, {"aspect_ratio": "1:1" if name.startswith("REF_") else "16:9"})
 
     # voices
     for job in voice.jobs(film):
@@ -444,8 +514,10 @@ def build(film) -> Plan:
                 binding = data["voices"].get(job["speaker"])
                 if not binding:
                     errors.append(f"{rid}: {route.name} needs a voice for {job['speaker']!r}: PRODUCTION['voices'][{job['speaker']!r}]")
+            delivery = data["deliveries"].get(f"{job['name']}_t{k}") or data["deliveries"].get(job["name"]) \
+                or job["instruct"]
             add(SpeechRequest, rid, route, job["text"], (),
-                {"speaker": job["speaker"], "voice": binding, "delivery": job["instruct"], "language": "zh",
+                {"speaker": job["speaker"], "voice": binding, "delivery": delivery, "language": "zh",
                  "original_text": job["original"]})
 
     # score

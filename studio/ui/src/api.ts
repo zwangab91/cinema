@@ -1,5 +1,6 @@
 // The API (studio/webapp/hosted.py), or, in the demo build, the same calls answered in the browser (demo.ts).
-import type { Area, CommitResult, Edits, FilmView, Library, Me, SaveResult, Versions } from './types';
+import type { Area, CommitResult, Edits, FilmView, Library, Me, RunState, SaveResult, TakesIndex, Versions } from './types';
+import { normalizeView } from './util';
 
 export class ApiError extends Error {
   status: number;
@@ -10,6 +11,10 @@ export class ApiError extends Error {
     this.body = body;
   }
 }
+
+/** A 501 from the run endpoints: runs are not made here; the body names the command to run instead. */
+export const notHere = (e: unknown): string | null =>
+  e instanceof ApiError && e.status === 501 ? String(e.body.command || '') : null;
 
 export interface Backend {
   get<T>(path: string): Promise<T>;
@@ -59,7 +64,15 @@ export const api = {
   me: () => backend.get<Me>('me'),
   library: () => backend.get<Library>('library'),
   versions: (area: Area, film: string) => backend.get<Versions>(`versions/${id(area, film)}`),
-  film: (area: Area, film: string, version?: number | null) => backend.get<FilmView>(`film/${id(area, film)}${q(version)}`),
+  // the view as the pages read it: the production stages present (empty from an older server), the edits as format 2
+  film: (area: Area, film: string, version?: number | null) =>
+    backend.get<FilmView>(`film/${id(area, film)}${q(version)}`).then(normalizeView),
+  // every take of every slot across the film's versions and related films
+  takes: (area: Area, film: string) => backend.get<TakesIndex>(`takes/${id(area, film)}`),
+  // the Render Queue on a local studio (python -m studio.webapp --edit --work DIR); elsewhere 501 with { command }
+  runStatus: (area: Area, film: string) => backend.get<RunState>(`run/${id(area, film)}`),
+  runStart: (area: Area, film: string, body: { budget: number | null; dryRun: boolean }) =>
+    backend.post<RunState>(`run/${id(area, film)}`, body),
   record: (area: Area, film: string, key: string, version?: number | null) =>
     backend.text(`record/${id(area, film)}?key=${encodeURIComponent(key)}${version ? `&version=${version}` : ''}`),
   login: (password: string) => backend.post<{ ok: boolean; me: Me }>('login', { password }),
