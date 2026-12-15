@@ -1,0 +1,23 @@
+{
+  "name": "cinema-studio-ui",
+  "private": true,
+  "type": "module",
+  "description": "The cinema studio site's pages: films, versions, scenes and frames, notes saved as versions (docs/SITE.md)",
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "lucide-react": "0.546.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.1"
+  }
+}

@@ -1,0 +1,444 @@
+"""The studio site's API: one handler for the Vercel function (api/studio.py) and for the local server
+(python -m studio.webapp), the way zwangab91/storyvid's paperwing/webapp/hosted.py serves Paperwing Studio.
+
+    GET  /api/me                                  who is signed in and what they may do
+    GET  /api/library                             the films and experiments, each with its latest version and draft
+    GET  /api/versions/<area>/<film>              its versions, draft, lock, experiments (the Versions page)
+    GET  /api/film/<area>/<film>[?version=N]      a version scene by scene (no version: as it is being edited)
+    GET  /api/record/<area>/<film>?key=K[&version=N]   one record's text
+    GET  /api/raw/<area>/<film>[?version=N]       the version record itself (for machines with the read token)
+    GET  /api/media/<object>                      a file of a version: a signed link (Vercel) or its bytes (here)
+    POST /api/login {password} · /api/logout
+    POST /api/<act>/<area>/<film>                 save (the draft) · commit (Save Version) · discard · continue
+                                                  (from version N) · rebase · restore · promote · lock
+
+Writes and sign-ins come only from the site's own pages: JSON bodies, and an Origin naming this host. On Vercel the
+pages are static files (studio/ui/dist) behind middleware.ts, and vercel.json sends /api/* here with ?__p=<path>.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .. import ROOT
+from .. import gcs as G
+from .. import store as S
+from .auth import COOKIE, FAIL_DELAY, SESSION_SECONDS, Auth, Settings
+from .desk import BadSave, Desk, deploy_commit, listing
+
+UI_DIST = str(ROOT / "studio" / "ui" / "dist")
+SITE = "studio"  # the pages' folder: /studio/
+MEDIA_AREAS = ("films/", "experiments/", "renders/films/", "renders/experiments/")
+MEDIA_CHUNK = 8 * 1024 * 1024  # bytes per answer to a ranged read here (a browser asks for the rest)
+LINK_CACHE = "private, max-age=3600"
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+         ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+         ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
+         ".webmanifest": "application/manifest+json"}
+WRITES = {"save": "save", "commit": "commit", "discard": "discard", "continue": "continue_from", "rebase": "rebase",
+          "restore": "restore", "promote": "promote", "lock": "lock"}
+
+
+class BadRequest(Exception):
+    pass
+
+
+class HostedApp:
+    """The site's settings, sign-in and store, made once per process (a warm Vercel function keeps them)."""
+
+    def __init__(self, settings: Settings | None = None, store: S.Store | None = None, local_edit: bool = False):
+        self.s = settings or Settings(local_edit=local_edit)
+        self.auth = Auth(self.s)
+        self._st = store
+        self._lock = threading.Lock()
+        self.listed = listing(self.s.folders)
+
+    @property
+    def st(self) -> S.Store:
+        with self._lock:
+            if self._st is None:
+                self._st = S.open_store(log=lambda m: print(m, file=sys.stderr, flush=True))
+            return self._st
+
+    @property
+    def desk(self) -> Desk:
+        return Desk(self.st, self.listed, deploy_commit())
+
+    def me(self, role: str | None) -> dict:
+        return {"role": role, "canRead": self.auth.can_read(role), "canEdit": self.auth.can_edit(role),
+                "readOnly": self.auth.read_only_reason(role), "signIn": not self.s.open,
+                "viewPassword": bool(self.s.view_password), "bucket": self.st.b.name if self._st or role else None,
+                "vercel": self.s.on_vercel}
+
+
+_PREVIEW: list | None = None
+
+
+def SITE_HEADERS() -> list[tuple[str, str]]:
+    """The headers vercel.json gives every path (read once), for the local server."""
+    global _PREVIEW
+    if _PREVIEW is None:
+        out = []
+        try:
+            with open(ROOT / "vercel.json", encoding="utf-8") as fh:
+                for rule in json.load(fh).get("headers") or []:
+                    if rule.get("source") == "/(.*)":
+                        out += [(h["key"], h["value"]) for h in rule.get("headers") or []]
+        except (OSError, ValueError, KeyError):
+            out = [("X-Content-Type-Options", "nosniff")]
+        _PREVIEW = out
+    return _PREVIEW
+
+
+_APP: HostedApp | None = None
+_APP_LOCK = threading.Lock()
+
+
+def get_app() -> HostedApp:
+    global _APP
+    with _APP_LOCK:
+        if _APP is None:
+            _APP = HostedApp()
+        return _APP
+
+
+def _loopback(host: str) -> bool:
+    name = host.rsplit(":", 1)[0] if not host.startswith("[") else host.split("]")[0] + "]"
+    return name in ("127.0.0.1", "localhost", "[::1]")
+
+
+def media_name(parts: list[str]) -> str | None:
+    """The bucket object a /api/media/ path names, if the site may hand it out: a file or render of a film or an
+    experiment (not drafts, locks or anything else in the bucket)."""
+    name = "/".join(parts)
+    if not name.startswith(MEDIA_AREAS) or len(name) > 1024:
+        return None
+    if any(p in ("", ".", "..") for p in name.split("/")) or not re.fullmatch(r"[A-Za-z0-9_./~@+=,-]+", name):
+        return None
+    return name
+
+
+def media_film(name: str) -> tuple[str, str]:
+    bits = name.split("/")
+    return (bits[1], bits[2]) if bits[0] == "renders" else (bits[0], bits[1])
+
+
+class HostedHandler(BaseHTTPRequestHandler):
+    server_version = "CinemaStudio/1"
+    protocol_version = "HTTP/1.1"
+    app: HostedApp | None = None   # set on a subclass by make_handler; else the process-wide app
+    serve_pages = False            # the local server serves the pages too; on Vercel the CDN does
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("STUDIO_VERBOSE"):
+            sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+    @property
+    def A(self) -> HostedApp:
+        return self.app or get_app()
+
+    # ------------------------------------------------------------------ helpers
+    def _headers(self, code: int, ctype: str, length: int | None, extra: dict | None = None):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        if length is not None:
+            self.send_header("Content-Length", str(length))
+        extra = extra or {}
+        if "Cache-Control" not in extra:
+            self.send_header("Cache-Control", "no-store")
+        site = dict(SITE_HEADERS()) if self.serve_pages else {"X-Content-Type-Options": "nosniff"}
+        for k, v in {**site, **extra}.items():
+            self.send_header(k, v)
+        self.end_headers()
+
+    def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
+        self._headers(code, ctype, len(body), extra)
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, code: int, obj, extra: dict | None = None):
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), TYPES[".json"], extra)
+
+    def _error(self, code: int, msg: str, **more):
+        self._json(code, {"error": msg, **{k: v for k, v in more.items() if v is not None}})
+
+    def _route(self):
+        G.VERCEL_TOKEN.offer(self.headers.get("x-vercel-oidc-token"))  # the function's identity for the bucket
+        u = urllib.parse.urlsplit(self.path)
+        q = urllib.parse.parse_qs(u.query)
+        path = u.path
+        if "__p" in q and path.rstrip("/") in ("/api/studio", "/api/studio.py"):
+            path = "/api/" + q.pop("__p")[0]  # vercel.json rewrites /api/<path> to the function with ?__p=<path>
+        parts = [urllib.parse.unquote(p) for p in path.split("/") if p]
+        return parts, q
+
+    def _host(self) -> str:
+        return (self.headers.get("Host") or "").strip().lower()
+
+    def _client(self) -> str:
+        xff = self.headers.get("X-Forwarded-For")
+        return (xff.split(",")[0].strip() if xff else self.headers.get("X-Real-IP")) or self.client_address[0]
+
+    def _role(self) -> str | None:
+        return self.A.auth.role_of(self.headers.get("Cookie"), self.headers.get("Authorization"), self.command)
+
+    def _write_refusal(self) -> str | None:
+        """Writes and sign-ins come only from this site's own pages: JSON (so another site needs a CORS preflight,
+        which is never granted) and an Origin naming this host (browsers send Origin on every POST)."""
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return "send JSON (Content-Type: application/json)"
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        hosts = {h for h in (self._host(), (self.headers.get("X-Forwarded-Host") or "").strip().lower()) if h}
+        if not origin:
+            return "missing Origin header"
+        o = urllib.parse.urlsplit(origin)
+        if o.netloc not in hosts or o.scheme not in ("https", "http") or (
+                o.scheme == "http" and not _loopback(o.netloc)):
+            return "cross-origin request refused"
+        site = self.headers.get("Sec-Fetch-Site")
+        if site and site not in ("same-origin", "none"):
+            return "cross-site request refused"
+        return None
+
+    def _drain(self):
+        """Read and drop a body nothing read: a kept-alive connection parses the next request right after it."""
+        if getattr(self, "_unread", False):
+            self._unread = False
+            n = int(self.headers.get("Content-Length") or 0)
+            if 0 < n <= 2_000_000:
+                self.rfile.read(n)
+            elif n:
+                self.close_connection = True
+
+    def _body(self) -> dict:
+        n = int(self.headers.get("Content-Length") or 0)
+        self._unread = False
+        if n > 2_000_000:
+            self.close_connection = True
+            raise BadRequest("request too large")
+        raw = self.rfile.read(n) if n else b"{}"
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except ValueError:
+            raise BadRequest("body is not JSON")
+        if not isinstance(data, dict):
+            raise BadRequest("body must be a JSON object")
+        return data
+
+    def _cookie(self, value: str, max_age: int) -> str:
+        secure = "" if _loopback(self._host()) else "; Secure"  # browsers keep Secure cookies only over https
+        return f"{COOKIE}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}"
+
+    def _page(self, parts):
+        """The local server's pages, laid out as on Vercel: studio/ui/dist (bash scripts/build_site.sh), with /
+        opening /studio/. A path under /studio/ that is not a file is the app's own route: its index.html."""
+        if not parts:
+            return self._send(302, b"", "text/plain", {"Location": f"/{SITE}/"})
+        index = os.path.join(UI_DIST, SITE, "index.html")
+        if not os.path.isfile(index):
+            return self._error(404, "the pages are not built: run bash scripts/build_site.sh")
+        name = "/".join(parts)
+        path = os.path.realpath(os.path.join(UI_DIST, name))
+        if not re.fullmatch(r"[A-Za-z0-9_./~@-]+", name) or not path.startswith(os.path.realpath(UI_DIST) + os.sep):
+            return self._error(404, "not found")
+        if os.path.isdir(path):
+            if not urllib.parse.urlsplit(self.path).path.endswith("/"):
+                return self._send(302, b"", "text/plain", {"Location": "/" + name + "/"})
+            path = os.path.join(path, "index.html")
+        if not os.path.isfile(path):
+            if parts[0] != SITE or "." in parts[-1]:
+                return self._error(404, "not found")
+            path = index
+        with open(path, "rb") as fh:
+            body = fh.read()
+        cache = {"Cache-Control": "public, max-age=31536000, immutable"} if "/assets/" in path else None
+        return self._send(200, body, TYPES.get(os.path.splitext(path)[1], "application/octet-stream"), cache)
+
+    def _guard(self, fn, *args):
+        try:
+            return fn(*args)
+        except BadSave as e:
+            return self._error(e.status, e.message, **e.extra)
+        except BadRequest as e:
+            return self._error(400, str(e))
+        except G.StoreError as e:  # the bucket: Conflict 409, NotFound 404, a refusal 401/403, otherwise 502
+            return self._error(e.status if e.status in (400, 401, 403, 404, 409) else 502, e.message)
+        except (BrokenPipeError, ConnectionResetError):
+            return None
+
+    # ------------------------------------------------------------------ GET
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        parts, q = self._route()
+        if self.serve_pages and parts[:1] != ["api"]:
+            return self._page(parts)
+        if not parts or parts[0] != "api":
+            return self._error(404, "not found")
+        return self._guard(self._get, parts[1:], q)
+
+    @staticmethod
+    def _version(q) -> int | None:
+        v = (q.get("version") or [None])[0]
+        if v in (None, "", "latest"):
+            return None
+        if not str(v).isdigit():
+            raise BadRequest("version must be a number")
+        return int(v)
+
+    def _get(self, parts, q):
+        app, role = self.A, self._role()
+        if parts == ["me"]:
+            return self._json(200, app.me(role))
+        if not app.auth.can_read(role):
+            if self.A.auth.bearer(self.headers.get("Authorization")) is False:
+                return self._error(401, "that token is not this site's read token")
+            return self._error(401, app.auth.read_only_reason(None) if app.s.open else "Sign in to open the studio.",
+                               login=not app.s.open)
+        desk = app.desk
+        if parts == ["library"]:
+            return self._json(200, desk.library())
+        if parts[:1] == ["media"] and len(parts) > 1:
+            return self._media(parts[1:])
+        if len(parts) == 3 and parts[0] in ("versions", "film", "record", "raw"):
+            area, film = parts[1], parts[2]
+            if parts[0] == "versions":
+                return self._json(200, desk.versions(area, film))
+            if parts[0] == "film":
+                return self._json(200, desk.film(area, film, self._version(q)))
+            if parts[0] == "raw":
+                return self._json(200, desk.raw(area, film, self._version(q)))
+            key = (q.get("key") or [""])[0]
+            if not key:
+                raise BadRequest("say which record: ?key=")
+            text = desk.record_text(area, film, self._version(q), key)
+            ctype = TYPES[".json"] if key.endswith(".json") else "text/plain; charset=utf-8"
+            return self._send(200, text.encode("utf-8"), ctype)
+        return self._error(404, "not found")
+
+    def _media(self, parts):
+        name = media_name(parts)
+        if not name:
+            return self._error(404, "not a file of a film")
+        area, film = media_film(name)
+        if not self.A.listed(area, film):
+            return self._error(404, "not a file of a film on this site")
+        b = self.A.st.b
+        if b.signer and b.service_account and (self.A.s.on_vercel or os.environ.get("STUDIO_MEDIA_LINKS")):
+            return self._send(302, b"", "text/plain", {"Location": b.signed_url(name), "Cache-Control": LINK_CACHE})
+        cache = "private, max-age=300" if name.startswith("renders/") else "private, max-age=43200"
+        rng = self.headers.get("Range") or ""
+        m = re.fullmatch(r"bytes=(\d+)-(\d*)", rng.strip())
+        if m:
+            start = int(m.group(1))
+            end = int(m.group(2)) if m.group(2) else start + MEDIA_CHUNK - 1
+            end = min(end, start + MEDIA_CHUNK - 1)
+            try:
+                status, total, body, ctype = b.read_range(name, start, end)
+            except G.StoreError as e:
+                if e.status == 416:
+                    return self._send(416, b"", "text/plain", {"Content-Range": "bytes */*"})
+                raise
+            extra = {"Accept-Ranges": "bytes", "Cache-Control": cache}
+            if status == 206:
+                extra["Content-Range"] = f"bytes {start}-{start + len(body) - 1}/{total}"
+            return self._send(status, body, ctype, extra)
+        meta = b.meta(name)
+        if meta is None:
+            return self._error(404, "no such file")
+        size = int(meta.get("size") or 0)
+        self._headers(200, meta.get("contentType") or G.content_type(name), size,
+                      {"Accept-Ranges": "bytes", "Cache-Control": cache})
+        if self.command != "HEAD":
+            b.download(name, size=size, generation=meta.get("generation"), sink=self.wfile.write)
+
+    # ------------------------------------------------------------------ POST
+    def do_POST(self):
+        self._unread = True
+        try:
+            return self._post()
+        finally:
+            self._drain()
+
+    def _post(self):
+        parts, _ = self._route()
+        why = self._write_refusal()
+        if why:
+            return self._error(403, why)
+        app, role = self.A, self._role()
+        if parts == ["api", "login"]:
+            return self._guard(self._login)
+        if parts == ["api", "logout"]:
+            return self._json(200, {"ok": True}, {"Set-Cookie": self._cookie("", 0)})
+        if len(parts) != 4 or parts[0] != "api" or parts[1] not in WRITES:
+            return self._error(404, "not found")
+        if not app.auth.can_edit(role):
+            return self._error(403 if role else 401, app.auth.read_only_reason(role) or "not allowed",
+                               login=not role and not app.s.open)
+        act, area, film = WRITES[parts[1]], parts[2], parts[3]
+        return self._guard(lambda: self._json(200, getattr(app.desk, act)(area, film, self._body())))
+
+    def _login(self):
+        app, client = self.A, self._client()
+        if app.s.open:
+            return self._error(400, "This site has no password to sign in with.")
+        wait = app.auth.wait_for(client)
+        if wait:
+            return self._json(429, {"error": f"Too many failed sign-ins; try again in {max(1, wait // 60)} min."},
+                              {"Retry-After": str(wait)})
+        body = self._body()
+        password = body.get("password")
+        role = app.auth.check(password) if isinstance(password, str) and 0 < len(password) <= 1000 else None
+        if not role:
+            app.auth.failed(client)
+            time.sleep(FAIL_DELAY)
+            return self._error(401, "That password is not right.")
+        app.auth.succeeded(client)
+        return self._json(200, {"ok": True, "me": app.me(role)},
+                          {"Set-Cookie": self._cookie(app.auth.token(role), SESSION_SECONDS)})
+
+
+def make_handler(app: HostedApp | None = None, serve_pages: bool = False):
+    return type("BoundHostedHandler", (HostedHandler,), {"app": app, "serve_pages": serve_pages})
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
+
+
+def make_server(app: HostedApp | None = None, host: str = "127.0.0.1", port: int = 8766) -> ThreadingHTTPServer:
+    app = app or HostedApp()
+    srv = _Server((host, port), make_handler(app, serve_pages=True))
+    srv.app = app  # type: ignore[attr-defined]
+    return srv
+
+
+def serve(app: HostedApp | None = None, host: str = "127.0.0.1", port: int = 8766):
+    srv = make_server(app, host, port)
+    app = srv.app  # type: ignore[attr-defined]
+    print(f"Cinema studio over gs://{app.st.b.name}", flush=True)
+    print(f"  http://{host if host not in ('0.0.0.0', '') else '127.0.0.1'}:{srv.server_address[1]}/{SITE}/",
+          flush=True)
+    print("  " + (app.auth.read_only_reason("edit" if app.s.local_edit else None) or "edits: allowed"), flush=True)
+    try:
+        srv.serve_forever(poll_interval=0.3)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return 0
+
+
+__all__ = ["HostedApp", "HostedHandler", "get_app", "make_handler", "make_server", "media_name", "serve"]

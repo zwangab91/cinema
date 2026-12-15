@@ -1,11 +1,19 @@
 """Google Cloud Storage for the films' outputs (docs/STORAGE.md): a small JSON-API client. Standard library only.
 
 Credentials
-    No key file anywhere, and no long-lived secret is ever stored. Two ways in:
+    No key file anywhere, and no long-lived secret is ever stored. Three ways in:
       - CINEMA_GCS_TOKEN: a short-lived access token to send as it is (the one scripts/setup_storage.sh prints);
       - nothing at all: in a Claude Code cloud session the owner enters that token in the session's secure form, and
         the session's network proxy adds it to every request to storage.googleapis.com. This code never sees it
-        (a request that comes back 401 is tried once more with a placeholder header for the proxy to replace).
+        (a request that comes back 401 is tried once more with a placeholder header for the proxy to replace);
+      - the studio site's Vercel function (docs/SITE.md): it proves who it is with the OIDC token Vercel hands each
+        request (x-vercel-oidc-token), Google's token exchange (STS) turns that into a federated token, and IAM
+        Credentials into a one-hour token for the storage service account (Workload Identity Federation, set up by
+        scripts/setup_site.sh). As zwangab91/storyvid's site does.
+Links
+    The site shows media through V4 signed links, signed by the service account with its own Google-held key
+    (IAM Credentials signBlob; no key file). The signing time is rounded down to a 6-hour step, so a reload gets the
+    same link (the browser's cache works) and every link handed out stays valid for at least 6 more hours.
 Writes
     The store's service account can add files but not delete or overwrite them (except under renders/), so every
     write here is create-only (ifGenerationMatch=0) unless it is a render. A create that finds the name taken raises
@@ -17,10 +25,13 @@ Large files
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import http.client
 import json
 import os
 import random
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -28,6 +39,11 @@ import urllib.request
 import uuid
 
 STORAGE = "https://storage.googleapis.com"
+STS = "https://sts.googleapis.com/v1/token"
+IAM_CREDENTIALS = "https://iamcredentials.googleapis.com/v1"
+SCOPE = "https://www.googleapis.com/auth/cloud-platform"  # storage, and signBlob as itself
+LINK_STEP = 6 * 3600      # signed links are made again every 6 hours ...
+LINK_EXPIRES = 12 * 3600  # ... and each lives 12 hours, so any link handed out works for at least 6 more hours
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(HERE, "store.json")
 PLACEHOLDER = "added-by-the-session-proxy"  # never a real token: see "Credentials" above
@@ -119,14 +135,21 @@ def _opener(base: str):
 
 
 class Bucket:
-    """One bucket through the JSON API. token: an access token to send; None sends none (see the module notes)."""
+    """One bucket through the JSON API. token: an access token to send, or a function returning one (Federated);
+    None sends none (see the module notes). signer: the service account's signature of bytes, for signed links
+    (Federated.sign, or signer_for a static token); service_account: whose key that is."""
 
     LIST_FIELDS = "items(name,size,generation,updated,contentType,metadata,md5Hash),prefixes,nextPageToken"
 
-    def __init__(self, name: str, token: str | None = None, base: str = STORAGE, timeout: float = 120.0,
-                 retries: int = 6, chunk: int = CHUNK, small: int = SMALL, backoff: float = 1.5):
+    def __init__(self, name: str, token=None, base: str = STORAGE, timeout: float = 120.0,
+                 retries: int = 6, chunk: int = CHUNK, small: int = SMALL, backoff: float = 1.5,
+                 signer=None, service_account: str | None = None):
         self.name = name
         self.token = token
+        self.signer = signer
+        self.service_account = service_account
+        self._links: dict = {}
+        self._links_lock = threading.Lock()
         self.base = base.rstrip("/")
         self.timeout = timeout
         self.retries = retries
@@ -145,8 +168,9 @@ class Bucket:
               timeout: float | None = None):
         """One request, as it went: (status, headers, body). Raises _Transient if no answer came."""
         h = dict(headers or {})
-        if self.token:
-            h["Authorization"] = f"Bearer {self.token}"
+        token = self.token() if callable(self.token) else self.token
+        if token:
+            h["Authorization"] = f"Bearer {token}"
         req = urllib.request.Request(url, data=data, method=method, headers=h)
         try:
             with self._open.open(req, timeout=timeout or self.timeout) as r:
@@ -224,6 +248,36 @@ class Bucket:
 
     def read_json(self, name: str, generation=None):
         return json.loads(self.read(name, generation).decode("utf-8"))
+
+    def read_range(self, name: str, start: int, end: int) -> tuple[int, int, bytes, str]:
+        """Bytes start..end (inclusive) of an object, as the local studio site hands media to a browser.
+        -> (status 200 or 206, the object's size, the bytes, its content type)."""
+        status, h, body = self._call("GET", self._o(name), params={"alt": "media"}, ok=(200, 206),
+                                     headers={"Range": f"bytes={start}-{end}"})
+        total = len(body)
+        rng = h.get("Content-Range") or ""
+        if "/" in rng and rng.rsplit("/", 1)[1].isdigit():
+            total = int(rng.rsplit("/", 1)[1])
+        return status, total, body, (h.get("Content-Type") or content_type(name))
+
+    # ---- links
+    def signed_url(self, name: str, now: float | None = None) -> str:
+        """A V4 signed GET link for `name` (see "Links" in the module notes)."""
+        if not (self.signer and self.service_account):
+            raise StoreError(500, "no signer for media links: the site needs the service account's credentials")
+        t = int((now if now is not None else time.time()) // LINK_STEP * LINK_STEP)
+        with self._links_lock:
+            got = self._links.get((name, t))
+        if got:
+            return got
+        url = sign_url(self.name, name, self.service_account, self.signer, t, LINK_EXPIRES,
+                       host=urllib.parse.urlsplit(self.base).netloc or "storage.googleapis.com",
+                       scheme=urllib.parse.urlsplit(self.base).scheme or "https")
+        with self._links_lock:
+            if len(self._links) > 20000:
+                self._links.clear()
+            self._links[(name, t)] = url
+        return url
 
     def download(self, name: str, path: str | None = None, generation=None, size: int | None = None, sink=None) -> int:
         """Bring an object down in pieces: into a file (written whole, then moved into place), or piece by piece to
@@ -416,15 +470,139 @@ class Bucket:
         raise StoreError(502, "Google Cloud Storage did not say how far the upload got")
 
 
-def open_bucket(cfg: dict | None = None, env=None, **kw) -> Bucket:
+def sign_url(bucket: str, name: str, service_account: str, signer, t: int, expires: int,
+             host: str = "storage.googleapis.com", scheme: str = "https") -> str:
+    """Google's V4 signing for a GET with only the host header signed (UNSIGNED-PAYLOAD)."""
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(t))
+    scope = f"{stamp[:8]}/auto/storage/goog4_request"
+    path = f"/{bucket}/" + urllib.parse.quote(name, safe="/~")
+    query = {"X-Goog-Algorithm": "GOOG4-RSA-SHA256", "X-Goog-Credential": f"{service_account}/{scope}",
+             "X-Goog-Date": stamp, "X-Goog-Expires": str(expires), "X-Goog-SignedHeaders": "host"}
+    canonical_query = "&".join(f"{urllib.parse.quote(k, safe='-_.~')}={urllib.parse.quote(v, safe='-_.~')}"
+                               for k, v in sorted(query.items()))
+    canonical = "\n".join(["GET", path, canonical_query, f"host:{host}\n", "host", "UNSIGNED-PAYLOAD"])
+    to_sign = "\n".join(["GOOG4-RSA-SHA256", stamp, scope, hashlib.sha256(canonical.encode()).hexdigest()])
+    signature = signer(to_sign.encode("utf-8")).hex()
+    return f"{scheme}://{host}{path}?{canonical_query}&X-Goog-Signature={signature}"
+
+
+# ---------------------------------------------------------------------------------------------- keyless sign-in
+def _post(url: str, *, form: dict | None = None, body: dict | None = None, token: str | None = None,
+          timeout: float = 20.0) -> tuple[int, bytes]:
+    if form is not None:
+        data, ctype = urllib.parse.urlencode(form).encode(), "application/x-www-form-urlencoded"
+    else:
+        data, ctype = json.dumps(body or {}).encode(), "application/json"
+    h = {"Content-Type": ctype}
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, method="POST", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read() or b""
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+        raise StoreError(502, f"could not reach Google: {e}") from None
+
+
+def sign_blob(service_account: str, token: str, data: bytes) -> bytes:
+    """The service account's RSA-SHA256 signature of `data`, made by Google with its own key (signBlob). `token` must
+    belong to an account allowed to sign as it: the account itself (scripts/setup_site.sh lets it), or its owner."""
+    status, body = _post(f"{IAM_CREDENTIALS}/projects/-/serviceAccounts/{service_account}:signBlob",
+                         body={"payload": base64.b64encode(data).decode("ascii")}, token=token)
+    if status != 200:
+        raise StoreError(403, f"could not sign a media link as {service_account}: {_message(status, body)}")
+    return base64.b64decode(json.loads(body)["signedBlob"])
+
+
+class VercelToken:
+    """The Vercel function's OIDC token. Vercel hands one to each request as the x-vercel-oidc-token header (it lives
+    for hours); the site's handler offers every one it sees, and the newest is used."""
+
+    def __init__(self):
+        self._token: str | None = None
+        self._lock = threading.Lock()
+
+    def offer(self, token: str | None):
+        if token:
+            with self._lock:
+                self._token = token
+
+    def __call__(self) -> str:
+        with self._lock:
+            token = self._token
+        token = token or os.environ.get("VERCEL_OIDC_TOKEN")
+        if not token:
+            raise Denied(401, "no Vercel OIDC token yet (it comes with each request to the production deployment)")
+        return token
+
+
+VERCEL_TOKEN = VercelToken()
+
+
+class Federated:
+    """One-hour tokens for the storage service account, from an OIDC token (Workload Identity Federation). Called,
+    it returns a current access token (Bucket accepts it as `token`); sign() signs as the account."""
+
+    def __init__(self, cfg: dict, subject_token, provider: str | None = None):
+        for k in ("projectNumber", "pool", "serviceAccount"):
+            if not cfg.get(k):
+                raise StoreError(500, f"studio/store.json has no {k!r}: run scripts/setup_site.sh and commit its "
+                                      "settings line (docs/SITE.md)")
+        self.cfg = cfg
+        self.service_account = cfg["serviceAccount"]
+        self.subject_token = subject_token
+        self.provider = provider or cfg.get("vercelProvider") or "vercel"
+        self._token: tuple[str, float] | None = None
+        self._lock = threading.Lock()
+
+    def audience(self) -> str:
+        return (f"//iam.googleapis.com/projects/{self.cfg['projectNumber']}/locations/global/workloadIdentityPools/"
+                f"{self.cfg['pool']}/providers/{self.provider}")
+
+    def __call__(self) -> str:
+        with self._lock:
+            if self._token and self._token[1] - time.time() > 300:
+                return self._token[0]
+            status, body = _post(STS, form={
+                "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange", "audience": self.audience(),
+                "scope": SCOPE, "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                "subject_token_type": "urn:ietf:params:oauth:token-type:jwt", "subject_token": self.subject_token()})
+            if status != 200:
+                raise Denied(401, f"Google's token exchange refused this identity: {_message(status, body)}")
+            fed = json.loads(body)["access_token"]
+            status, body = _post(f"{IAM_CREDENTIALS}/projects/-/serviceAccounts/{self.service_account}"
+                                 ":generateAccessToken", body={"scope": [SCOPE], "lifetime": "3600s"}, token=fed)
+            if status != 200:
+                raise Denied(403, f"could not act as {self.service_account}: {_message(status, body)}")
+            self._token = (json.loads(body)["accessToken"], time.time() + 3300)
+            return self._token[0]
+
+    def sign(self, data: bytes) -> bytes:
+        return sign_blob(self.service_account, self(), data)
+
+
+def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, **kw) -> Bucket:
+    """The bucket, signed in as fits where this runs: CINEMA_GCS_TOKEN if set; the Vercel function's keyless sign-in
+    there; else no token (a Claude Code session's proxy adds it)."""
     env = os.environ if env is None else env
     cfg = cfg or load_config(env=env)
     if not cfg:
         raise StoreError(500, "studio/store.json is missing (and CINEMA_STORE is not set): the owner runs "
                               "scripts/setup_storage.sh once in Cloud Shell, and its settings line is committed")
+    sa = cfg.get("serviceAccount")
     token = (env.get("CINEMA_GCS_TOKEN") or "").strip() or None
-    return Bucket(cfg["bucket"], token=token, **kw)
+    if token:
+        return Bucket(cfg["bucket"], token=token, service_account=sa,
+                      signer=(lambda data: sign_blob(sa, token, data)) if sa else None, **kw)
+    if vercel or (vercel is None and env.get("VERCEL")):
+        fed = Federated(cfg, VERCEL_TOKEN)
+        kw.setdefault("timeout", 15.0)  # the function has 60 s in all: one stalled call cannot use them up
+        kw.setdefault("retries", 2)
+        return Bucket(cfg["bucket"], token=fed, signer=fed.sign, service_account=fed.service_account, **kw)
+    return Bucket(cfg["bucket"], token=None, service_account=sa, **kw)
 
 
-__all__ = ["Bucket", "Denied", "NotFound", "PreconditionFailed", "StoreError", "content_type", "load_config",
-           "open_bucket"]
+__all__ = ["Bucket", "Denied", "Federated", "NotFound", "PreconditionFailed", "StoreError", "VERCEL_TOKEN",
+           "content_type", "load_config", "open_bucket", "sign_blob", "sign_url"]

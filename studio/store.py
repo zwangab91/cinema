@@ -496,8 +496,10 @@ class Store:
 
     def write_version(self, area: str, film: str, rec: dict, base_version: int, *, by: str, what: str,
                       parent: dict | None = None, commit: str | None = None, link: str | None = None,
-                      note: str | None = None, session: str | None = None) -> int:
-        """Write `rec` as the version after base_version, or after whatever is latest by then. -> the number."""
+                      note: str | None = None, session: str | None = None, exact: bool = False) -> int:
+        """Write `rec` as the version after base_version, or after whatever is latest by then. exact: only as the
+        version after base_version; Conflict if another save took that number first (the studio site's saves, which
+        were made against that version). -> the number."""
         check_id(area, film)
         n = base_version + 1
         save_id = uuid.uuid4().hex  # in the version's metadata: a retried upload whose first try landed finds it
@@ -516,6 +518,9 @@ class Store:
                 meta = self.b.meta(name)
                 if meta and (meta.get("metadata") or {}).get("saveId") == save_id:
                     break  # this save landed; only its reply was lost
+                if exact:
+                    raise Conflict(f"{ref_text(area, film, n)} was saved by someone else a moment ago; nothing was "
+                                   "written. Reload to see it.")
                 n = self.latest_number(area, film) + 1
                 parent = None if parent and parent.get("film") == film and parent.get("area") == area else parent
                 continue
@@ -535,7 +540,10 @@ class Store:
                 "commit": (rec.get("commit") or "")[:12], "link": rec.get("link") or "",
                 "note": (rec.get("note") or "")[:META_TEXT], "session": (rec.get("session") or "")[:40],
                 "files": len(rec.get("files") or {}), "renders": len(rec.get("renders") or {}),
-                "bytes": sum(int(e.get("bytes") or 0) for e in entries)}
+                "bytes": sum(int(e.get("bytes") or 0) for e in entries),
+                # saves made on the studio site (studio/webapp/desk.py): a name, and where the content came from
+                "label": (rec.get("label") or "")[:META_TEXT], "restoredFrom": rec.get("restoredFrom"),
+                "basedOn": rec.get("basedOn")}
         tl = (rec.get("records") or {}).get("timeline.json")
         if tl and _json_ok(tl):
             t = json.loads(tl)

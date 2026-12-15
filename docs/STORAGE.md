@@ -42,6 +42,8 @@ experiments/<run-id>/            a trial that is not the film (a model that was 
 renders/films/<film-id>/<path>   what the edit assembles (the film, delivery copies, the mix): only the latest
                                  is kept, the next save replaces it
 renders/films/<film-id>/<path>/<stem>.<hash8>.<ext>   an earlier cut, kept beside the latest (`save --keep-renders`)
+renders/drafts/<area>/<id>.json  the studio site's unsaved notes on a film (docs/SITE.md), replaced as they change
+renders/locks/<area>/<id>.json   the site's Golden Master lock on a film
 ```
 
 - A film's id is its folder name in `films/` (`tianmu`).

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "cd studio/ui && npm ci --no-audit --no-fund",
+  "buildCommand": "bash scripts/build_site.sh",
+  "outputDirectory": "studio/ui/dist",
+  "functions": {
+    "api/studio.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{.github/**,docs/**,scripts/**,tests/**,studio/ui/**,**/__pycache__/**,**/*.md,**/*.mp4,**/*.wav,**/*.png}"
+    }
+  },
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/studio/",
+      "permanent": false
+    },
+    {
+      "source": "/studio",
+      "destination": "/studio/",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/studio?__p=$1"
+    },
+    {
+      "source": "/studio/((?!assets/).*)",
+      "destination": "/studio/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "same-origin"
+        }
+      ]
+    }
+  ]
+}

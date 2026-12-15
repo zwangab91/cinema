@@ -143,6 +143,19 @@ python -m studio.store verify films/tianmu          # every object against its r
 python -m unittest discover -s tests                # every test, offline (the store's and the model routes')
 ```
 
+## Studio site
+
+A web app to look at any saved version scene by scene and frame by frame (Screening Room, scenes, every key frame and
+its prompt as sent, the clips, the records), to note what to change on single frames, and to keep those notes as
+versions: a draft saved as you go, Save Version, Continue from, Restore, Promote, Lock. It is Paperwing Studio's site
+and checkpoint model on this repository's store; `docs/SITE.md` says how it works, how to run it here, and how to put
+it on Vercel.
+
+```bash
+bash scripts/build_site.sh && python -m studio.webapp --demo --edit   # http://127.0.0.1:8766/studio/
+python -m studio.webapp notes films/tianmu                           # the notes saved with the latest version
+```
+
 ## Models and licences
 
 | Use | Model | Licence |

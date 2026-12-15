@@ -3,5 +3,7 @@
  "projectNumber": "720381184131",
  "bucket": "gen-lang-client-0687362599-cinema",
  "location": "us-east1",
- "serviceAccount": "cinema-store@gen-lang-client-0687362599.iam.gserviceaccount.com"
+ "serviceAccount": "cinema-store@gen-lang-client-0687362599.iam.gserviceaccount.com",
+ "pool": "cinema",
+ "vercelProvider": "vercel"
 }
