@@ -8,6 +8,11 @@
     GET  /api/record/<area>/<film>?key=K[&version=N]   one record's text
     GET  /api/raw/<area>/<film>[?version=N]       the version record itself (for machines with the read token)
     GET  /api/media/<object>                      a file of a version: a signed link (Vercel) or its bytes (here)
+    GET  /api/takes/<area>/<film>[?slot=S|kind=K]  every take of every slot across the film and its experiments
+    GET  /api/run/<area>/<film>                   the film's asks and picks: their estimate, the command that runs them,
+                                                  and (on a local server started with --work) the run's state and log
+    POST /api/run/<area>/<film> {budget, dryRun}  run them here (python -m studio.webapp apply, in a subprocess); on
+                                                  Vercel, or without --work, 501 with the command to run instead
     POST /api/login {password} · /api/logout
     POST /api/<act>/<area>/<film>                 save (the draft) · commit (Save Version) · discard · continue
                                                   (from version N) · rebase · restore · promote · lock
@@ -17,20 +22,24 @@ pages are static files (studio/ui/dist) behind middleware.ts, and vercel.json se
 """
 from __future__ import annotations
 
+import collections
 import ipaddress
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from .. import ROOT
 from .. import gcs as G
 from .. import store as S
 from .auth import COOKIE, SESSION_SECONDS, Auth, Settings
+from . import stages
 from .desk import BadSave, Desk, deploy_commit, listing
 
 UI_DIST = str(ROOT / "studio" / "ui" / "dist")
@@ -50,15 +59,76 @@ class BadRequest(Exception):
     pass
 
 
-class HostedApp:
-    """The site's settings, sign-in and store, made once per process (a warm Vercel function keeps them)."""
+LOG_TAIL = 200          # lines of a run's log the page is sent
+RUNS_DIR = ".runs"      # under the work folder: each run's log
 
-    def __init__(self, settings: Settings | None = None, store: S.Store | None = None, local_edit: bool = False):
+
+def spawn(argv: list[str], log_path: Path):
+    """Start a run (python -m studio.webapp apply ...) from the repository, its output into a log file."""
+    with open(log_path, "ab") as log:
+        return subprocess.Popen([sys.executable, *argv], cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
+
+
+class Runs:
+    """The asks and picks run on this machine (a local server started with --work DIR): one run per film at a time,
+    each a subprocess of python -m studio.webapp apply, with its log under DIR/.runs/. start: a function (argv,
+    log path) -> a process (poll(), returncode), which tests stand in for."""
+
+    def __init__(self, work: str | Path, start=None):
+        self.work = Path(work).expanduser().resolve()
+        self.start_process = start or spawn
+        self._runs: dict = {}
+        self._lock = threading.Lock()
+
+    def state(self, area: str, film: str) -> dict:
+        with self._lock:
+            r = self._runs.get((area, film))
+        if r is None:
+            return {"state": "idle", "running": False}
+        code = r["proc"].poll()
+        if code is not None and r.get("finished") is None:
+            r["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        tail: collections.deque = collections.deque(maxlen=LOG_TAIL)
+        try:
+            with open(r["log"], encoding="utf-8", errors="replace") as fh:
+                tail.extend(line.rstrip("\n") for line in fh)
+        except OSError:
+            pass
+        return {"state": "running" if code is None else "done" if code == 0 else "failed", "running": code is None,
+                "exit": code, "started": r["started"], "finished": r.get("finished"), "dryRun": r["dryRun"],
+                "command": r["command"], "log": list(tail)}
+
+    def start(self, area: str, film: str, *, draft: bool, version: int, budget: float, dry_run: bool) -> dict:
+        with self._lock:
+            r = self._runs.get((area, film))
+            if r is not None and r["proc"].poll() is None:
+                raise BadSave(409, f"{area}/{film} is being run already; wait for it to finish.", running=True)
+            ref = f"{area}/{film}" + ("" if draft else f"@{version}")
+            argv = ["-m", "studio.webapp", "apply", ref, *(["--draft"] if draft else []), "--work", str(self.work),
+                    "--budget", f"{budget:g}", *([] if dry_run else ["--yes"])]
+            logs = self.work / RUNS_DIR
+            logs.mkdir(parents=True, exist_ok=True)
+            started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            log = logs / f"{area}_{film}_{started.replace(':', '')}.log"
+            proc = self.start_process(argv, log)
+            self._runs[(area, film)] = {"proc": proc, "log": str(log), "started": started, "dryRun": dry_run,
+                                        "command": "python " + " ".join(argv)}
+        return self.state(area, film)
+
+
+class HostedApp:
+    """The site's settings, sign-in and store, made once per process (a warm Vercel function keeps them). work: the
+    folder a local server runs asks in (python -m studio.webapp --edit --work DIR); none on Vercel."""
+
+    def __init__(self, settings: Settings | None = None, store: S.Store | None = None, local_edit: bool = False,
+                 work: str | Path | None = None, start=None):
         self.s = settings or Settings(local_edit=local_edit)
         self.auth = Auth(self.s)
         self._st = store
         self._lock = threading.Lock()
         self.listed = listing(self.s.folders)
+        self.runs = Runs(work, start) if work and not self.s.on_vercel else None
 
     @property
     def st(self) -> S.Store:
@@ -338,12 +408,20 @@ class HostedHandler(BaseHTTPRequestHandler):
             return self._json(200, desk.library())
         if parts[:1] == ["media"] and len(parts) > 1:
             return self._media(parts[1:])
-        if len(parts) == 3 and parts[0] in ("versions", "film", "record", "raw"):
+        if len(parts) == 3 and parts[0] in ("versions", "film", "record", "raw", "takes", "run"):
             area, film = parts[1], parts[2]
             if parts[0] == "versions":
                 return self._json(200, desk.versions(area, film))
             if parts[0] == "film":
-                return self._json(200, desk.film(area, film, self._version(q)))
+                view = desk.film(area, film, self._version(q))
+                view["runs"] = {**view["runs"], "local": bool(app.runs) and app.auth.can_edit(role)}
+                if app.runs and view.get("editing"):
+                    view["runs"]["command"] = self._command(desk, area, film)
+                return self._json(200, view)
+            if parts[0] == "takes":
+                return self._json(200, self._takes(desk.takes(area, film), q))
+            if parts[0] == "run":
+                return self._run_state(desk, area, film)
             if parts[0] == "raw":
                 return self._json(200, desk.raw(area, film, self._version(q)))
             key = (q.get("key") or [""])[0]
@@ -353,6 +431,61 @@ class HostedHandler(BaseHTTPRequestHandler):
             ctype = TYPES[".json"] if key.endswith(".json") else "text/plain; charset=utf-8"
             return self._send(200, text.encode("utf-8"), ctype)
         return self._error(404, "not found")
+
+    @staticmethod
+    def _takes(index: dict, q) -> dict:
+        """The takes index, or the part of it a page asked for: ?slot=speech:u05 (repeatable) or ?kind=speech."""
+        slots, kinds = q.get("slot") or [], q.get("kind") or []
+        if not slots and not kinds:
+            return index
+        got = {k: v for k, v in index["slots"].items() if k in slots or k.split(":", 1)[0] in kinds}
+        return {**index, "slots": got}
+
+    def _command(self, desk: Desk, area: str, film: str) -> str:
+        p = desk.pending(area, film)
+        if not self.A.runs:
+            return p["command"]
+        ref = f"{area}/{film}" + ("" if p["draft"] else f"@{p['version']}")
+        return (f"python -m studio.webapp apply {ref}" + (" --draft" if p["draft"] else "") +
+                f" --work {self.A.runs.work} --budget {stages.DEFAULT_BUDGET}")  # a dry run until --yes is added
+
+    def _run_state(self, desk: Desk, area: str, film: str):
+        p = desk.pending(area, film)
+        if not self.A.runs:
+            why = ("Runs are not made on the hosted site (they need the studio's machine and its keys)"
+                   if self.A.s.on_vercel else "This studio was started without a work folder (--work DIR)")
+            return self._error(501, f"{why}: run the command on a machine with the studio.", command=p["command"],
+                               estimate=p["estimate"], local=False)
+        state = self.A.runs.state(area, film)
+        return self._json(200, {**state, "local": True, "estimate": p["estimate"],
+                                "command": state.get("command") or self._command(desk, area, film),
+                                "draft": p["draft"], "version": p["version"]})
+
+    def _run(self, area: str, film: str):
+        app, desk = self.A, self.A.desk
+        body = self._body()
+        p = desk.pending(area, film)
+        if not app.runs:
+            why = ("Runs are not made on the hosted site (they need the studio's machine and its keys)"
+                   if app.s.on_vercel else "This studio was started without a work folder (--work DIR)")
+            return self._error(501, f"{why}: run the command on a machine with the studio.", command=p["command"],
+                               estimate=p["estimate"], local=False)
+        budget = body.get("budget", stages.DEFAULT_BUDGET)
+        if budget is None:
+            budget = stages.DEFAULT_BUDGET
+        if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 <= budget <= 1000:
+            raise BadRequest("budget is dollars, 0 to 1000")
+        dry = body.get("dryRun", True)
+        if not isinstance(dry, bool):
+            raise BadRequest("dryRun is true or false")
+        if not dry:
+            desk.refuse_if_locked(area, film)
+        if not p["todo"]:
+            raise BadSave(400, "Nothing to run: this film's notes have no asks, picks, levels or tags.")
+        state = app.runs.start(area, film, draft=p["draft"], version=p["version"], budget=float(budget),
+                               dry_run=dry)
+        return self._json(200, {**state, "local": True, "estimate": p["estimate"], "draft": p["draft"],
+                                "version": p["version"]})
 
     def _media(self, parts):
         name = media_name(parts)
@@ -413,11 +546,13 @@ class HostedHandler(BaseHTTPRequestHandler):
             return self._guard(self._login)
         if parts == ["api", "logout"]:
             return self._json(200, {"ok": True}, {"Set-Cookie": self._cookie("", 0)})
-        if len(parts) != 4 or parts[0] != "api" or parts[1] not in WRITES:
+        if len(parts) != 4 or parts[0] != "api" or (parts[1] not in WRITES and parts[1] != "run"):
             return self._error(404, "not found")
         if not app.auth.can_edit(role):
             return self._error(403 if role else 401, app.auth.read_only_reason(role) or "not allowed",
                                login=not role and not app.s.open)
+        if parts[1] == "run":
+            return self._guard(self._run, parts[2], parts[3])
         act, area, film = WRITES[parts[1]], parts[2], parts[3]
         return self._guard(lambda: self._json(200, getattr(app.desk, act)(area, film, self._body())))
 

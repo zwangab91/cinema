@@ -490,8 +490,9 @@ def routes() -> list[dict]:
 def command(area: str, film: str, version: int | None = None, draft: bool = False) -> str:
     """The command that runs a version's asks and picks on a machine with the studio (studio/webapp/apply.py)."""
     ref = f"{area}/{film}" + ("" if draft or not version else f"@{version}")
+    # a dry run: copying it spends nothing; the page says to add --yes once the plan and its estimate look right
     return (f"python -m studio.webapp apply {ref}" + (" --draft" if draft else "")
-            + f" --work ~/studio-runs --budget {DEFAULT_BUDGET} --yes")
+            + f" --work ~/studio-runs --budget {DEFAULT_BUDGET}")
 
 
 def estimate(rec: dict, edits: dict) -> dict:

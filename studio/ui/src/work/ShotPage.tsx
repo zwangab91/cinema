@@ -147,7 +147,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
             status={statusOf(view, edits, ['video'], [shot.id], se.verdict)}
             retake={{ kind: 'video', target: shot.id, prompt: se.video_prompt || shot.clip?.prompt || shot.clip?.written, route: shot.clip?.route }}
             others={() => (
-              <TakeRefs view={view} takes={takes} slots={[`video:${shot.id}`]} as="video" skip={new Set(shot.clip ? [shot.clip.key] : [])}
+              <TakeRefs view={view} takes={takes} slots={[`video:${shot.id}`]} as="video" skip={new Set(shot.clip ? [shot.clip.key, shot.clip.url] : [])}
                 inUse={(k) => !se.clip_pick && k === shot.clip?.key} picked={se.clip_pick} editable={editable} onPick={pickClip} limit={8} />
             )}
             details={() => shot.clip ? (
@@ -274,7 +274,7 @@ function FrameCard({ s, shot, p, onZoom }: {
           )}
           <div>
             <div className="mb-1 text-[11px] text-ink-faint">From other versions</div>
-            <TakeRefs view={view} takes={takes} slots={[slot]} as="image" skip={new Set([s.key, ...aside.map((t) => t.key)])}
+            <TakeRefs view={view} takes={takes} slots={[slot]} as="image" skip={new Set([s.key, s.url, ...aside.flatMap((t) => [t.key, t.url])])}
               inUse={isUsed} picked={se.still_pick} editable={editable} onPick={pick} onZoom={onZoom} />
           </div>
         </div>

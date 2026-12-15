@@ -78,7 +78,7 @@ function LineCard({ l, p }: { l: VoiceLine; p: StageProps }) {
   const pick = (key: string | undefined) => set({ pick: key && key !== chosen?.key ? key : undefined });
   const isUsed = (key: string) => !e?.pick && key === chosen?.key;
   const speaker = view.cast.find((c) => c.id === l.speaker);
-  const own = new Set(l.takes.map((t) => t.key));
+  const own = new Set(l.takes.flatMap((t) => [t.key, t.url]));
   return (
     <ItemCard layout="row" view={view} editable={editable} update={update}
       title={<>

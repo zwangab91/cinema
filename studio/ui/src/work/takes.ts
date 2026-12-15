@@ -15,8 +15,9 @@ export interface Takes {
 
 const cache = new Map<string, Promise<TakesIndex>>();
 
-/** latest: the film's newest version number; a newer one (after a run) asks again. */
-export function useTakes(area: Area, film: string, latest: number): Takes {
+/** latest: the film's newest version number; a newer one (after a run) asks again. version: the version on screen.
+ *  A take of that version is given its key in the version (as the film view names it), others their object's. */
+export function useTakes(area: Area, film: string, latest: number, version: number | null = null): Takes {
   const [index, setIndex] = useState<TakesIndex | null>(null);
   const [state, setState] = useState<Takes['state']>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +49,13 @@ export function useTakes(area: Area, film: string, latest: number): Takes {
         setState('error');
       });
   }, [area, film, key, state]);
-  const of = useCallback((slot: string) => index?.slots[slot] || [], [index]);
+  const of = useCallback(
+    (slot: string) =>
+      (index?.slots[slot] || []).map((r) =>
+        r.record && r.area === area && r.film === film && r.version === version ? { ...r, key: r.record } : r,
+      ),
+    [index, area, film, version],
+  );
   return { index, state, error, load, of };
 }
 

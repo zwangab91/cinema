@@ -38,13 +38,56 @@ What a version holds is in `docs/STORAGE.md`. The film view is built in `studio/
 `notes/prompts.json`, `notes/clip_prompts.json`, `notes/takes.json` and `stills/prompts.json`. A version saved before
 those records existed shows what it has.
 
+## The production stages
+
+Paperwing's pipeline, fitted to this film: unlike Paperwing (one take per asset, Regenerate overwrites), this studio
+keeps several takes of everything, so every stage shows the takes and lets a person pick one or ask for more.
+
+| stage | what the view holds (`FilmView`, built by `studio/webapp/stages.py` from the version's records only) |
+|---|---|
+| Story & Voice | `voice`: every spoken line (the poem's units `u01`..., then `film.DIALOGUE`): text, the homophones sent instead (`say`), English, speaker, delivery (production.json `deliveries` over film.py), the parts of the cut it became (`voice/voice.json`, `timeline.json`), and its takes in `voice/raw` and `voice/raw/old` with the transcription's word on each (wrong syllables, what was heard, rate, tempo) and, from the journal, route, cost and voice. The take the parts were cut from comes first. |
+| Cast & Style | `cast`: Li Bai (`film.LIBAI`), the speakers of `film.DIALOGUE` and anyone given a sheet (production `cast`): the sheet `stills/REF_<id>.png` with its prompt and route, earlier sheets (`stills/old`), the shots whose accepted key frames were drawn from it (the journal's requests; film.py's `libai=True` for a version without one), the shots tagged for it, its lines, its provider voice. `style`: film.py's `STYLE_STILL`, `STYLE_VIDEO`, `LIBAI`, `LIBAI_FAR`, `NEGATIVE`, and the key-frame prompt's `LEAD`, `TAIL`, `REF_LEAD`, `REF_PROMPT` and `GRADES` from `studio/stills.py` (as deployed), and notes named `*style*` or `*look*`. |
+| Key frames, Animation | the shots as before; earlier takes from the takes index. |
+| Score & Mix | `cues`: every cue's span in the cut, fades and level (`timeline.json`), mood, prompt, tempo and key (film.py), and its takes in `score/takes` with the listening model's ratings (`score/score.json`); the take in use first. |
+| Runs | `routes`: every route of `studio/models.toml` with its price (`"$0.06 / image + $0.008 / reference picture"`) and the numbers behind it; `runs`: whether this server runs asks (`local`) and the command that does. |
+
+film.py is read, never run: `films.constants` evaluates only literals, earlier constants, `+` and `dict(...)` with
+`ast` (so `CUES`, `DIALOGUE`, `PRODUCTION` of tianmu are read; a call or a comprehension is left out), and
+`films.shot_calls` reads each `S("P08", ..., libai=True)`. `studio/stills.py` is read the same way. Nothing the site
+serves imports numpy, PIL or torch (a test imports the API with them blocked). A version without a record gives an
+empty list.
+
+**The takes index**, `GET /api/takes/<area>/<film>` (`Desk.takes`): every take of every slot across the film's family
+(a film, the experiments that started from it or are named `<film>_...`; for an experiment, the film it started from
+and that film's family), newest version first, each bucket object once (a take two versions share is listed under the
+newest). A slot is `speech:u05`, `music:M3`, `image:B11`, `image:REF_libai`, `video:B11` or `part:5a`, read off the
+work-folder path: `voice/raw[/old]/<line>_t<k>.wav`, `voice/parts/<p>.wav`, `score/takes[/old]/<cue>_s<k>.wav` (and
+`score/<cue>.wav` when it is no copy of a take), `stills[/old]/<id>[_k|.k].png`, `clips[/old]/<id>*.mp4`, and
+`journal/media/<kind>-<name>.<hash>.<ext>` (a provider's file as returned, unless its installed copy is in the same
+version). Each `TakeRef` has `key` (the bucket object: what a pick names), `url`, `file`, `record` (its key in its
+version), `area`, `film`, `version`, `take`, `chosen` (in use in that version) and, from that version's journal,
+`route`. `?slot=` and `?kind=` narrow it. The index is kept in memory until a version of the family changes.
+
 ## Notes, and how they are kept (checkpoints)
 
-The site adds one record to a version: `site/edits.json` (`films.EDITS`). It holds:
+The site adds one record to a version: `site/edits.json` (`films.EDITS`), format 2 (a format 1 record is read as
+it is). It holds:
 
-- a note on the film;
-- per shot: a note, a verdict (keep / fix / retake), proposed prompts for the key frame and the clip;
-- marks on single frames, of the film (with the render they were made on) or of the shot's clip, each with a note.
+- a note on the film, and a note on the look (`style`);
+- per shot: a note, a verdict (keep / fix / retake), proposed prompts for the key frame and the clip, and the picked
+  key frame and clip (`still_pick`, `clip_pick`);
+- marks on single frames, of the film (with the render they were made on) or of the shot's clip, each with a note;
+- per line (`voice`), cue (`cues`) and character (`cast`): a note, a verdict, a picked take (`pick`); a cue's level
+  (`gain`, dB, -24 to +12); the shots a character is tagged in (`shots`);
+- `asks`: retakes to run, each `{id, kind: image|video|speech|music|sheet, target, route, prompt?, delivery?,
+  takes: 1-4, note?, added, done?}`. The route must be one of `studio/models.toml` for that kind (a sheet is an image);
+  a sheet needs a prompt. The draft refuses (400) asks that are not right rather than dropping them; `done` is the
+  version that ran it.
+
+A pick names a take by its bucket object (from the takes index) or by its key in the version shown (`media/...`).
+Texts of the newer sections are kept to 4000 characters; notes on shots and the film to 20000 as before.
+Estimates are never taken from the page: `stages.estimate` prices the asks from `studio/models.toml` and the version's
+timeline, and the runner prices them again, exactly, from the plan.
 
 These are the notes to act on in the next round of work: `python -m studio.webapp notes films/<id>[@N]` prints them
 (`--draft` for unsaved ones).
@@ -56,7 +99,7 @@ The code is `studio/webapp/desk.py`:
 |---|---|
 | a change is kept in the film's draft a moment after it is made | the same: `renders/drafts/<area>/<film>.json`. Each write replaces only the generation the page read, so a second window cannot overwrite the first unseen (409, "reload"). |
 | Save Version (with an optional name) | the draft becomes the next version: the version it started from, with the new `site/edits.json`, a `label`, `parent` = the version before. Its files and renders are the same objects: nothing is copied. Its records are also written as plain files beside it, as every save does. |
-| a version saved since the draft started | the save is refused until you choose. "Save on version N" (`rebase`) puts the draft's changes on the newest version, merged with the notes saved there meanwhile: each note, verdict, prompt and frame mark on its own, and refused (naming them) where both changed the same one differently. "Save on version M as it was" (`force`, recorded as `basedOn`) saves the content they started from, with the draft's notes. |
+| a version saved since the draft started | the save is refused until you choose. "Save on version N" (`rebase`) puts the draft's changes on the newest version, merged with the notes saved there meanwhile: each note, verdict, prompt, pick, level, tag and frame mark on its own, each ask by its id (added on one side: kept; removed on one side and left alone on the other: removed), and refused (naming them, "ask a1b2c3") where both changed the same one differently. "Save on version M as it was" (`force`, recorded as `basedOn`) saves the content they started from, with the draft's notes. |
 | Discard | the draft is marked discarded; the latest version is what the film is again. |
 | Continue from version N | a draft holding version N's content and notes, on top of the latest. Save Version makes it the newest (`restoredFrom`). |
 | Restore | version N, notes and all, saved again as the newest at once. |
@@ -92,17 +135,70 @@ Media never pass through the function. `/api/media/<object>` answers a signed-in
 Only files of films and experiments are handed out; drafts, locks and anything else in the bucket are not. On this
 machine the bytes are streamed instead, with Range support.
 
+## Running asks and picks
+
+`python -m studio.webapp apply <area>/<film>[@N] [--draft] --work DIR [--budget USD] [--yes] [--no-render]
+[--dependents]` (`studio/webapp/apply.py`) runs a version's asks and picks (or the open draft's) on a machine with the
+studio:
+
+1. it pulls the version into a new folder under DIR, `DIR/<area>_<film>_v<N>_<time>/` (never one that exists): the
+   film's script in `film/`, its work folder in `work/<slug>/`;
+2. it writes the asks into that work folder's `production.json`, as `studio/plan.py` reads it: `overrides`, the next
+   `takes` (an ask for two takes of a key frame or clip makes them one after the other; the one before goes to
+   `old/`), `prompts` (new: replaces the prompt the plan builds; part of the fingerprint), new takes of a line or cue
+   (`speech_takes`, `music_takes` for that line or cue, each new take routed on its own, with `deliveries` (new) for
+   speech and a provider `voices` entry when the ask names one), and `cast` (new: `{"friend": {"prompt", "shots"}}`
+   makes `image:REF_friend` at 1:1 and gives it to the key frames of the tagged shots as a reference picture; Li Bai
+   keeps film.py's own tags as well);
+3. the picks: a line's take is copied into `voice/raw/` (a take from elsewhere as `<line>_tp<n>.wav`) and named in
+   `voice/choices.json`, which `studio.voicecheck` now follows whatever the transcription says; a cue's take likewise
+   into `score/takes/` (`<cue>_sp<n>.wav`) and `score/choices.json` (`studio.score pick` follows it; `studio.score
+   choose` puts choices in place without the listening model); a level goes to `cue_gain` (new: `studio.timeline`
+   gives the cue that level, and the mix reads it from the timeline); a key frame, clip or sheet is put in its place
+   as the journal adopts a file (the one there moves to `old/`, and `journal/accepted.json` takes the picked file as
+   the answer to the request as it is now, `source: "pick"`), so what is made from it later follows it;
+4. without `--yes` it is a dry run: it pulls the records only, builds the plan, prints each request with its take,
+   route and estimate (the plan's own prices), the picks, the local asks it will not run and the total, and removes
+   the folder again. Nothing is sent, spent or saved;
+5. with `--yes` (refused while the film is locked): `production_approved` and budgets of what was spent so far plus
+   `--budget` dollars (default 5) for the units the asks use, then `python -m studio.produce run --only <exactly the
+   asked requests>` (with `--dependents`, also the tagged shots' key frames and the clips of shots whose key frames
+   were made), then as the changes need `studio.voicecheck`, `studio.score pick` or `choose`, `studio.timeline`,
+   `studio.mix`, and `studio.edit` (not with `--no-render`). If a step fails nothing is saved and the folder is kept.
+   Then the go-ahead and budgets are put back as the version had them, a note goes into `notes/CHANGES.md`, and the
+   folder is saved as the film's next version, labelled "Applied: ...", with its `site/edits.json` marking the asks
+   that ran `done` and the applied picks, levels and tags cleared (they are in the version's files now). Renders that
+   were not made again are kept from the version applied. A draft that was run is marked saved.
+
+An ask for one of the studio's own routes (`local:`) is listed, not run: those steps need the machine's models
+(studio.stills, studio.voice, studio.score gen, studio.motion), then `python -m studio.produce adopt`.
+
+On a local site started with a work folder, `python -m studio.webapp --edit --work DIR`, the Runs page runs the same
+command: `POST /api/run/<area>/<film> {budget, dryRun}` starts it in a subprocess for the film's draft (or its latest
+version), one run per film at a time, refused while the film is locked (a dry run is still allowed) or when nothing
+is asked; `GET /api/run/<area>/<film>` gives its state (`idle`, `running`, `done`, `failed`), exit code, the last 200
+lines of its log (kept in `DIR/.runs/`), the estimate and the command. On Vercel, or without `--work` (and with
+`--demo`), both answer 501 with the command to run instead.
+
+Not done: running asks on the hosted site. Paperwing runs them on a Cloud Run service within a per-film budget; here
+that needs a Cloud Run service with the studio, its model keys and the bucket's service account, which only the owner
+can set up. Until then the Runs page shows the command.
+
 ## Run it here
 
 ```bash
 bash scripts/build_site.sh                 # the pages, into studio/ui/dist/studio/
 python -m studio.webapp --demo --edit      # a small made-up film in an in-memory bucket: http://127.0.0.1:8766/studio/
 python -m studio.webapp --edit             # the real bucket (a one-hour token; docs/STORAGE.md, "Access")
+python -m studio.webapp --edit --work ~/studio-runs   # ... and run asks from the Runs page
 ```
 
 For work on the pages: `cd studio/ui && npm run dev` (http://localhost:5174/studio/, with /api sent to port 8766).
 Tests: `python -m unittest tests.test_site`. They cover the API over the fake bucket, every checkpoint and refusal,
-the media proxy, and `middleware.ts` run by Node against cookies signed by the Python code.
+the media proxy, `middleware.ts` run by Node against cookies signed by the Python code, the production stages, the
+takes index, the record's format 2 and its merge, and `apply`: a dry run, picks end to end, and the spending path
+with `studio.produce` stood in for (no provider and no real bucket is reached). The engine's new settings (prompts,
+deliveries, cast, cue levels, chosen takes) are tested in `tests/test_models.py` (`Asked`).
 
 `VITE_DEMO=1 npm run build` builds a self-contained preview (`studio/ui/src/demo.ts`). It runs the same pages over a
 static copy of some versions, keeping drafts and versions in the browser.

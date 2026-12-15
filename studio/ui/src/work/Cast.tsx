@@ -80,7 +80,7 @@ function CharacterCard({ c, p, onZoom }: { c: Character; p: StageProps; onZoom: 
   const shown = picked || c.sheet;
   const isUsed = (key: string) => !e?.pick && key === sheetKey;
   const pick = (key: string | undefined) => set({ pick: key && key !== sheetKey ? key : undefined });
-  const own = new Set([...(sheetKey ? [sheetKey] : []), ...c.sheets.map((s) => s.key)]);
+  const own = new Set([...(c.sheet ? [c.sheet.key, c.sheet.url] : []), ...c.sheets.flatMap((s) => [s.key, s.url])]);
   return (
     <ItemCard layout="side" sideClass="md:grid-cols-[220px_minmax(0,1fr)]" view={view} editable={editable} update={update}
       title={<>

@@ -347,6 +347,7 @@ export interface TakeRef extends Media {
   route?: string;
   take?: string;
   chosen?: boolean;
+  record?: string; // the file's key in that version's record (media/voice/raw/u05_t1.wav)
 }
 
 export interface TakesIndex {

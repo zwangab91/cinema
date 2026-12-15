@@ -7,6 +7,12 @@
                                                      saved in a version (or its open draft: --draft)
     python -m studio.webapp notes ... --studio https://<site>   read them through a deployed site with
                                                      STUDIO_READ_TOKEN, when this machine has no bucket token
+    python -m studio.webapp --edit --work DIR        ... and run the asks and picks from the site's Runs page here
+                                                     (each run pulls the film into a new folder under DIR)
+    python -m studio.webapp apply films/tianmu[@N] [--draft] --work DIR [--budget USD] [--yes] [--no-render]
+                                                     run a version's (or the draft's) asks and picks, and save the
+                                                     result as the next version (studio/webapp/apply.py); without
+                                                     --yes a dry run that spends nothing
 
 Build the pages first: bash scripts/build_site.sh
 """
@@ -47,7 +53,28 @@ def print_notes(view_edits: dict, shots: list[dict] | None, fps: int, out=print)
             where = "film" if m["where"] == "film" else "clip"   # a clip's frames count from the clip's start
             at = _fmt_time(m["frame"] / fps, fps)
             out(f"  mark ({where} {at}" + (f", {m['render']}" if m.get("render") else "") + f"): {m['note']}")
-    if not e["shots"] and not (e.get("film") or {}).get("note"):
+    for section, label in (("voice", "LINE"), ("cues", "CUE"), ("cast", "CHARACTER")):
+        for iid, x in e[section].items():
+            out(f"\n{label} {iid}" + (f"  [{x['verdict']}]" if x.get("verdict") else ""))
+            if x.get("note"):
+                out("  note: " + x["note"].replace("\n", "\n        "))
+            if x.get("pick"):
+                out(f"  picked take: {x['pick']}")
+            if "gain" in x:
+                out(f"  level: {x['gain']:+g} dB")
+            if x.get("shots"):
+                out(f"  tagged in: {', '.join(x['shots'])}")
+    for sid, s in e["shots"].items():
+        for k in ("still_pick", "clip_pick"):
+            if s.get(k):
+                out(f"\n{sid}  picked {'key frame' if k == 'still_pick' else 'clip'}: {s[k]}")
+    if e["style"].get("note"):
+        out("\nTHE LOOK\n  " + e["style"]["note"].replace("\n", "\n  "))
+    for a in e["asks"]:
+        what = a.get("prompt") or a.get("delivery") or ""
+        out(f"\nASK {a['id']}: {a['kind']} {a['target']} by {a['route']}, {a['takes']} take(s)"
+            + (f" (done in version {a['done']})" if a.get("done") else "") + (f": {what}" if what else ""))
+    if not F.has_edits(e):
         out("(no notes)")
 
 
@@ -91,6 +118,9 @@ def notes(a) -> int:
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["apply"]:
+        from .apply import main as apply_main
+        return apply_main(argv[1:])
     if argv[:1] == ["notes"]:
         ap = argparse.ArgumentParser(prog="python -m studio.webapp notes")
         ap.add_argument("ref", help="films/<id>[@N] or experiments/<id>[@N]")
@@ -102,12 +132,16 @@ def main(argv=None) -> int:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8766)
     ap.add_argument("--demo", action="store_true", help="an in-memory bucket with a small made-up film")
+    ap.add_argument("--work", help="run the site's asks and picks here: each run pulls into a new folder under it")
     a = ap.parse_args(argv)
     store = None
     if a.demo:
         from .demo import fake_store
         store, _fake = fake_store(log=lambda m: print(m, file=sys.stderr))
-    return serve(HostedApp(Settings(local_edit=a.edit), store=store), a.host, a.port)
+        if a.work:  # a run is a command of its own, which reaches the bucket, not this process's made-up one
+            print("--work is not used with --demo: the Runs page shows the command instead", file=sys.stderr)
+            a.work = None
+    return serve(HostedApp(Settings(local_edit=a.edit), store=store, work=a.work), a.host, a.port)
 
 
 if __name__ == "__main__":

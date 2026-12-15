@@ -13,7 +13,7 @@ interface Props {
   takes: Takes;
   slots: string[]; // "image:B11", ...
   as: 'image' | 'video' | 'audio';
-  skip: Set<string>; // keys already shown (this version's own takes)
+  skip: Set<string>; // keys or links already shown (this version's own takes)
   inUse: (key: string) => boolean;
   picked?: string;
   editable: boolean;
@@ -28,8 +28,8 @@ export function TakeRefs({ view, takes, slots, as, skip, inUse, picked, editable
   const refs: TakeRef[] = [];
   for (const s of slots)
     for (const r of takes.of(s)) {
-      if (skip.has(r.key) || seen.has(r.key)) continue;
-      seen.add(r.key);
+      if (skip.has(r.key) || skip.has(r.url) || seen.has(r.url)) continue;
+      seen.add(r.url);
       refs.push(r);
     }
   const [shown, more] = useMore(refs, limit);

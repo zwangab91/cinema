@@ -48,7 +48,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
 
   const editable = !!view && view.editing && me.canEdit;
   const d = useDraft(view, editable);
-  const takes = useTakes(area, film, view?.latest ?? 0);
+  const takes = useTakes(area, film, view?.latest ?? 0, view?.version ?? null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

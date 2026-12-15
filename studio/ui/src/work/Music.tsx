@@ -180,7 +180,7 @@ function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: He
   const isUsed = (key: string) => !e?.pick && key === chosen?.key;
   const gain = e?.gain ?? c.gain;
   const hear = (t: Media & { take?: string }) => onAudition({ cue: c.id, key: t.key, url: t.url, label: name(t) });
-  const own = new Set(c.takes.map((t) => t.key));
+  const own = new Set(c.takes.flatMap((t) => [t.key, t.url]));
   const on = (t: Media) => heard?.cue === c.id && heard.key === t.key;
   const withPicture = (t: Media & { take?: string }, small = false) => (
     <button type="button" onClick={() => hear(t)} aria-label={`Play ${name(t)} with the picture`}

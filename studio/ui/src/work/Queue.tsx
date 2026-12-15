@@ -33,7 +33,9 @@ export function Queue(p: StageProps) {
   const [poll, setPoll] = useState(0);
   const local = !!view.runs?.local && !remote;
   const base = remote || view.runs?.command || `python -m studio.webapp apply ${view.area}/${view.film} --draft --work <folder>`;
-  const command = withBudget(base, budgetNum);
+  // the asks and picks still in the draft: the runner reads them only with --draft
+  const withDraft = view.draft && !/--draft\b/.test(base) ? base.replace(/^(python -m studio\.webapp apply \S+)/, '$1 --draft') : base;
+  const command = withBudget(withDraft, budgetNum);
 
   useEffect(() => {
     if (nPicks && takes.state === 'idle') takes.load();

@@ -474,8 +474,10 @@ class Desk:
             return got
         with ThreadPoolExecutor(max_workers=8) as ex:
             found = list(ex.map(refs_of, rows))
-        order = sorted(range(len(rows)), key=lambda i: (rows[i][2].get("saved") or "", rows[i][2]["version"]),
-                       reverse=True)
+        # newest first: by when each was saved, then by its object's generation (a bucket's generations grow with
+        # time, so two saves in the same second still come in order)
+        order = sorted(range(len(rows)), key=lambda i: (rows[i][2].get("saved") or "",
+                                                        _int(rows[i][2].get("generation"), 0)), reverse=True)
         slots: dict = {}
         seen = set()
         for i in order:
@@ -489,6 +491,22 @@ class Desk:
         with _CACHE_LOCK:
             _TAKES[key] = (sign, index)
         return index
+
+    def pending(self, area: str, film: str) -> dict:
+        """The film's asks and picks as a run would take them (its open draft's, else its latest version's): whether
+        there is anything to run, the estimate (stages.estimate: from studio/models.toml, never from the page) and
+        the command that runs them."""
+        self.check(area, film)
+        latest = self.st.latest_number(area, film)
+        if not latest:
+            raise BadSave(404, f"{area}/{film} has no versions")
+        d, _ = self.draft_of(area, film)
+        rec = self._record(area, film, (d.get("from") or d.get("base") or latest) if d else latest)
+        edits = F.clean_edits(d.get("edits") if d else F.rj(rec, F.EDITS))
+        est = stages.estimate(rec, edits)
+        todo = bool(est["asks"] or est["picks"] or est["levels"] or est["tags"])
+        return {"draft": d is not None, "version": rec["version"], "todo": todo, "estimate": est,
+                "command": stages.command(area, film, rec["version"], draft=d is not None)}
 
     def _record(self, area: str, film: str, version: int | None) -> dict:
         rec = self.st.record(area, film, version)

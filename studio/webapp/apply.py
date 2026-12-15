@@ -119,20 +119,23 @@ def _counts(value) -> dict:
     return dict(value) if isinstance(value, dict) else {"default": value}
 
 
-def _existing(work: Path, folder: str, prefix: str, marker: str) -> int:
-    """The highest take number of <prefix>_<marker><k> already in a folder (and its old/), or -1."""
+def _existing(files: set, folder: str, prefix: str, marker: str) -> int:
+    """The highest take number of <prefix>_<marker><k> the version holds in a folder (or its old/), or -1. Read off
+    the version's record, so that a dry run (which fetches no media) asks for the same takes as the run itself."""
     best = -1
-    for d in (work / folder, work / folder / "old"):
-        for p in d.glob(f"{prefix}_{marker}*") if d.is_dir() else []:
-            m = re.match(rf"{re.escape(prefix)}_{marker}(\d+)\b", p.name)
+    for rel in files:
+        d, _, name = rel.rpartition("/")
+        if d in (folder, folder + "/old"):
+            m = re.match(rf"{re.escape(prefix)}_{marker}(\d+)[._]", name)
             if m:
                 best = max(best, int(m.group(1)))
     return best
 
 
-def production_for(film, data: dict, private: dict, order: dict, work: Path) -> tuple[dict, dict, list[str]]:
-    """(production.json with the asks, levels and tags in it, {ask id: [(round, request id)]}, local asks listed).
-    data: the plan's settings now (film.PRODUCTION with production.json over it); private: production.json."""
+def production_for(film, data: dict, private: dict, order: dict, files: set) -> tuple[dict, dict, list[str]]:
+    """(production.json with the asks, levels and tags in it, {ask id: [(round, request id, take)]}, local asks
+    listed). data: the plan's settings now (film.PRODUCTION with production.json over it); private: production.json;
+    files: the version's files by their work-folder path."""
     from .. import plan as P
     out = json.loads(json.dumps(private))
     for key in ("overrides", "takes", "prompts", "deliveries", "cast", "cue_gain", "voices"):
@@ -140,7 +143,8 @@ def production_for(film, data: dict, private: dict, order: dict, work: Path) -> 
     made: dict = {}
     local: list[str] = []
     cast_now = json.loads(json.dumps(data["cast"]))
-    lines = {j["name"]: j for j in __import__("studio.voice", fromlist=["jobs"]).jobs(film)}
+    from .. import voice as V
+    lines = {j["name"]: j for j in V.jobs(film)}
     cues = {c["id"] for c in film.CUES}
     for a in order["asks"]:
         route = P.resolve(a["route"], "image" if a["kind"] == "sheet" else a["kind"])
@@ -158,6 +162,9 @@ def production_for(film, data: dict, private: dict, order: dict, work: Path) -> 
                 c["shots"] = sorted(set(c.get("shots") or []) | set(order["tags"].get(a["target"]) or []))
                 cast_now[a["target"]] = out["cast"][a["target"]] = c
             take = data["takes"].get(rid) or data["takes"].get(P._group(rid)) or 1
+            if a["kind"] == "sheet" and f"stills/REF_{a['target']}.png" not in files \
+                    and not (data["cast"].get(a["target"]) or {}).get("prompt") and a["target"] != "libai":
+                take = 0    # a new character: its sheet's first take
             if take + n > MAX_TAKE:
                 raise ApplyError(f"ask {a['id']}: {rid} is at take {take}; {n} more would pass take {MAX_TAKE}")
             out["overrides"][rid] = route.name
@@ -169,7 +176,7 @@ def production_for(film, data: dict, private: dict, order: dict, work: Path) -> 
             if job is None:
                 raise ApplyError(f"ask {a['id']}: the film has no line {a['target']!r}")
             counts = _counts(out.get("speech_takes", data["speech_takes"]))
-            have = max(P._takes(data, "speech_takes", a["target"]), _existing(work, "voice/raw", a["target"], "t") + 1)
+            have = max(P._takes(data, "speech_takes", a["target"]), _existing(files, "voice/raw", a["target"], "t") + 1)
             if have + n > MAX_TAKE:
                 raise ApplyError(f"ask {a['id']}: {a['target']} has {have} takes; {n} more would pass {MAX_TAKE}")
             counts[a["target"]] = have + n
@@ -190,7 +197,7 @@ def production_for(film, data: dict, private: dict, order: dict, work: Path) -> 
             if a["target"] not in cues:
                 raise ApplyError(f"ask {a['id']}: the film has no cue {a['target']!r}")
             counts = _counts(out.get("music_takes", data["music_takes"]))
-            have = max(P._takes(data, "music_takes", a["target"]), _existing(work, "score/takes", a["target"], "s"))
+            have = max(P._takes(data, "music_takes", a["target"]), _existing(files, "score/takes", a["target"], "s"))
             if have + n > MAX_TAKE:
                 raise ApplyError(f"ask {a['id']}: {a['target']} has {have} takes; {n} more would pass {MAX_TAKE}")
             counts[a["target"]] = have + n
@@ -303,9 +310,7 @@ def place_take(src: Path, folder: Path, stem: str, marker: str) -> str:
         raise ApplyError(f"{src.name}: a picked take is a .wav file")
     sha = _hash(src)
     for p in sorted(folder.glob(f"{stem}_*.wav")) if folder.is_dir() else []:
-        if p.resolve() != src.resolve() and _hash(p) == sha:
-            return p.name
-        if p.resolve() == src.resolve():
+        if p.resolve() == src.resolve() or _hash(p) == sha:
             return p.name
     folder.mkdir(parents=True, exist_ok=True)
     name = _free(folder, stem, marker, ".wav")
@@ -449,7 +454,8 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
             approval = wd / "production.json"
             private = json.loads(approval.read_text(encoding="utf-8")) if approval.exists() else {}
             before = {k2: private.get(k2) for k2 in ("production_approved", "budgets", "budget_usd")}
-            settings, asked, local = production_for(fm, data, private, order, wd)
+            files = {k[6:] if k.startswith("media/") else k for k in rec.get("files") or {}}
+            settings, asked, local = production_for(fm, data, private, order, files)
             approval.write_text(json.dumps(settings, ensure_ascii=False, indent=1), encoding="utf-8")
             try:
                 plan = P.build(fm)
@@ -482,7 +488,7 @@ def apply(st: S.Store, ref: str, *, work: str | Path, draft: bool = False, budge
                 return result
             # ---- from here on, it is made
             spent = _spent(wd)
-            cap = 5.0 if budget is None else float(budget)
+            cap = float(stages.DEFAULT_BUDGET if budget is None else budget)
             units = sorted({r["unit"] for r in rows if r["unit"] in USD_UNITS})
             run_settings = dict(settings, production_approved=True,
                                 budgets={**(settings.get("budgets") or {}),
