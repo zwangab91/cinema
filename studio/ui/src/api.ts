@@ -69,10 +69,12 @@ export const api = {
     backend.get<FilmView>(`film/${id(area, film)}${q(version)}`).then(normalizeView),
   // every take of every slot across the film's versions and related films
   takes: (area: Area, film: string) => backend.get<TakesIndex>(`takes/${id(area, film)}`),
-  // the Render Queue on a local studio (python -m studio.webapp --edit --work DIR); elsewhere 501 with { command }
+  // the Render Queue on a local studio (python -m studio.webapp --edit --work DIR) or the hosted site's Cloud Run job;
+  // elsewhere 501 with { command }
   runStatus: (area: Area, film: string) => backend.get<RunState>(`run/${id(area, film)}`),
-  runStart: (area: Area, film: string, body: { budget: number | null; dryRun: boolean }) =>
+  runStart: (area: Area, film: string, body: { budget: number | null; dryRun: boolean; dependents?: boolean }) =>
     backend.post<RunState>(`run/${id(area, film)}`, body),
+  runStop: (area: Area, film: string) => backend.post<RunState>(`run/${id(area, film)}`, { cancel: true }),
   record: (area: Area, film: string, key: string, version?: number | null) =>
     backend.text(`record/${id(area, film)}?key=${encodeURIComponent(key)}${version ? `&version=${version}` : ''}`),
   login: (password: string) => backend.post<{ ok: boolean; me: Me }>('login', { password }),

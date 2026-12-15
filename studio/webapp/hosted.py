@@ -10,10 +10,14 @@
     GET  /api/media/<object>                      a file of a version: a signed link (Vercel) or its bytes (here)
     GET  /api/takes/<area>/<film>[?slot=S|kind=K]  every take of every slot across the film and its experiments
     GET  /api/run/<area>/<film>                   the film's asks and picks: their estimate, the command that runs them,
-                                                  and (on a local server started with --work) the run's state and log
-    POST /api/run/<area>/<film> {budget, dryRun}  run them here (python -m studio.webapp apply, in a subprocess); on
-                                                  Vercel, or without --work, 501 with the command to run instead.
-                                                  With no STUDIO_PASSWORD, only from this machine (403 otherwise)
+                                                  and the run's state and log: on a local server started with --work
+                                                  (its subprocess), or on Vercel once Cloud Run is set up (the job's
+                                                  newest execution for the film, docs/CLOUD_RUN.md)
+    POST /api/run/<area>/<film> {budget, dryRun, dependents?}   run them: here (python -m studio.webapp apply, in a
+                                                  subprocess), or on Vercel as a Cloud Run execution (budget above 0,
+                                                  at most cloudrun.MAX_BUDGET_USD); {cancel: true} stops a Cloud Run
+                                                  run. Otherwise 501 with the command to run instead. With no
+                                                  STUDIO_PASSWORD, only from this machine (403 otherwise)
     POST /api/login {password} · /api/logout
     POST /api/<act>/<area>/<film>                 save (the draft) · commit (Save Version) · discard · continue
                                                   (from version N) · rebase · restore · promote · lock
@@ -39,8 +43,8 @@ from pathlib import Path
 from .. import ROOT
 from .. import gcs as G
 from .. import store as S
+from . import cloudrun, stages
 from .auth import COOKIE, SESSION_SECONDS, Auth, Settings
-from . import stages
 from .desk import BadSave, Desk, deploy_commit, listing
 
 UI_DIST = str(ROOT / "studio" / "ui" / "dist")
@@ -120,7 +124,8 @@ class Runs:
                 "failedAt": report.get("failedAt"), "notSaved": report.get("notSaved"),
                 "refused": report.get("refused")}
 
-    def start(self, area: str, film: str, *, draft: bool, version: int, budget: float, dry_run: bool) -> dict:
+    def start(self, area: str, film: str, *, draft: bool, version: int, budget: float, dry_run: bool,
+              dependents: bool = False) -> dict:
         with self._lock:
             r = self._runs.get((area, film))
             if r is not None and r["proc"].poll() is None:
@@ -132,7 +137,8 @@ class Runs:
             log = logs / f"{area}_{film}_{started.replace(':', '')}.log"
             report = log.with_suffix(".json")
             argv = ["-m", "studio.webapp", "apply", ref, *(["--draft"] if draft else []), "--work", str(self.work),
-                    "--budget", f"{budget:g}", *([] if dry_run else ["--yes"]), "--report", str(report)]
+                    "--budget", f"{budget:g}", *([] if dry_run else ["--yes"]),
+                    *(["--dependents"] if dependents else []), "--report", str(report)]
             proc = self.start_process(argv, log)
             self._runs[(area, film)] = {"proc": proc, "log": str(log), "report": str(report), "started": started,
                                         "dryRun": dry_run, "from": version, "command": "python " + " ".join(argv)}
@@ -144,13 +150,29 @@ class HostedApp:
     folder a local server runs asks in (python -m studio.webapp --edit --work DIR); none on Vercel."""
 
     def __init__(self, settings: Settings | None = None, store: S.Store | None = None, local_edit: bool = False,
-                 work: str | Path | None = None, start=None):
+                 work: str | Path | None = None, start=None, cloud=None):
         self.s = settings or Settings(local_edit=local_edit)
         self.auth = Auth(self.s)
         self._st = store
         self._lock = threading.Lock()
         self.listed = listing(self.s.folders)
         self.runs = Runs(work, start) if work and not self.s.on_vercel else None
+        # Cloud Run (docs/CLOUD_RUN.md): on Vercel, once studio/store.json has its "cloudRun" line; or one given (tests)
+        self._cloud = cloud
+        self.cloud_on = cloud is not None or (self.s.on_vercel and self.runs is None
+                                              and cloudrun.settings()["configured"])
+
+    @property
+    def cloud(self):
+        """The Cloud Run client (made on first use, with the bucket's sign-in), or None where runs are not made there."""
+        if not self.cloud_on:
+            return None
+        if self._cloud is None:
+            bucket = self.st.b
+            with self._lock:
+                if self._cloud is None:
+                    self._cloud = cloudrun.CloudRun(bucket=bucket)
+        return self._cloud
 
     @property
     def st(self) -> S.Store:
@@ -436,7 +458,8 @@ class HostedHandler(BaseHTTPRequestHandler):
                 return self._json(200, desk.versions(area, film))
             if parts[0] == "film":
                 view = desk.film(area, film, self._version(q))
-                view["runs"] = {**view["runs"], "local": bool(app.runs) and app.auth.can_edit(role)}
+                view["runs"] = {**view["runs"], "local": bool(app.runs) and app.auth.can_edit(role),
+                                "cloud": app.cloud_on and app.auth.can_edit(role)}
                 if app.runs and view.get("editing"):
                     view["runs"]["command"] = self._command(desk, area, film)
                 return self._json(200, view)
@@ -473,6 +496,10 @@ class HostedHandler(BaseHTTPRequestHandler):
 
     def _run_state(self, desk: Desk, area: str, film: str):
         p = desk.pending(area, film)
+        if self.A.cloud_on:
+            # the log only to editors (Cloud Logging's reads are a quota the project shares)
+            state = self.A.cloud.state(area, film, logs=self.A.auth.can_edit(self._role()))
+            return self._json(200, self._cloud_state(state, p))
         if not self.A.runs:
             why = ("Runs are not made on the hosted site (they need the studio's machine and its keys)"
                    if self.A.s.on_vercel else "This studio was started without a work folder (--work DIR)")
@@ -484,10 +511,18 @@ class HostedHandler(BaseHTTPRequestHandler):
                                 "draft": p["draft"], "from": state.get("from") or p["version"],
                                 "pending": p["version"]})
 
+    @staticmethod
+    def _cloud_state(state: dict, p: dict) -> dict:
+        return {**state, "local": False, "cloud": True, "estimate": p["estimate"], "draft": p["draft"],
+                "pending": p["version"], "from": state.get("from") or p["version"],
+                "command": state.get("command") or p["command"], "maxBudget": cloudrun.MAX_BUDGET_USD}
+
     def _run(self, area: str, film: str):
         app, desk = self.A, self.A.desk
         body = self._body()
         p = desk.pending(area, film)
+        if app.cloud_on:
+            return self._cloud_run(area, film, body, p)
         if not app.runs:
             why = ("Runs are not made on the hosted site (they need the studio's machine and its keys)"
                    if app.s.on_vercel else "This studio was started without a work folder (--work DIR)")
@@ -501,6 +536,9 @@ class HostedHandler(BaseHTTPRequestHandler):
         dry = body.get("dryRun", True)
         if not isinstance(dry, bool):
             raise BadRequest("dryRun is true or false")
+        dependents = body.get("dependents", False)
+        if not isinstance(dependents, bool):
+            raise BadRequest("dependents is true or false")
         why = self._run_refusal()
         if why:
             return self._error(403, why, local=True)
@@ -509,9 +547,45 @@ class HostedHandler(BaseHTTPRequestHandler):
         if not p["todo"]:
             raise BadSave(400, "Nothing to run: this film's notes have no asks, picks, levels, tags or grades.")
         state = app.runs.start(area, film, draft=p["draft"], version=p["version"], budget=float(budget),
-                               dry_run=dry)
+                               dry_run=dry, dependents=dependents)
         return self._json(200, {**state, "local": True, "estimate": p["estimate"], "draft": p["draft"],
                                 "pending": p["version"]})
+
+    def _cloud_run(self, area: str, film: str, body: dict, p: dict):
+        """Start (or, with {cancel: true}, stop) the film's run as a Cloud Run execution."""
+        app, desk = self.A, self.A.desk
+        cancel = body.get("cancel", False)
+        if not isinstance(cancel, bool):
+            raise BadRequest("cancel is true or false")
+        if cancel:
+            stopped = app.cloud.cancel_film(area, film)
+            state = app.cloud.state(area, film, logs=False)
+            return self._json(200, {**self._cloud_state(state, p), "stopped": [e.get("execution") for e in stopped]})
+        dry = body.get("dryRun", True)
+        if not isinstance(dry, bool):
+            raise BadRequest("dryRun is true or false")
+        dependents = body.get("dependents", False)
+        if not isinstance(dependents, bool):
+            raise BadRequest("dependents is true or false")
+        budget = body.get("budget")
+        if budget is None:
+            budget = stages.DEFAULT_BUDGET
+        top = cloudrun.MAX_BUDGET_USD
+        if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 < budget <= top:
+            raise BadRequest(f"budget is dollars, above 0 and at most {top:g} for a run on Cloud Run")
+        why = self._run_refusal()
+        if why:
+            return self._error(403, why, cloud=True)
+        if not dry:
+            desk.refuse_if_locked(area, film)
+        if not p["todo"]:
+            raise BadSave(400, "Nothing to run: this film's notes have no asks, picks, levels, tags or grades.")
+        try:
+            state = app.cloud.start_film(area, film, draft=p["draft"], version=p["version"], budget=float(budget),
+                                         dry_run=dry, dependents=dependents)
+        except cloudrun.Busy as e:
+            return self._error(409, e.message, running=True, execution=e.execution, cloud=True)
+        return self._json(200, self._cloud_state(state, p))
 
     def _run_refusal(self) -> str | None:
         """A run spends the owner's money: with no studio password (STUDIO_PASSWORD), every visitor of this local

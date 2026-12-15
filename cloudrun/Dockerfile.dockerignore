@@ -1,0 +1,23 @@
+# The Cloud Run job's image (cloudrun/Dockerfile) needs the studio's Python and the film scripts only. BuildKit reads
+# this file because it is named after the Dockerfile. .git stays: a saved version records the commit it was made by.
+**/__pycache__
+**/*.pyc
+.claude
+.github
+.vercel
+.venv*
+venv*
+node_modules
+studio/ui
+api
+docs
+tests
+scripts
+cloudrun
+work
+models
+out
+*.mp4
+*.wav
+middleware.ts
+vercel.json

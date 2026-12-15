@@ -268,9 +268,16 @@ the last 200 lines of its `log` (kept in `DIR/.runs/`, with the run's report bes
 
 On Vercel, or without `--work` (and with `--demo`), both answer 501 with the command to run instead.
 
-Not done: running asks on the hosted site. Paperwing runs them on a Cloud Run service within a per-film budget; here
-that needs a Cloud Run service with the studio, its model keys and the bucket's service account, which only the owner
-can set up. Until then the Runs page shows the command.
+On the hosted site, once the owner has set up the studio's Cloud Run job (`docs/CLOUD_RUN.md`) and added its line
+to `studio/store.json`, the same two endpoints run the command there: `POST /api/run/<area>/<film> {budget, dryRun,
+dependents?}` starts one execution of the job for the film's draft (or its latest version), with a budget above 0
+and at most $50 (`cloudrun.MAX_BUDGET_USD`; none given: $5), one run of a film at a time (409 while one goes);
+`{cancel: true}` stops it (what it made is not saved). `GET` answers with the film's newest execution in the same
+shape as a local run, plus `cloud: true`, `execution`, `url` (its page in the Cloud console), `phase` (queued,
+running, succeeded, failed, cancelled), `cancelled` and `message`; the log goes only to editors, and the Queue reads
+it every 10 seconds while the run goes (Cloud Logging's reads are a quota the project shares). The film view's
+`runs.cloud` says whether the person may run there. Before that line is in `studio/store.json`, the hosted site
+answers 501 with the command, as before. `dependents: true` (on either) adds `--dependents`.
 
 ## Run it here
 
@@ -322,6 +329,10 @@ Production deploys from `main`, so these steps start once this work is merged th
    bucket's account (`cinema-store`) be used by them and sign its own links, and it allows the site's address in the
    bucket's CORS. It touches nothing of storyvid's. `studio/store.json` already names the pool.
 4. **Redeploy** (Deployments → … → Redeploy) so the variables apply, and open `https://cinema-studio.vercel.app/`.
+
+5. **Optional: run retakes from the site.** Follow `docs/CLOUD_RUN.md` (one setup script in Cloud Shell, the two
+   provider keys pasted when it asks, and one line added to `studio/store.json`). Until then the Queue shows the
+   command to run on a machine with the studio.
 
 If the project or team name differs, pass it to `setup_site.sh` (`VERCEL_TEAM`, `VERCEL_PROJECT`, `STUDIO_ORIGIN`).
 The site's error then names what to fix. For example, "Google's token exchange refused this identity" means step 3 is

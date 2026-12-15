@@ -353,7 +353,8 @@ export interface StyleBlock {
 }
 
 export interface RunsInfo {
-  local: boolean;
+  local: boolean; // this server runs them (a local studio with a work folder)
+  cloud?: boolean; // they run on the studio's Cloud Run job (the hosted site, once set up)
   command: string;
 }
 
@@ -397,6 +398,15 @@ export interface RunState {
   refused?: string | null; // refused before anything was sent
   command?: string;
   error?: string;
+  // on Cloud Run
+  cloud?: boolean;
+  execution?: string; // the job's execution
+  url?: string | null; // its page in the Google Cloud console
+  phase?: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  cancelled?: boolean;
+  message?: string | null; // Cloud Run's word on a failure
+  budget?: number | null;
+  maxBudget?: number; // the most one run on Cloud Run may be given
 }
 
 export interface FilmView {

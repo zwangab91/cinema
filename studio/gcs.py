@@ -1,7 +1,7 @@
 """Google Cloud Storage for the films' outputs (docs/STORAGE.md): a small JSON-API client. Standard library only.
 
 Credentials
-    No key file anywhere, and no long-lived secret is ever stored. Three ways in:
+    No key file anywhere, and no long-lived secret is ever stored. Four ways in:
       - CINEMA_GCS_TOKEN: a short-lived access token to send as it is (the one scripts/setup_storage.sh prints);
       - nothing at all: in a Claude Code cloud session the owner enters that token in the session's secure form, and
         the session's network proxy adds it to every request to storage.googleapis.com. This code never sees it
@@ -9,7 +9,10 @@ Credentials
       - the studio site's Vercel function (docs/SITE.md): it proves who it is with the OIDC token Vercel hands each
         request (x-vercel-oidc-token), Google's token exchange (STS) turns that into a federated token, and IAM
         Credentials into a one-hour token for the storage service account (Workload Identity Federation, set up by
-        scripts/setup_site.sh). As zwangab91/storyvid's site does.
+        scripts/setup_site.sh). As zwangab91/storyvid's site does;
+      - the Cloud Run job that runs the site's asks (docs/CLOUD_RUN.md; CLOUD_RUN_JOB or K_SERVICE is set there): the
+        metadata server hands out tokens for the service account the job runs as (MetadataToken), and links are
+        signed as that account.
 Links
     The site shows media through V4 signed links, signed by the service account with its own Google-held key
     (IAM Credentials signBlob; no key file). The signing time is rounded down to a 6-hour step, so a reload gets the
@@ -41,6 +44,7 @@ import uuid
 STORAGE = "https://storage.googleapis.com"
 STS = "https://sts.googleapis.com/v1/token"
 IAM_CREDENTIALS = "https://iamcredentials.googleapis.com/v1"
+METADATA = "http://metadata.google.internal/computeMetadata/v1"  # only reachable inside Google Cloud (Cloud Run)
 SCOPE = "https://www.googleapis.com/auth/cloud-platform"  # storage, and signBlob as itself
 LINK_STEP = 6 * 3600      # signed links are made again every 6 hours ...
 LINK_EXPIRES = 12 * 3600  # ... and each lives 12 hours, so any link handed out works for at least 6 more hours
@@ -585,9 +589,80 @@ class Federated:
         return sign_blob(self.service_account, self(), data)
 
 
-def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, **kw) -> Bucket:
+def on_cloud_run(env=None) -> bool:
+    """Whether this runs on Cloud Run: a job's task (CLOUD_RUN_JOB) or a service (K_SERVICE); both set by Cloud Run."""
+    env = os.environ if env is None else env
+    return bool(env.get("CLOUD_RUN_JOB") or env.get("K_SERVICE"))
+
+
+def _metadata_get(url: str, timeout: float = 5.0) -> tuple[int, bytes]:
+    """One GET to the metadata server, straight (never through a proxy), with the header it insists on."""
+    req = urllib.request.Request(url, method="GET", headers={"Metadata-Flavor": "Google"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read() or b""
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+        raise StoreError(502, f"could not reach the metadata server (is this Cloud Run?): {e}") from None
+
+
+class MetadataToken:
+    """Access tokens for the service account this Cloud Run job (or service) runs as, from the metadata server; each
+    is kept until five minutes before it expires. Called, it returns a current token (Bucket accepts it as `token`);
+    email() is the account; sign() signs as it (IAM Credentials signBlob: the account needs
+    roles/iam.serviceAccountTokenCreator on itself, which scripts/setup_cloud_run.sh gives it). get(url) -> (status,
+    bytes) stands in for the network in tests."""
+
+    def __init__(self, get=None, base: str = METADATA, clock=time.time):
+        self._get = get or _metadata_get
+        self.base = base.rstrip("/")
+        self.clock = clock
+        self._token: tuple[str, float] | None = None
+        self._email: str | None = None
+        self._lock = threading.Lock()
+
+    def _read(self, path: str) -> bytes:
+        status, body = self._get(f"{self.base}/{path}")
+        if status != 200:
+            raise Denied(401, f"the metadata server gave no {path.rsplit('/', 1)[-1]} ({_message(status, body)}): "
+                              "does the Cloud Run job run as a service account? (scripts/setup_cloud_run.sh)")
+        return body
+
+    def __call__(self) -> str:
+        with self._lock:
+            if self._token and self._token[1] - self.clock() > 300:
+                return self._token[0]
+            body = self._read("instance/service-accounts/default/token")
+            try:
+                b = json.loads(body.decode("utf-8"))
+                token, life = b["access_token"], int(b.get("expires_in") or 0)
+            except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+                raise StoreError(502, "the metadata server's token answer was not understood") from None
+            if not isinstance(token, str) or not token:
+                raise StoreError(502, "the metadata server gave an empty token")
+            self._token = (token, self.clock() + life)
+            return token
+
+    def email(self) -> str:
+        with self._lock:
+            if self._email is None:
+                email = self._read("instance/service-accounts/default/email").decode("utf-8", "replace").strip()
+                if "@" not in email:
+                    raise StoreError(502, f"the metadata server named no service account ({email[:80]!r})")
+                self._email = email
+            return self._email
+
+    def sign(self, data: bytes) -> bytes:
+        return sign_blob(self.email(), self(), data)
+
+
+def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, cloud_run: bool | None = None,
+                metadata: MetadataToken | None = None, **kw) -> Bucket:
     """The bucket, signed in as fits where this runs: CINEMA_GCS_TOKEN if set; the Vercel function's keyless sign-in
-    there; else no token (a Claude Code session's proxy adds it)."""
+    there; the service account of the Cloud Run job on Cloud Run (metadata: its token source, for tests); else no
+    token (a Claude Code session's proxy adds it)."""
     env = os.environ if env is None else env
     cfg = cfg or load_config(env=env)
     if not cfg:
@@ -603,8 +678,29 @@ def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, *
         kw.setdefault("timeout", 15.0)  # the function has 60 s in all: one stalled call cannot use them up
         kw.setdefault("retries", 2)
         return Bucket(cfg["bucket"], token=fed, signer=fed.sign, service_account=fed.service_account, **kw)
+    if cloud_run or (cloud_run is None and on_cloud_run(env)):
+        md = metadata or MetadataToken()
+        try:
+            account = md.email()  # links are signed as the job's own account, not the site's
+        except StoreError:
+            account = None        # storage still works with the token; only links would be refused
+        return Bucket(cfg["bucket"], token=md, signer=md.sign if account else None, service_account=account, **kw)
     return Bucket(cfg["bucket"], token=None, service_account=sa, **kw)
 
 
-__all__ = ["Bucket", "Denied", "Federated", "NotFound", "PreconditionFailed", "StoreError", "VERCEL_TOKEN",
-           "content_type", "load_config", "open_bucket", "sign_blob", "sign_url"]
+__all__ = [
+    "VERCEL_TOKEN",
+    "Bucket",
+    "Denied",
+    "Federated",
+    "MetadataToken",
+    "NotFound",
+    "PreconditionFailed",
+    "StoreError",
+    "content_type",
+    "load_config",
+    "on_cloud_run",
+    "open_bucket",
+    "sign_blob",
+    "sign_url",
+]

@@ -1,8 +1,9 @@
 // Queue (the render queue): the draft's retake requests (each with the page's estimate) and the other takes chosen
 // (with levels and shots tagged with a sheet), the total, a spending limit, and how to run them: Dry run / Run on a
-// local studio started with a work folder (python -m studio.webapp --edit --work DIR), else the command to run there.
-// While a run is going its state and the end of its log are read every 5 seconds.
-import { Check, ClipboardCopy, LoaderCircle, Play, Terminal, TriangleAlert } from 'lucide-react';
+// local studio started with a work folder (python -m studio.webapp --edit --work DIR) or, on the hosted site, on the
+// studio's Cloud Run job (docs/CLOUD_RUN.md; Stop ends it), else the command to run on a machine with the studio.
+// While a run is going its state and the end of its log are read every 5 seconds (every 10 on Cloud Run).
+import { Check, ClipboardCopy, ExternalLink, LoaderCircle, Play, Square, Terminal, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { api, notHere } from '../api';
 import { isIdentity } from '../cdl';
@@ -34,7 +35,11 @@ export function Queue(p: StageProps) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [poll, setPoll] = useState(0);
+  const [dependents, setDependents] = useState(false);
   const local = !!view.runs?.local && !remote;
+  const cloud = !!view.runs?.cloud && !remote;
+  const maxBudget = run?.maxBudget ?? 50;
+  const overBudget = cloud && budgetNum != null && (budgetNum <= 0 || budgetNum > maxBudget);
   const base = remote || view.runs?.command || `python -m studio.webapp apply ${view.area}/${view.film} --draft --work <folder>`;
   // the asks and picks still in the draft: the runner reads them only with --draft
   const withDraft = view.draft && !/--draft\b/.test(base) ? base.replace(/^(python -m studio\.webapp apply \S+)/, '$1 --draft') : base;
@@ -44,9 +49,11 @@ export function Queue(p: StageProps) {
     if (nPicks && takes.state === 'idle') takes.load();
   }, [nPicks, takes]);
 
-  // the run's state, and every 5 s while it runs
+  // the run's state, and every 5 s while it runs (10 s on Cloud Run: its logs are read against a shared quota)
+  const follows = !!view.runs?.local || !!view.runs?.cloud;
+  const every = view.runs?.cloud ? 10000 : 5000;
   useEffect(() => {
-    if (!view.runs?.local) return;
+    if (!follows) return;
     let alive = true;
     let timer = 0;
     const get = async () => {
@@ -54,7 +61,7 @@ export function Queue(p: StageProps) {
         const s = await api.runStatus(view.area, view.film);
         if (!alive) return;
         setRun(s);
-        if (running(s)) timer = window.setTimeout(get, 5000);
+        if (running(s)) timer = window.setTimeout(get, every);
       } catch (e) {
         if (!alive) return;
         const c = notHere(e);
@@ -67,14 +74,15 @@ export function Queue(p: StageProps) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [view.area, view.film, view.runs?.local, poll]);
+  }, [view.area, view.film, follows, every, poll]);
 
   const start = async (dryRun: boolean) => {
     if (!dryRun) {
       const ok = await dialog(
         `Run ${queued.length} retake${queued.length === 1 ? '' : 's'} and ${nPicks} other take${nPicks === 1 ? '' : 's'}? ` +
           `About ${usd(total)}${unknown ? ` (${unknown} not priced)` : ''}; the runner checks the price again and stops at ` +
-          `${budgetNum != null ? usd(budgetNum) : 'its own limit'}. The result is saved as the next version.`,
+          `${budgetNum != null ? usd(budgetNum) : 'its own limit'}. The result is saved as the next version.` +
+          (cloud ? ' It runs on the studio\'s Cloud Run job, which is billed to the Google Cloud project as it runs.' : ''),
         { ok: 'Run' },
       );
       if (ok === null) return;
@@ -83,13 +91,28 @@ export function Queue(p: StageProps) {
     setErr(null);
     try {
       await flush();
-      const s = await api.runStart(view.area, view.film, { budget: budgetNum, dryRun });
+      const s = await api.runStart(view.area, view.film, { budget: budgetNum, dryRun, ...(dependents ? { dependents } : {}) });
       setRun(s);
       setPoll((n) => n + 1);
     } catch (e) {
       const c = notHere(e);
       if (c != null) setRemote(c || base);
       else setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stop = async () => {
+    const ok = await dialog('Stop this run? What it has made so far is not saved, and what it already spent is spent.', { ok: 'Stop' });
+    if (ok === null) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      setRun(await api.runStop(view.area, view.film));
+      setPoll((n) => n + 1);
+    } catch (e) {
+      setErr((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -151,24 +174,42 @@ export function Queue(p: StageProps) {
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-[12px]">
               <span className="mb-1 block font-semibold">Spend at most (USD)</span>
-              <input type="number" min={0} step={0.5} value={budget} onChange={(e) => setBudget(e.target.value)}
+              <input type="number" min={0} max={cloud ? maxBudget : undefined} step={0.5} value={budget} onChange={(e) => setBudget(e.target.value)}
                 placeholder={total ? (Math.ceil(total * 1.25 * 100) / 100).toFixed(2) : '5.00'}
                 className="w-28 rounded-md border border-hairline px-2.5 py-1.5 font-mono text-[13px] outline-none focus:border-ink-muted" />
             </label>
-            {local && editable && (
+            {(local || cloud) && editable && (
+              <label className="flex items-center gap-1.5 pb-1.5 text-[12px] text-ink-muted" title="Also make again what these changes make out of date: the key frames of shots tagged with a new sheet, the clips of shots with a new key frame">
+                <input type="checkbox" checked={dependents} onChange={(e) => setDependents(e.target.checked)} />
+                Also remake what they affect
+              </label>
+            )}
+            {(local || cloud) && editable && (
               <div className="ml-auto flex gap-2">
-                <button type="button" disabled={busy || running(run)} onClick={() => start(true)} title="Show what would run and what it costs; spends nothing"
+                {cloud && running(run) && (
+                  <button type="button" disabled={busy} onClick={stop} title="Stop the run on Cloud Run"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] font-semibold hover:bg-muted disabled:opacity-40">
+                    <Square size={12} /> Stop
+                  </button>
+                )}
+                <button type="button" disabled={busy || running(run) || overBudget} onClick={() => start(true)} title="Show what would run and what it costs; spends nothing"
                   className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] font-semibold hover:bg-muted disabled:opacity-40">
                   Dry run
                 </button>
-                <button type="button" disabled={busy || running(run)} onClick={() => start(false)}
+                <button type="button" disabled={busy || running(run) || overBudget} onClick={() => start(false)}
                   className="inline-flex items-center gap-1.5 rounded-md bg-cinnabar px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-cinnabar-hover disabled:opacity-40">
                   {busy ? <LoaderCircle size={13} className="animate-spin" /> : <Play size={13} />} Run
                 </button>
               </div>
             )}
           </div>
-          {!local && <Command command={command} remote={!!remote} />}
+          {cloud && (
+            <p className={cx('text-[12px]', overBudget ? 'text-cinnabar' : 'text-ink-faint')}>
+              Runs on the studio's Cloud Run job in Google Cloud: at most {usd(maxBudget)} a run, one run of a film at a time.
+              A dry run shows what would be sent and what it costs, and spends nothing.
+            </p>
+          )}
+          {!local && !cloud && <Command command={command} remote={!!remote} />}
           {err && <p className="flex items-center gap-1.5 text-[12px] text-cinnabar"><TriangleAlert size={13} /> {err}</p>}
           {run && <RunPanel run={run} onOpen={reload} />}
         </section>
@@ -277,6 +318,12 @@ function RunPanel({ run, onOpen }: { run: RunState; onOpen: () => void }) {
         {exit != null && <span className="text-ink-faint">· exit {exit}</span>}
         {est != null && <span className="font-mono text-ink-muted">· the runner's estimate {usd(est)}</span>}
         {run.error && <span className="text-cinnabar">{run.error}</span>}
+        {run.phase && running(run) && <span className="text-ink-faint">· on Cloud Run, {run.phase}</span>}
+        {run.url && (
+          <a href={run.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-muted hover:text-cinnabar">
+            <ExternalLink size={11} /> {run.execution || 'the execution'} in Google Cloud
+          </a>
+        )}
         {!running(run) && run.version != null && !run.dryRun && (
           <button type="button" onClick={onOpen} className="ml-auto rounded-md bg-ink px-2.5 py-1 font-semibold text-white hover:bg-black">
             Open version {run.version}
@@ -297,7 +344,9 @@ function RunPanel({ run, onOpen }: { run: RunState; onOpen: () => void }) {
 /** What a finished run did, in sentences: saved or not, what failed, what was left out. */
 function RunOutcome({ run }: { run: RunState }) {
   const lines: { tone: 'ok' | 'warn' | 'bad'; text: string }[] = [];
-  if (run.refused) lines.push({ tone: 'bad', text: run.refused });
+  if (run.cancelled) lines.push({ tone: 'warn', text: 'Stopped before it ended: what it made is not saved.' });
+  else if (run.refused) lines.push({ tone: 'bad', text: run.refused });
+  if (run.message && !run.cancelled && run.message !== run.refused) lines.push({ tone: 'bad', text: `Cloud Run: ${run.message}` });
   if (run.nothing) lines.push({ tone: 'warn', text: 'Nothing was run: no request was sent and nothing was picked, levelled or tagged, so no version was saved.' });
   if (run.failedAt) lines.push({ tone: 'bad', text: `Stopped at ${run.failedAt}.${run.version != null ? ' What was paid for is saved in the new version.' : ''}` });
   if (run.notSaved) lines.push({ tone: 'bad', text: `Not saved: ${run.notSaved}` });
