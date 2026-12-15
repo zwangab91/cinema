@@ -50,8 +50,14 @@ LOCAL = dict(image="local:flux-2-klein-4b", video="local:studio-2.5d")
 QUOTE = {"source": "the provider's price page", "checked_at": "2026-12-13"}
 
 _made = tempfile.TemporaryDirectory()
-unittest.addModuleCleanup(_made.cleanup)
 _cache: dict = {}
+
+
+def tearDownModule():
+    """Remove the files made for this module. Not addModuleCleanup at import: unittest keeps one list of
+    module cleanups for the whole run and empties it after the first module it finishes, which removed
+    this folder before these tests ran whenever another test module was loaded with this one."""
+    _made.cleanup()
 
 
 # ------------------------------------------------------------------------------------------------ media
