@@ -109,7 +109,7 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
               <span className="text-ink-muted">Takes to make</span>
               {[1, 2, 3, 4].map((n) => (
                 <button key={n} type="button" aria-pressed={takes === n} onClick={() => setTakes(n)}
-                  className={cx('h-6 w-6 rounded border font-mono text-[11px]', takes === n ? 'border-ink bg-ink text-white' : 'border-hairline hover:bg-muted')}>
+                  className={cx('h-6 w-6 rounded border font-mono text-[11px]', takes === n ? 'border-ink bg-ink text-canvas' : 'border-hairline hover:bg-muted')}>
                   {n}
                 </button>
               ))}
@@ -124,7 +124,7 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-md px-3 py-1.5 text-[13px] text-ink-muted hover:bg-muted">Cancel</button>
           <button type="submit" disabled={!ok}
-            className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-40">
+            className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[13px] font-semibold text-canvas hover:bg-white disabled:opacity-40">
             <RefreshCw size={13} /> {existing ? 'Save' : 'Add to Queue'}
           </button>
         </div>

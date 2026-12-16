@@ -44,7 +44,7 @@ function Storyboard(p: StageProps) {
   return (
     <div className="space-y-6">
       <section className="rounded-lg border border-hairline bg-surface p-4">
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Notes on the whole film</div>
+        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Notes on the whole film</div>
         <textarea rows={2} disabled={!editable} value={edits.film.note || ''}
           placeholder={editable ? 'Pacing, the score, the look across shots…' : 'No note'}
           onChange={(e) => update((x) => ({ ...x, film: e.target.value ? { note: e.target.value } : {} }))}
@@ -129,7 +129,7 @@ function Board({ s, first, p, cast, onCast, onOpen }: {
 function Field({ label, to, text, edited, more }: { label: string; to: string; text?: string | null; edited: boolean; more?: string }) {
   return (
     <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-2 text-[12px]">
-      <div className="pt-px text-[10px] font-semibold uppercase tracking-wide text-ink-faint" title={`Sent to ${to}`}>
+      <div className="pt-px text-[11.5px] font-semibold text-ink-muted" title={`Sent to ${to}`}>
         {label}
       </div>
       <div className="min-w-0">

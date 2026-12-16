@@ -82,7 +82,7 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <div className="text-[12px] text-ink-faint">{area}</div>
-          <h1 className="font-mono text-2xl font-semibold">{film}</h1>
+          <h1 className="font-display text-[28px] font-semibold">{film}</h1>
           {v.origin && (
             <p className="mt-1 inline-flex items-center gap-1 text-[12px] text-ink-muted">
               <GitBranch size={12} /> started from{' '}
@@ -105,18 +105,18 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
           )}
           {me.canEdit && area === 'experiments' && !me.demo && (
             <button type="button" disabled={busy} onClick={() => promoteSelf()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50">
+              className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-canvas disabled:opacity-50">
               <GitMerge size={14} /> Promote into its film
             </button>
           )}
           <button type="button" onClick={() => open(null)}
-            className="rounded-md bg-cinnabar px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-cinnabar-hover">
+            className="rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-canvas hover:bg-white">
             Open {v.draft ? 'the draft' : 'the latest'}
           </button>
         </div>
       </div>
       {v.locked && (
-        <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-[12px] text-white">
+        <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-ink px-2.5 py-1 text-[12px] text-canvas">
           <Lock size={12} /> Locked as Golden Master: no new version from the site until it is unlocked.
         </p>
       )}
@@ -167,7 +167,7 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
                       className="rounded-md border border-hairline px-2.5 py-1 text-[12px] font-semibold hover:bg-muted">Open</button>
                     {me.canEdit && !e.promoted && (
                       <button type="button" disabled={busy || v.locked} onClick={(ev) => { ev.preventDefault(); promote(e); }}
-                        className="inline-flex items-center gap-1 rounded-md bg-ink px-2.5 py-1 text-[12px] font-semibold text-white disabled:opacity-40">
+                        className="inline-flex items-center gap-1 rounded-md bg-ink px-2.5 py-1 text-[12px] font-semibold text-canvas disabled:opacity-40">
                         <GitMerge size={12} /> Promote
                       </button>
                     )}
@@ -205,11 +205,11 @@ function Row({ r, here, latest, me, busy, onOpen, onContinue, onRestore, onParen
   return (
     <li className="relative mb-3">
       <span className={cx('absolute -left-[33px] top-3.5 h-4 w-4 rounded-full border-2 bg-canvas',
-        r.version === latest ? 'border-cinnabar bg-cinnabar' : 'border-ink-faint')} />
+        r.version === latest ? 'border-ink bg-ink' : 'border-ink-faint')} />
       <div className="rounded-lg border border-hairline bg-surface p-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-display text-lg font-semibold">Version {r.version}</span>
-          {r.version === latest && <span className="rounded-full bg-cinnabar/10 px-2 py-0.5 text-[11px] font-semibold text-cinnabar">latest</span>}
+          {r.version === latest && <span className="rounded-full border border-hairline px-2 py-0.5 text-[11px] font-semibold text-ink-muted">Latest</span>}
           {r.label && <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">«{r.label}»</span>}
           {promoted && (
             <button type="button" onClick={() => onParent({ area: parent![1], film: parent![2] })}

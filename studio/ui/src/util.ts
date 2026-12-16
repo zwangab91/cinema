@@ -263,7 +263,8 @@ export function cx(...xs: (string | false | null | undefined)[]): string {
 // ---------------------------------------------------------------- the Library's card (as studio/webapp/desk.card counts it)
 export function cardOf(v: FilmView): Card {
   return {
-    title: v.title, shots: v.shots.length, frames: v.shots.filter((s) => s.stills.length).length,
+    title: v.title, shots: v.shots.length, poster: v.shots.find((s) => s.stills.length)?.stills[0].url ?? null,
+    frames: v.shots.filter((s) => s.stills.length).length,
     clips: v.shots.filter((s) => s.clip).length, cast: v.cast.length, sheets: v.cast.filter((c) => c.sheet).length,
     lines: v.voice.length, cues: v.cues.length,
     languages: [['ZH', 'zh'], ['EN', 'en']].filter(([, k]) => v.shots.some((s) => s.line[k as 'zh' | 'en'])).map(([n]) => n),

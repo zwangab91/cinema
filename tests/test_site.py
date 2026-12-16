@@ -432,6 +432,7 @@ class ApiTest(unittest.TestCase):
                          {"version": 2, "shots": 4, "frames": 4, "cast": 0, "sheets": 0, "cues": 1, "languages": ["ZH", "EN"],
                           "title": {"zh": "试片", "en": "Test Reel"}})
         self.assertIn("demo_alt", cards["experiments"])
+        self.assertTrue(c["poster"].startswith("/api/media/"), c["poster"])     # the first shot's key frame
         with mock.patch.object(F, "build", side_effect=AssertionError("read again")):
             self.assertEqual(s.get("/api/cards")[1]["films"]["demo"]["shots"], 4)      # from the cache
         # a new version is counted afresh; a version that cannot be counted says why, and the others still are

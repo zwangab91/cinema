@@ -19,20 +19,26 @@ export function StepHead({ step, p, children }: { step: StepId; p: StageProps; c
     <div className="space-y-3 border-b border-hairline pb-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wide text-ink-faint">
-            <span>Step {m.n}</span>
-            {c && <span className={cx('normal-case', c.done && 'text-leaf')}>· {c.text}</span>}
-            {c?.done && <Check size={12} className="text-leaf" />}
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="font-display text-[28px] font-semibold leading-none">
+              <span className="mr-2 font-mono text-[15px] font-medium text-ink-faint">{m.n}</span>{m.label}
+            </h2>
+            {c && (
+              <span className={cx('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[12px] tabular-nums',
+                c.done ? 'border-leaf/40 text-leaf' : 'border-hairline text-ink-muted')}>
+                {c.done ? <Check size={11} strokeWidth={3} /> : <span className="h-1.5 w-1.5 rounded-full bg-amber" aria-hidden />}
+                {c.text}
+              </span>
+            )}
           </div>
-          <h2 className="font-display text-2xl font-semibold tracking-tight">{m.label}</h2>
-          <p className="mt-0.5 max-w-3xl text-[13px] text-ink-muted">{m.blurb}</p>
+          <p className="mt-2 max-w-3xl text-[13.5px] leading-relaxed text-ink-muted">{m.blurb}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {children}
           {next && (
             <button type="button" onClick={() => { p.openStage(next.id); window.scrollTo(0, 0); }}
-              className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] font-semibold hover:bg-muted">
-              Next: {next.label} <ArrowRight size={13} />
+              className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12.5px] font-semibold text-canvas hover:bg-white">
+              Next: {next.n} {next.label} <ArrowRight size={13} />
             </button>
           )}
         </div>
@@ -82,14 +88,14 @@ export function Flow({ step, view, openStage }: { step: StepId; view: FilmView; 
   return (
     <section aria-label="How this step is made" className="rounded-lg border border-hairline bg-surface">
       <button type="button" onClick={toggle} aria-expanded={open}
-        className="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-faint hover:text-ink">
+        className="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-[12px] font-semibold text-ink-muted hover:text-ink">
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />} How this step is made
         {!open && <span className="ml-1 truncate font-normal normal-case tracking-normal">· {f.model}</span>}
       </button>
       {open && (
         <div className="grid gap-3 border-t border-hairline p-3 text-[12px] md:grid-cols-[minmax(0,1.4fr)_auto_minmax(0,0.8fr)_auto_minmax(0,1fr)] md:items-center">
           <div>
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Made from</div>
+            <div className="mb-1 text-[11.5px] font-semibold text-ink-muted">Made from</div>
             <ul className="space-y-1">
               {f.reads.map((r, i) => (
                 <li key={i} className="flex flex-wrap items-center gap-1.5">
@@ -101,10 +107,13 @@ export function Flow({ step, view, openStage }: { step: StepId; view: FilmView; 
             </ul>
           </div>
           <ArrowRight size={16} className="hidden text-ink-faint md:block" />
-          <div className="rounded-md bg-muted/70 px-2.5 py-2 text-[12px] font-medium">{f.model}</div>
+          <div className="rounded-md border border-ink-faint/40 bg-canvas px-3 py-2">
+            <div className="text-[11px] text-ink-faint">Model</div>
+            <div className="text-[12.5px] font-semibold">{f.model}</div>
+          </div>
           <ArrowRight size={16} className="hidden text-ink-faint md:block" />
           <div>
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Makes</div>
+            <div className="mb-1 text-[11.5px] font-semibold text-ink-muted">Makes</div>
             <ul className="space-y-1">
               {f.makes.map((m, i) => (
                 <li key={i} className="flex flex-wrap items-center gap-1.5"><span>{m.what}</span>{file(m.file)}</li>

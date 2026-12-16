@@ -121,7 +121,7 @@ export function Subtitles(p: StageProps) {
         </span>
         {flagged.length > 0 && (
           <button type="button" aria-pressed={only} onClick={() => setOnly(!only)}
-            className={cx('rounded-full border px-2.5 py-0.5 text-[11px]', only ? 'border-ink bg-ink text-white' : 'border-hairline hover:bg-muted')}>
+            className={cx('rounded-full border px-2.5 py-0.5 text-[11px]', only ? 'border-ink bg-ink text-canvas' : 'border-hairline hover:bg-muted')}>
             Only those
           </button>
         )}

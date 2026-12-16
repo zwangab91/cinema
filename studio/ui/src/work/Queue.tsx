@@ -281,7 +281,7 @@ function Command({ command, remote }: { command: string; remote: boolean }) {
         {remote ? 'This studio does not run jobs (runs need a local studio with a work folder). ' : 'Runs are made on a local studio. '}
         Run this in the repository on a machine with the model keys:
       </p>
-      <div className="flex items-start gap-2 rounded-md bg-ink p-2.5">
+      <div className="flex items-start gap-2 rounded-md border border-hairline bg-[#141414] p-2.5">
         <Terminal size={14} className="mt-0.5 shrink-0 text-white/60" />
         <code className="min-w-0 flex-1 select-all whitespace-pre-wrap break-all font-mono text-[12px] text-white">{command}</code>
         <button type="button" aria-label="Copy the command"
@@ -289,7 +289,7 @@ function Command({ command, remote }: { command: string; remote: boolean }) {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }).catch(() => undefined)}
-          className="inline-flex shrink-0 items-center gap-1 rounded bg-white/10 px-2 py-1 text-[11px] text-white hover:bg-white/20">
+          className="inline-flex shrink-0 items-center gap-1 rounded bg-white/10 px-2 py-1 text-[11px] text-canvas hover:bg-white/20">
           {copied ? <Check size={12} /> : <ClipboardCopy size={12} />} {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
@@ -325,7 +325,7 @@ function RunPanel({ run, onOpen }: { run: RunState; onOpen: () => void }) {
           </a>
         )}
         {!running(run) && run.version != null && !run.dryRun && (
-          <button type="button" onClick={onOpen} className="ml-auto rounded-md bg-ink px-2.5 py-1 font-semibold text-white hover:bg-black">
+          <button type="button" onClick={onOpen} className="ml-auto rounded-md bg-ink px-2.5 py-1 font-semibold text-canvas hover:bg-white">
             Open version {run.version}
           </button>
         )}

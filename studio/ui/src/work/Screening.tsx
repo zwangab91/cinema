@@ -173,7 +173,7 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
               {videos.map((r) => (
                 <button key={r.key} type="button" onClick={() => setPick(r.key)} title={`${r.key} · ${bytes(r.bytes)}`}
                   className={cx('rounded-full border px-2.5 py-1 font-mono text-[11px]',
-                    r.key === render.key ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
+                    r.key === render.key ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
                   {r.name}
                 </button>
               ))}
@@ -199,7 +199,7 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
           onOpenShot={onOpenShot} onOpenItem={onOpenItem} />
         {audios.length > 0 && (
           <div className="rounded-lg border border-hairline bg-surface p-3">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Sound renders</div>
+            <div className="mb-2 text-[12px] font-semibold text-ink-muted">Sound renders</div>
             <div className="grid gap-2 sm:grid-cols-2">
               {audios.map((a) => (
                 <div key={a.key}>
@@ -237,7 +237,7 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
             {shot.caption && <p className="mt-1 text-[12px] text-ink-faint">{shot.caption}</p>}
             <div className="mt-3 flex gap-2">
               <button type="button" disabled={!editable} onClick={() => addMark()}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-black disabled:opacity-40">
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-canvas hover:bg-white disabled:opacity-40">
                 <Flag size={13} /> Mark frame {c.frame}
               </button>
               <button type="button" onClick={() => onOpenShot(shot.id)}

@@ -225,7 +225,7 @@ function TagShots({ view, uses, fixed, tagged, editable, onChange }: {
               <button key={id} type="button" disabled={!editable || using.has(id) || pinned.has(id)} aria-pressed={on.has(id) || using.has(id)} onClick={() => flip(id)}
                 title={pinned.has(id) ? 'Tagged by the film itself' : undefined}
                 className={cx('rounded px-1.5 py-0.5 font-mono text-[10.5px]',
-                  using.has(id) ? 'bg-ink text-white' : on.has(id) ? 'bg-amber text-white' : 'bg-muted text-ink-muted hover:text-ink')}>
+                  using.has(id) ? 'bg-ink text-canvas' : on.has(id) ? 'bg-amber text-canvas' : 'bg-muted text-ink-muted hover:text-ink')}>
                 {id}
               </button>
             ))}

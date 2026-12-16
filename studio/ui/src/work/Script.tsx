@@ -128,7 +128,7 @@ export function Script(p: StageProps) {
       <div className="flex flex-wrap items-center gap-2">
         {(['script', 'breakdown'] as const).map((m) => (
           <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
-            className={cx('rounded-full border px-3 py-1 text-[12px]', mode === m ? 'border-ink bg-ink text-white' : 'border-hairline hover:bg-muted')}>
+            className={cx('rounded-full border px-3 py-1 text-[12px]', mode === m ? 'border-ink bg-ink text-canvas' : 'border-hairline hover:bg-muted')}>
             {m === 'script' ? 'Screenplay' : 'Breakdown'}
           </button>
         ))}
@@ -185,7 +185,7 @@ export function Script(p: StageProps) {
           <div className="grid gap-2 sm:grid-cols-3">
             {([['Atmosphere', (s: Shot) => s.atmosphere], ['Ambience', (s: Shot) => s.ambience], ['Effects', effectNames]] as const).map(([label, pick]) => (
               <div key={label} className="rounded-lg border border-hairline bg-surface p-2.5">
-                <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{label}</div>
+                <div className="mb-1 text-[12px] font-semibold text-ink-muted">{label}</div>
                 <div className="flex flex-wrap gap-1">
                   {tally(pick).map(([x, n]) => <span key={x} className="rounded bg-muted px-1.5 py-0.5 text-[11px]">{plain(x)} <span className="text-ink-faint">×{n}</span></span>)}
                 </div>

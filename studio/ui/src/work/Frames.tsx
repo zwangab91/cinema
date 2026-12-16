@@ -22,7 +22,7 @@ export function Frames({ view, edits, onOpenShot, only: given }: {
       {!given && <div className="flex flex-wrap items-center gap-2 text-[12px]">
         {(['all', 'noted', 'keep', 'fix', 'retake'] as const).map((k) => (
           <button key={k} type="button" onClick={() => setOnly(k)}
-            className={cx('rounded-full border px-2.5 py-1', only === k ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
+            className={cx('rounded-full border px-2.5 py-1', only === k ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
             {k === 'all' ? `All (${items.length})` : k === 'noted' ? 'With notes' : VERDICT_STYLE[k].label}
           </button>
         ))}

@@ -75,6 +75,8 @@ export interface StoreInfo {
 /** A production's latest version counted for its Library card (GET /api/cards). */
 export interface Card {
   title?: { zh: string | null; en: string | null };
+  /** the first shot's key frame, as a media link */
+  poster?: string | null;
   shots?: number;
   frames?: number;
   clips?: number;

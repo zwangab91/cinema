@@ -49,7 +49,7 @@ export function Delivery({ view, openStage }: { view: FilmView; openStage: (stag
       {open && (
         <div className="space-y-3 border-t border-hairline px-4 py-3 text-[12px]">
           <Deliverables view={view} openStage={openStage} />
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Loudness check</div>
+          <div className="text-[12px] font-semibold text-ink-muted">Loudness check</div>
           {!renders.length ? <p className="text-ink-muted">This version has no render to check.</p> : (
             <>
               <div className="flex flex-wrap items-center gap-2">
@@ -60,7 +60,7 @@ export function Delivery({ view, openStage }: { view: FilmView; openStage: (stag
                   </select>
                 )}
                 <button type="button" onClick={run} disabled={state === 'busy'}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1 text-[12px] font-semibold text-white hover:bg-black disabled:opacity-40">
+                  className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1 text-[12px] font-semibold text-canvas hover:bg-white disabled:opacity-40">
                   {state === 'busy' && <LoaderCircle size={13} className="animate-spin" />}
                   {state === 'busy' ? 'Measuring…' : l ? 'Measure again' : 'Measure loudness'}
                 </button>
@@ -125,7 +125,7 @@ function Deliverables({ view, openStage }: { view: FilmView; openStage: (stage: 
   ];
   return (
     <div>
-      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Deliverables</div>
+      <div className="mb-1 text-[12px] font-semibold text-ink-muted">Deliverables</div>
       <table className="w-full text-left">
         <tbody className="divide-y divide-hairline">
           {rows.map((r) => (
@@ -154,7 +154,7 @@ function Deliverables({ view, openStage }: { view: FilmView; openStage: (stage: 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-hairline bg-canvas px-2.5 py-1.5">
-      <div className="text-[10px] uppercase tracking-wide text-ink-faint">{label}</div>
+      <div className="text-[11.5px] text-ink-muted font-semibold">{label}</div>
       <div className="font-mono text-[13px]">{value}</div>
     </div>
   );

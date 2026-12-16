@@ -69,7 +69,7 @@ export function ItemCard(p: Props) {
     <div className="flex flex-wrap items-center gap-1.5">
       <button type="button" aria-expanded={open === 'others'} onClick={() => flip('others')}
         className={cx('inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[12px] font-semibold',
-          open === 'others' ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface hover:bg-muted')}>
+          open === 'others' ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface hover:bg-muted')}>
         {p.editable ? 'Use another take' : 'Other takes'}
       </button>
       {p.editable && p.retake && (

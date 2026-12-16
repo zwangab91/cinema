@@ -28,7 +28,7 @@ export function ShotNotes({ shot, edits, fps, editable, update, onJump, prompts,
   return (
     <div className="space-y-3">
       <div>
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Verdict</div>
+        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Verdict</div>
         <div className="flex gap-1.5">
           {(['keep', 'fix', 'retake'] as Verdict[]).map((v) => (
             <button key={v} type="button" disabled={!editable} onClick={() => verdict(v)}
@@ -41,13 +41,13 @@ export function ShotNotes({ shot, edits, fps, editable, update, onJump, prompts,
         </div>
       </div>
       <div>
-        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Note on {shot.id}</div>
+        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Note on {shot.id}</div>
         <textarea className={area} rows={compact ? 3 : 4} disabled={!editable} value={e.note || ''}
           placeholder={editable ? 'What is wrong, what to keep, what to try…' : 'No note'}
           onChange={(ev) => set({ note: ev.target.value })} />
       </div>
       <div>
-        <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+        <div className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-ink-muted">
           <span>Frame marks</span>
           <span className="font-normal normal-case">{marks.length || ''}</span>
         </div>
@@ -103,7 +103,7 @@ function PromptBox({ label, value, sent, editable, onChange }: {
     ) : null;
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+      <div className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-ink-muted">
         <span>{label}</span>
         {editable && sent && (
           <button type="button" onClick={() => onChange(sent)} title="Start from the prompt that was sent"

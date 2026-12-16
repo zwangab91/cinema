@@ -81,7 +81,7 @@ export function useCompare(view: FilmView, render: Render | undefined, master: R
     <button type="button" aria-pressed={on} onClick={() => setOn(!on)}
       title="Watch another render, or this render in another version, at the same frame"
       className={cx('inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold',
-        on ? 'border-cinnabar bg-cinnabar text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
+        on ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
       <Columns2 size={12} /> Compare
     </button>
   );

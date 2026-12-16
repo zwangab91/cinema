@@ -77,10 +77,10 @@ export function Files(p: StageProps) {
       </div>
 
       <section>
-        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">How the files feed each other</h3>
+        <h3 className="mb-2 text-[12px] font-semibold text-ink-muted">How the files feed each other</h3>
         <div className="overflow-x-auto rounded-lg border border-hairline bg-surface">
           <table className="w-full min-w-[760px] text-left text-[12px]">
-            <thead className="border-b border-hairline text-[10.5px] uppercase tracking-wide text-ink-faint">
+            <thead className="border-b border-hairline text-[11.5px] text-ink-muted font-semibold">
               <tr>
                 <th className="px-3 py-2 font-semibold">Step</th>
                 <th className="px-3 py-2 font-semibold">Made from</th>
@@ -119,7 +119,7 @@ export function Files(p: StageProps) {
         <nav aria-label="Files" className="space-y-3">
           {groups.map((g) => (
             <section key={g.id}>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{g.title}</h3>
+              <h3 className="text-[12px] font-semibold text-ink-muted">{g.title}</h3>
               {g.hint && <p className="mb-1 text-[11.5px] text-ink-faint">{g.hint}</p>}
               <div className="overflow-hidden rounded-lg border border-hairline bg-surface">
                 {g.files.map((r, i) => {
@@ -127,7 +127,7 @@ export function Files(p: StageProps) {
                   return (
                     <button key={r.key} type="button" onClick={() => pick(r.key)} aria-current={key === r.key ? 'true' : undefined}
                       className={cx('block w-full px-2.5 py-1.5 text-left', i > 0 && 'border-t border-hairline',
-                        key === r.key ? 'bg-ink text-white' : 'hover:bg-canvas')}>
+                        key === r.key ? 'bg-ink text-canvas' : 'hover:bg-canvas')}>
                       <span className="flex items-center gap-2 font-mono text-[11.5px]">
                         <FileText size={12} className="shrink-0 opacity-70" />
                         <span className="min-w-0 flex-1 truncate">{r.key}</span>
@@ -141,7 +141,7 @@ export function Files(p: StageProps) {
             </section>
           ))}
         </nav>
-        <div id="file-text" className="min-w-0 scroll-mt-20 self-start rounded-lg border border-hairline bg-surface lg:sticky lg:top-[76px]">
+        <div id="file-text" className="min-w-0 scroll-mt-20 self-start rounded-lg border border-hairline bg-surface lg:sticky lg:top-[60px]">
           <div className="border-b border-hairline px-3 py-2">
             <div className="flex items-center justify-between gap-2 font-mono text-[12.5px] font-semibold">
               <span className="truncate">{key || 'Pick a file'}</span>
@@ -164,7 +164,7 @@ export function Files(p: StageProps) {
       </div>
 
       <section className="rounded-lg border border-hairline bg-surface p-4 text-[13px]">
-        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">This version</h3>
+        <h3 className="mb-2 text-[12px] font-semibold text-ink-muted">This version</h3>
         <dl className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
           <Row k="Version" v={`${view.version} of ${view.latest}${m.label ? ` · «${m.label}»` : ''}`} />
           <Row k="Saved" v={`${when(m.saved)} by ${m.by || '?'}`} />
@@ -180,7 +180,7 @@ export function Files(p: StageProps) {
       </section>
       {images.length > 0 && (
         <section>
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Pictures in the notes</h3>
+          <h3 className="mb-2 text-[12px] font-semibold text-ink-muted">Pictures in the notes</h3>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {images.map((n) => (
               <a key={n.key} href={media(n.url || '')} target="_blank" rel="noreferrer"
@@ -195,7 +195,7 @@ export function Files(p: StageProps) {
         </section>
       )}
       <section>
-        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Renders</h3>
+        <h3 className="mb-2 text-[12px] font-semibold text-ink-muted">Renders</h3>
         <div className="divide-y divide-hairline rounded-lg border border-hairline bg-surface">
           {view.renders.map((r) => (
             <a key={r.key} href={media(r.url)} target="_blank" rel="noreferrer"

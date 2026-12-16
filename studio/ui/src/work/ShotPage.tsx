@@ -161,7 +161,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
                   </p>
                 ) : (
                   <button type="button" onClick={mark}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-black">
+                    className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-canvas hover:bg-black">
                     <Flag size={13} /> Mark frame {c.frame}
                   </button>
                 ))}
@@ -196,7 +196,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
 
           {shot.voice.length > 0 && (
             <section>
-              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Voice heard in this shot</h3>
+              <h3 className="mb-2 text-[12px] font-semibold text-ink-muted">Voice heard in this shot</h3>
               <div className="grid gap-2 sm:grid-cols-2">
                 {shot.voice.map((v) => (
                   <div key={v.key} className="rounded-lg border border-hairline bg-surface p-2">
@@ -227,7 +227,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
           )}
         </div>
 
-        <aside className="space-y-3 xl:sticky xl:top-[132px] xl:self-start">
+        <aside className="space-y-3 xl:sticky xl:top-[112px] xl:self-start">
           <div className="rounded-lg border border-hairline bg-surface p-3">
             <ShotNotes shot={shot} edits={edits} fps={view.fps} editable={editable} update={update} onJump={jump}
               prompts={!!(se.still_prompt || se.video_prompt)} />

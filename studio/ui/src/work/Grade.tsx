@@ -133,7 +133,7 @@ export function Grade({ view, shot, edits, editable, update }: {
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               <button type="button" onPointerDown={() => setBefore(true)} onPointerUp={() => setBefore(false)} onPointerLeave={() => setBefore(false)}
                 onKeyDown={(e) => e.key === ' ' && setBefore(true)} onKeyUp={() => setBefore(false)}
-                className={cx('rounded-md border px-2 py-0.5 font-semibold', before ? 'border-ink bg-ink text-white' : 'border-hairline hover:bg-muted')}>
+                className={cx('rounded-md border px-2 py-0.5 font-semibold', before ? 'border-ink bg-ink text-canvas' : 'border-hairline hover:bg-muted')}>
                 Hold for before
               </button>
               <canvas ref={scope} width={258} height={64} className="h-16 rounded bg-black" aria-label="RGB parade of the graded frame" />

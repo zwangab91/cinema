@@ -142,7 +142,7 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
                     onDoubleClick={tracks && onOpenShot ? () => onOpenShot(s.id) : undefined}
                     title={`${s.id} · ${clock(s.start)} · ${s.dur.toFixed(2)} s${s.line.zh ? ` · ${s.line.zh}` : ''}`}
                     className={cx('absolute top-1 bottom-1 overflow-hidden rounded-[3px] border text-[9px] font-medium leading-none',
-                      on ? 'border-ink bg-ink text-white' : tracks && v ? v.chip : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
+                      on ? 'border-ink bg-ink text-canvas' : tracks && v ? v.chip : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
                       thumb && on && 'ring-2 ring-inset ring-cinnabar')}
                     style={{ left: pct(s.start), width: `calc(${pct(s.dur)} - 1px)` }}>
                     {thumb && <img src={media(thumb.url)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}

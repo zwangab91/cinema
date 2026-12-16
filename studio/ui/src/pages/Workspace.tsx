@@ -163,9 +163,9 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
     <div className="mx-auto flex max-w-[1600px] gap-6 px-4 py-5 lg:px-6">
       {asking}
       {/* rail: the pipeline's steps, Queue and Files, the shots, then Google Cloud */}
-      <aside className="sticky top-[76px] hidden h-[calc(100vh-92px)] w-[256px] shrink-0 flex-col overflow-y-auto rounded-lg bg-muted/60 lg:flex">
+      <aside className="sticky top-[60px] hidden h-[calc(100vh-76px)] w-[248px] shrink-0 flex-col overflow-y-auto rounded-lg border border-hairline bg-surface lg:flex">
         <nav aria-label="Pipeline" className="shrink-0 p-2">
-          <div className="px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Pipeline</div>
+          <div className="px-1.5 pb-1 text-[11.5px] font-semibold text-ink-muted">Pipeline</div>
           <ol className="space-y-0.5">
             {RAIL.map((x) => {
               const on = place?.id === x.id;
@@ -173,18 +173,19 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
               return (
                 <li key={x.id}>
                   <button type="button" aria-current={on ? 'page' : undefined} onClick={() => goPlace(x.id)}
-                    className={cx('flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-cinnabar',
-                      on ? 'border-hairline bg-surface text-ink shadow-sm' : 'border-transparent text-ink-muted hover:bg-surface/60 hover:text-ink')}>
-                    <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[10.5px] font-semibold',
-                      m?.done ? 'bg-leaf/15 text-leaf' : on ? 'bg-cinnabar text-white' : 'bg-surface text-ink-muted')}>
-                      {m?.done && !on ? <Check size={12} /> : x.step?.n}
+                    className={cx('relative flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left',
+                      on ? 'bg-muted text-ink' : 'text-ink-muted hover:bg-muted/60 hover:text-ink')}>
+                    {on && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-ink" aria-hidden />}
+                    <span className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border font-mono text-[10.5px] font-semibold tabular-nums',
+                      on ? 'border-ink bg-ink text-canvas' : m?.done ? 'border-leaf/50 text-leaf' : 'border-hairline text-ink-muted')}>
+                      {m?.done && !on ? <Check size={11} strokeWidth={3} /> : x.step?.n}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-[13px] font-medium">{x.label}</span>
-                        {m && <span className={cx('shrink-0 text-[10.5px] tabular-nums', m.done ? 'text-leaf' : 'text-ink-faint')}>{m.text}</span>}
+                        <span className="truncate text-[13.5px] font-semibold">{x.label}</span>
+                        {m && <span className="shrink-0 text-[11px] tabular-nums text-ink-faint">{m.text}</span>}
                       </span>
-                      <span className="block truncate text-[10.5px] text-ink-faint">{x.sub}</span>
+                      <span className="block truncate text-[11px] text-ink-faint">{x.sub}</span>
                     </span>
                   </button>
                 </li>
@@ -197,7 +198,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
               return (
                 <button key={x.id} type="button" onClick={() => goPlace(x.id)} title={x.sub} aria-current={place?.id === x.id ? 'page' : undefined}
                   className={cx('inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[12px]',
-                    place?.id === x.id ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-ink-muted hover:bg-surface/60 hover:text-ink')}>
+                    place?.id === x.id ? 'bg-muted font-semibold text-ink' : 'text-ink-muted hover:bg-muted/60 hover:text-ink')}>
                   <x.icon size={12} /> {x.label}
                   {m && x.id === 'queue' && <span className="rounded-full bg-amber/15 px-1.5 text-[10px] text-amber">{m.text.split(' ')[0]}</span>}
                 </button>
@@ -205,7 +206,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
             })}
           </div>
         </nav>
-        <div className="border-t border-hairline px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
+        <div className="border-t border-hairline px-3 pb-1 pt-2 text-[11.5px] font-semibold text-ink-muted">
           Shots
         </div>
         {/* the shots scroll on their own; when the window is too short for them all, the rail scrolls instead, so the
@@ -220,7 +221,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
                   return (
                     <button key={id} type="button" onClick={() => openShot(id)} title={e?.note || id}
                       className={cx('relative rounded px-1.5 py-0.5 font-mono text-[10.5px]',
-                        shot === id && stage === 'shot' ? 'bg-ink text-white' : 'bg-surface text-ink-muted hover:text-ink')}>
+                        shot === id && stage === 'shot' ? 'bg-ink text-canvas' : 'bg-muted text-ink-muted hover:bg-hairline hover:text-ink')}>
                       {id}
                       {e?.verdict && <span className={cx('absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full', VERDICT_STYLE[e.verdict].dot)} />}
                       {!e?.verdict && e?.note && <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-amber/70" />}
@@ -240,7 +241,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
           {[...RAIL, ...MINOR].map((x) => (
             <button key={x.id} type="button" aria-current={place?.id === x.id ? 'page' : undefined} onClick={() => goPlace(x.id)}
               className={cx('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium',
-                place?.id === x.id ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
+                place?.id === x.id ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
                 x.minor && x.id === 'queue' && 'ml-auto')}>
               {x.step ? <span className="font-mono text-[10.5px] opacity-70">{x.step.n}</span> : <x.icon size={12} />} {x.label}
             </button>
@@ -248,30 +249,10 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
         </nav>
         <CloudPanel {...panel} bar />
 
-        {/* the film on screen */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-baseline gap-x-3">
-              <h1 className="font-display text-2xl font-semibold tracking-tight">{view.title.zh || view.film}</h1>
-              {view.title.en && <span className="text-ink-muted">{view.title.en}</span>}
-            </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-muted">
-              <span>{area}/{film}</span>
-              <span className={cx('rounded-full px-2 py-0.5', old ? 'bg-amber/15 text-amber' : 'bg-muted')}>
-                {draft ? `unsynced edits on v${draft.base}${draft.from ? ` · from v${draft.from}` : ''}` : `version ${view.version} of ${view.latest}`}
-              </span>
-              {view.meta.label && <span className="rounded-full bg-muted px-2 py-0.5">«{view.meta.label}»</span>}
-              {view.locked && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-white"><Lock size={10} /> Golden Master</span>
-              )}
-            </div>
-          </div>
-          {!old && me.canEdit && d.warnings.length > 0 && (
-            <span className="ml-auto text-[12px] text-amber" title={d.warnings.join('\n')}>
-              {d.warnings.length} request{d.warnings.length === 1 ? '' : 's'} the runner will leave out
-            </span>
-          )}
-        </div>
+        {/* the film on screen, set out as a slate: what it is, where it is kept, which version, when, and the
+            tally (red while there are unsynced edits, green when the version shown is the one in the store) */}
+        <Slate view={view} area={area} film={film} draft={draft} old={old} dirty={panel.dirty}
+          warnings={!old && me.canEdit ? d.warnings : []} onHistory={() => go({ page: 'versions', area, film })} />
 
         {/* banners */}
         {old && (
@@ -286,7 +267,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
               </button>
               {me.canEdit && (
                 <button type="button" disabled={!!busy} onClick={() => continueFrom(view.version)}
-                  className="inline-flex items-center gap-1 rounded-md bg-ink px-2.5 py-1 font-semibold text-white disabled:opacity-50">
+                  className="inline-flex items-center gap-1 rounded-md bg-ink px-2.5 py-1 font-semibold text-canvas disabled:opacity-50">
                   <GitBranch size={13} /> Continue from this version
                 </button>
               )}
@@ -352,10 +333,56 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
   );
 }
 
+function Slate({ view, area, film, draft, old, dirty, warnings, onHistory }: {
+  view: FilmView; area: Area; film: string; draft: FilmView['draft']; old: boolean; dirty: boolean; warnings: string[];
+  onHistory: () => void;
+}) {
+  const tally = view.locked ? { tone: 'bg-ink', text: 'Golden Master' }
+    : old ? { tone: 'bg-amber', text: 'Read-only' }
+    : dirty ? { tone: 'bg-cinnabar shadow-[0_0_8px_rgba(229,72,58,.8)]', text: 'Unsynced edits' }
+    : { tone: 'bg-leaf', text: 'Synced' };
+  const cell = 'min-w-0 border-l border-hairline px-3 py-2';
+  const label = 'block text-[11.5px] text-ink-faint';
+  return (
+    <div className="flex flex-wrap items-stretch overflow-hidden rounded-lg border border-hairline bg-surface">
+      <div className="min-w-0 flex-1 basis-64 px-3 py-2">
+        <h1 className="font-poem truncate text-[22px] font-semibold leading-tight">{view.title.zh || view.film}</h1>
+        {view.title.en && <div className="truncate text-[13px] text-ink-muted">{view.title.en}</div>}
+      </div>
+      <div className={cx(cell, 'max-w-[22rem]')}>
+        <span className={label}>Folder</span>
+        <span className="block truncate font-mono text-[12px]" title={`${area}/${film}`}>{area}/{film}</span>
+      </div>
+      <button type="button" onClick={onHistory} title="Open the history of versions" className={cx(cell, 'text-left hover:bg-muted')}>
+        <span className={label}>Version</span>
+        <span className="block whitespace-nowrap font-display text-[15px] font-semibold tabular-nums">
+          {draft ? <>{draft.base}<span className="text-ink-faint"> + edits</span></> : <>{view.version}<span className="text-ink-faint"> of {view.latest}</span></>}
+        </span>
+      </button>
+      <div className={cx(cell, 'hidden sm:block')}>
+        <span className={label}>{draft?.from ? `From version ${draft.from}` : 'Saved'}</span>
+        <span className="block max-w-[16rem] truncate whitespace-nowrap text-[13px]" title={view.meta.label || undefined}>
+          {view.meta.label ? `«${view.meta.label}»` : when(view.meta.saved) || '—'}
+        </span>
+      </div>
+      <div className={cx(cell, 'flex items-center gap-2 pr-4')}>
+        <span className={cx('h-2.5 w-2.5 shrink-0 rounded-full', tally.tone)} aria-hidden />
+        <span className="whitespace-nowrap text-[13px] font-semibold">{tally.text}</span>
+        {view.locked && <Lock size={12} className="text-ink-muted" />}
+        {warnings.length > 0 && (
+          <span className="ml-1 whitespace-nowrap text-[12px] text-amber" title={warnings.join('\n')}>
+            {warnings.length} request{warnings.length === 1 ? '' : 's'} left out
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Banner({ tone, children }: { tone: 'amber' | 'ink' | 'red'; children: React.ReactNode }) {
   return (
     <div className={cx('flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-[13px]',
-      tone === 'amber' && 'border-amber/30 bg-amber/10 text-[#7a5212]',
+      tone === 'amber' && 'border-amber/30 bg-amber/10 text-amber',
       tone === 'ink' && 'border-hairline bg-surface text-ink-muted',
       tone === 'red' && 'border-cinnabar/30 bg-cinnabar/10 text-cinnabar')}>
       {children}

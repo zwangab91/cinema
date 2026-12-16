@@ -49,7 +49,7 @@ function Toolbar({ mode, setMode, only, setOnly, n, what }: {
     <div className="flex flex-wrap items-center gap-2 text-[12px]">
       {FILTERS.map((k) => (
         <button key={k} type="button" onClick={() => setOnly(k)}
-          className={cx('rounded-full border px-2.5 py-1', only === k ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
+          className={cx('rounded-full border px-2.5 py-1', only === k ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
           {k === 'all' ? `All shots (${n})` : k === 'noted' ? 'With notes' : VERDICT_STYLE[k].label}
         </button>
       ))}
@@ -218,7 +218,7 @@ function Row({ s, first, verdict, onOpen, inputs, output, sent }: {
 function Text({ label, from, text, edited, empty }: { label: string; from: string; text?: string | null; edited: boolean; empty: string }) {
   return (
     <div className="text-[12.5px]">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">{label} <span className="font-normal normal-case">· {from}</span></div>
+      <div className="text-[11.5px] font-semibold text-ink-muted">{label} <span className="font-normal normal-case">· {from}</span></div>
       {text ? <p className="line-clamp-3 text-ink" title={text}>{text}</p> : <p className="text-ink-faint">{empty}</p>}
       {edited && <span className="text-[11px] text-amber">rewritten here: used by the next retake</span>}
     </div>

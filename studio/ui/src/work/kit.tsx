@@ -35,7 +35,7 @@ export function Tabs<T extends string>({ items, on, onPick, label }: {
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-2 flex items-center justify-between gap-2">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{children}</h3>
+      <h3 className="text-[12px] font-semibold text-ink-muted">{children}</h3>
       {right}
     </div>
   );
@@ -49,7 +49,7 @@ export function Chip({ children, tone, title }: { children: ReactNode; tone?: 'a
         tone === 'amber' && 'border-amber/30 bg-amber/10 text-amber',
         tone === 'leaf' && 'border-leaf/30 bg-leaf/10 text-leaf',
         tone === 'red' && 'border-cinnabar/30 bg-cinnabar/10 text-cinnabar',
-        tone === 'ink' && 'border-ink bg-ink text-white')}>
+        tone === 'ink' && 'border-ink bg-ink text-canvas')}>
       {children}
     </span>
   );
@@ -83,7 +83,7 @@ export function NoteField({ value, editable, onChange, placeholder, label, rows 
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{label}</span>
+      <span className="mb-1 block text-[12px] font-semibold text-ink-muted">{label}</span>
       <textarea rows={rows} disabled={!editable} value={value || ''} maxLength={4000}
         placeholder={editable ? placeholder || 'What is wrong, what to keep, what to try…' : 'No note'}
         onChange={(e) => onChange(e.target.value)} className={field} />
@@ -99,7 +99,7 @@ export function Review({ verdict, note, editable, onVerdict, onNote, label, plac
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Verdict</span>
+        <span className="text-[12px] font-semibold text-ink-muted">Verdict</span>
         <Verdicts value={verdict} editable={editable} onChange={onVerdict} small />
       </div>
       <NoteField label={label} value={note} editable={editable} onChange={onNote} placeholder={placeholder} />
@@ -138,7 +138,7 @@ export function Prompt({ label, text, clamp = 4 }: { label: string; text?: strin
   if (!text) return <p className="text-[12px] text-ink-faint">{label}: not recorded in this version</p>;
   return (
     <div>
-      <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">{label}</div>
+      <div className="mb-0.5 text-[11.5px] font-semibold text-ink-muted">{label}</div>
       <p className={cx('whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-ink', !open && (clamp === 2 ? 'line-clamp-2' : 'line-clamp-4'))}>
         {text}
       </p>

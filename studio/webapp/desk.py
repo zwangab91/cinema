@@ -95,7 +95,9 @@ def card(view: dict) -> dict:
     shots = view.get("shots") or []
     langs = [name for name, k in (("ZH", "zh"), ("EN", "en")) if any((s.get("line") or {}).get(k) for s in shots)]
     cast = view.get("cast") or []
-    return {"title": view.get("title") or {}, "shots": len(shots),
+    # the poster: the first shot's key frame (a media link, which does not change with the version)
+    poster = next((s["stills"][0].get("url") for s in shots if s.get("stills")), None)
+    return {"title": view.get("title") or {}, "shots": len(shots), "poster": poster,
             "frames": sum(1 for s in shots if s.get("stills")), "clips": sum(1 for s in shots if s.get("clip")),
             "cast": len(cast), "sheets": sum(1 for c in cast if c.get("sheet")),
             "lines": len(view.get("voice") or []), "cues": len(view.get("cues") or []), "languages": langs,

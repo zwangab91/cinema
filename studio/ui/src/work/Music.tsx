@@ -167,7 +167,7 @@ function CueLane({ view, spans, parts, edits, sel, head, onCue, onSeek }: {
         <div className="relative h-6 border-b border-hairline">
           {view.acts.map((a, i) => (
             <div key={a.id} title={`${a.zh} ${a.en}`}
-              className={cx('absolute top-0 h-full truncate border-r border-white px-1.5 text-[10px] leading-6', i % 2 ? 'bg-muted text-ink-muted' : 'bg-[#E9E5DC] text-ink')}
+              className={cx('absolute top-0 h-full truncate border-r border-canvas px-1.5 text-[10px] leading-6', i % 2 ? 'bg-muted text-ink-muted' : 'bg-lane text-ink')}
               style={{ left: pct(a.start), width: pct(a.end - a.start) }}>
               {a.zh || a.en}
             </div>
@@ -180,12 +180,12 @@ function CueLane({ view, spans, parts, edits, sel, head, onCue, onSeek }: {
             const fo = Math.min(50, (s.fout / w) * 100);
             const e = edits[s.id];
             const on = sel === s.id;
-            const col = on ? '#18181B' : '#B7791F';
+            const col = on ? '#E8E8E6' : '#E8AA45';
             return (
               <button key={s.id} type="button" onClick={() => onCue(s.id)} aria-pressed={on}
                 title={`${s.id} · ${clock(s.t0)}–${clock(s.t1)}${s.fin ? ` · fade in ${fmt(s.fin)} s` : ''}${s.fout ? ` · fade out ${fmt(s.fout)} s` : ''}`}
                 className={cx('absolute h-[24px] overflow-hidden rounded-[3px] border text-left text-[10px] font-semibold',
-                  on ? 'border-ink text-white' : 'border-amber/40 text-ink')}
+                  on ? 'border-ink text-canvas' : 'border-amber/40 text-ink')}
                 style={{
                   left: pct(s.t0), width: `calc(${pct(w)} - 1px)`, top: i % 2 ? 30 : 4,
                   background: `linear-gradient(to right, ${col}22 0%, ${col}${on ? 'ee' : '40'} ${fi}%, ${col}${on ? 'ee' : '40'} ${100 - fo}%, ${col}22 100%)`,
@@ -237,7 +237,7 @@ function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: He
   const withPicture = (t: Media & { take?: string }, small = false) => (
     <button type="button" onClick={() => hear(t)} aria-label={`Play ${name(t)} with the picture`}
       className={cx('inline-flex shrink-0 items-center gap-1 rounded-md font-semibold', small ? 'border border-hairline px-1.5 py-0.5 text-[11px] hover:bg-muted' : 'px-2 py-1 text-[12px]',
-        !small && (on(t) ? 'bg-cinnabar text-white' : 'bg-ink text-white hover:bg-black'))}>
+        !small && (on(t) ? 'bg-cinnabar text-white' : 'bg-ink text-canvas hover:bg-white'))}>
       <Clapperboard size={small ? 11 : 13} /> With picture
     </button>
   );

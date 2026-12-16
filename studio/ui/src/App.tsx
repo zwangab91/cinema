@@ -33,32 +33,31 @@ export function App() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-8 px-4 lg:px-6">
-          <button type="button" onClick={() => go({ page: 'library' })} className="flex shrink-0 items-center gap-2 font-display text-xl font-semibold tracking-tight">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-cinnabar text-[15px] text-white">影</span>
-            Cinema Studio
+      <header className="sticky top-0 z-30 border-b border-hairline bg-[#171717]">
+        <div className="mx-auto flex h-12 max-w-[1600px] items-center gap-6 px-4 lg:px-6">
+          <button type="button" onClick={() => go({ page: 'library' })} className="flex shrink-0 items-center gap-2">
+            <span className="font-poem inline-flex h-6 w-6 items-center justify-center rounded-[4px] bg-cinnabar text-[13px] font-semibold text-white">影</span>
+            <span className="font-display text-[16px] font-semibold">Cinema Studio</span>
           </button>
-          <nav className="flex items-center gap-6">
+          <nav className="flex h-full items-stretch gap-1">
             {nav.map((n) => (
-              <button key={n.label} type="button" onClick={n.go}
-                className={cx('relative py-4 text-[13px] font-medium', n.on ? 'text-ink' : 'text-ink-muted hover:text-ink')}>
+              <button key={n.label} type="button" onClick={n.go} aria-current={n.on ? 'page' : undefined}
+                className={cx('relative px-2.5 text-[13px] font-medium', n.on ? 'text-ink' : 'text-ink-muted hover:text-ink')}>
                 {n.label}
-                {n.on && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded bg-cinnabar" />}
+                {n.on && <span className="absolute inset-x-2.5 bottom-0 h-0.5 bg-ink" />}
               </button>
             ))}
-            {film && <span className="hidden truncate font-mono text-[12px] text-ink-faint md:inline">{film.area}/{film.film}</span>}
           </nav>
-          <div className="ml-auto flex items-center gap-3 text-[12px] text-ink-muted">
+          <div className="ml-auto flex items-center gap-2 text-[12px] text-ink-muted">
             {film && <Shortcuts />}
-            {me?.demo && <span className="rounded-full bg-amber/15 px-2 py-0.5 text-amber">demo: saves stay in this browser</span>}
+            {me?.demo && <span className="rounded-md border border-amber/30 px-2 py-0.5 text-amber">Demo: edits stay in this browser</span>}
             {me && (
-              <span className="rounded-full bg-muted px-2 py-0.5">
-                {me.canEdit ? 'can edit' : me.role === 'view' || me.role === 'read' ? 'view only' : me.canRead ? 'read-only' : 'signed out'}
+              <span className="rounded-md border border-hairline px-2 py-0.5">
+                {me.canEdit ? 'Can edit' : me.role === 'view' || me.role === 'read' ? 'View only' : me.canRead ? 'Read-only' : 'Signed out'}
               </span>
             )}
             {me?.signIn && me.role && (
-              <button type="button" title="Sign out" className="rounded p-1 hover:bg-muted"
+              <button type="button" title="Sign out" aria-label="Sign out" className="rounded-md p-1.5 hover:bg-muted hover:text-ink"
                 onClick={() => api.logout().then(() => location.reload())}>
                 <LogOut size={15} />
               </button>
@@ -83,7 +82,7 @@ function SignIn({ me, onIn }: { me: Me; onIn: (m: Me) => void }) {
   const [err, setErr] = useState<string | null>(null);
   if (!me.signIn) return <p className="mx-auto max-w-lg p-10 text-center text-ink-muted">{me.readOnly}</p>;
   return (
-    <form className="mx-auto mt-[12vh] max-w-sm rounded-2xl border border-hairline bg-surface p-7"
+    <form className="mx-auto mt-[12vh] max-w-sm rounded-xl border border-hairline bg-surface p-7"
       onSubmit={(e) => {
         e.preventDefault();
         setErr(null);
@@ -92,8 +91,8 @@ function SignIn({ me, onIn }: { me: Me; onIn: (m: Me) => void }) {
       <h1 className="font-display text-2xl font-semibold">Sign in</h1>
       <p className="mb-4 mt-1 text-[13px] text-ink-muted">The studio password edits; the view password only looks.</p>
       <input type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Password"
-        className="w-full rounded-lg border border-hairline px-3 py-2 outline-none focus:border-ink-muted" />
-      <button type="submit" className="mt-3 w-full rounded-lg bg-ink py-2 font-semibold text-white">Sign in</button>
+        className="w-full rounded-lg border border-hairline bg-canvas px-3 py-2 outline-none focus:border-ink-muted" />
+      <button type="submit" className="mt-3 w-full rounded-lg bg-ink py-2 font-semibold text-canvas">Sign in</button>
       {err && <p className="mt-2 text-[13px] text-cinnabar">{err}</p>}
     </form>
   );

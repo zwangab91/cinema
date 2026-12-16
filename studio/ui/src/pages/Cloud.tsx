@@ -6,11 +6,11 @@
 // clips and recordings went to the bucket when they were made), and nothing is ever overwritten: every version stays.
 import { Cloud, ExternalLink, History, LoaderCircle, Lock, LockOpen, LogOut, RefreshCw, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { api } from '../api';
+import { api, media } from '../api';
 import type { Ask } from '../ask';
 import type { Area, Card, Cards, FilmView, Library, LibraryRow, Me, StoreInfo } from '../types';
 import type { Route } from '../util';
-import { cx, stamp } from '../util';
+import { clock, cx, stamp } from '../util';
 
 export const storeName = (s?: StoreInfo | null) => s?.name || 'Cinema';
 const cloudy = (me: Me) => !!me.bucket;
@@ -87,7 +87,7 @@ export function CloudPanel({ me, view, dirty, state, warn, busy, synced, onSync,
     <section aria-label={placeName(me)} className="shrink-0 border-t border-hairline px-3 py-2.5 text-[12px]">
       <div className="flex items-center gap-1.5">
         <Cloud size={13} className="text-ink-muted" />
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{placeName(me)}</span>
+        <span className="text-[12px] font-semibold text-ink-muted">{placeName(me)}</span>
         <span className="ml-auto">
           {dirty && !old ? <span className="text-[11px] font-semibold text-cinnabar">Unsynced edits</span>
             : me.signIn && me.role && (
@@ -163,11 +163,11 @@ export function SyncDialog({ me, view, what, busy, stale, onClose, onSync }: {
             className="mt-1 w-full rounded-md border border-hairline px-2.5 py-2 text-[13px] font-normal outline-none focus:border-ink-muted" />
         </label>
         {stale && (
-          <div className="mt-3 rounded-md border border-amber/30 bg-amber/10 p-2.5 text-[12px] text-[#7a5212]">
+          <div className="mt-3 rounded-md border border-amber/30 bg-amber/10 p-2.5 text-[12px] text-amber">
             These edits started on version {stale.base}, and version {stale.latest} was saved since.
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" disabled={busy} onClick={() => onSync(label.trim(), { rebase: true })}
-                className="rounded-md bg-ink px-2.5 py-1 font-semibold text-white disabled:opacity-50">
+                className="rounded-md bg-ink px-2.5 py-1 font-semibold text-canvas disabled:opacity-50">
                 Sync onto version {stale.latest}
               </button>
               <button type="button" disabled={busy} onClick={() => onSync(label.trim(), { force: true })}
@@ -245,7 +245,6 @@ export function ProductionCard({ me, row, card, store, go, ask, onChanged, curre
   const [err, setErr] = useState<string | null>(null);
   const url = folderUrl(store, row.area, row.film);
   const t = card?.title;
-  const title = t?.zh && t?.en ? `${t.zh} · ${t.en}` : t?.zh || t?.en || row.film;
   const lock = async () => {
     const lockFile = `renders/locks/${row.area}/${row.film}.json`;
     const q = row.locked
@@ -265,18 +264,32 @@ export function ProductionCard({ me, row, card, store, go, ask, onChanged, curre
   };
   const load = () => go({ page: 'film', area: row.area, film: row.film, version: null, stage: 'screening', shot: null, t: null });
   return (
-    <article className={cx('flex flex-col rounded-lg border bg-surface p-4', current ? 'border-ink' : row.draft ? 'border-amber/40' : 'border-hairline')}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 font-mono text-[11px] text-ink-faint">
-          {rootName(me, store)} / {row.area} / <span className="font-semibold text-ink-muted">{row.film}</span>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {row.locked && <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-[10.5px] text-white"><Lock size={10} /> Locked</span>}
-          <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10.5px] text-ink-muted">v{row.latest.version}</span>
-        </div>
-      </div>
-      <h3 className="mt-1 font-display text-[17px] font-semibold leading-snug">{title}</h3>
-      <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+    <article className={cx('flex flex-col overflow-hidden rounded-lg border bg-surface', current ? 'border-ink-muted' : row.draft ? 'border-amber/40' : 'border-hairline')}>
+      <button type="button" onClick={load} aria-label={`${current ? 'Open' : 'Load'} ${row.area}/${row.film}`}
+        className="group relative block aspect-video w-full overflow-hidden bg-black">
+        {card?.poster
+          ? <img src={media(card.poster)} alt="" loading="lazy" className="h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
+          : <span className="flex h-full items-center justify-center text-[12px] text-ink-faint">{card ? 'No key frames yet' : ''}</span>}
+        <span className="absolute left-2 top-2 flex items-center gap-1">
+          <span className="rounded-[4px] bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-white">v{row.latest.version}</span>
+          {row.locked && <span className="inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[11px] text-white"><Lock size={10} /> Golden Master</span>}
+        </span>
+        {row.draft && (
+          <span className="absolute right-2 top-2 inline-flex items-center gap-1.5 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[11px] text-white">
+            <span className="h-2 w-2 rounded-full bg-cinnabar" aria-hidden /> Unsynced edits
+          </span>
+        )}
+        {card?.seconds ? (
+          <span className="absolute bottom-2 right-2 rounded-[4px] bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-white">{clock(card.seconds).replace(/\.\d$/, '')}</span>
+        ) : null}
+      </button>
+      <div className="flex flex-1 flex-col p-3.5">
+      <h3 className="font-poem text-[17px] font-semibold leading-snug">{t?.zh || t?.en || row.film}</h3>
+      {t?.zh && t?.en && <p className="text-[13px] text-ink-muted">{t.en}</p>}
+      <p className="mt-1.5 truncate font-mono text-[11px] text-ink-faint" title={`${row.area}/${row.film}`}>
+        {rootName(me, store)} / {row.area} / <span className="text-ink-muted">{row.film}</span>
+      </p>
+      <p className="mt-1 text-[12px] tabular-nums text-ink-muted">
         {card ? cardLine(card, row.latest.saved) || '' : <span className="inline-flex items-center gap-1"><LoaderCircle size={11} className="animate-spin" /> Counting… · {stamp(row.latest.saved, true)}</span>}
       </p>
       {card?.error && <p className="mt-0.5 text-[11px] text-ink-faint" title={card.error}>The counts could not be read.</p>}
@@ -302,14 +315,15 @@ export function ProductionCard({ me, row, card, store, go, ask, onChanged, curre
         {me.canEdit && (
           <button type="button" onClick={lock} disabled={busy} aria-label={row.locked ? 'Unlock' : 'Lock as Golden Master'}
             title={row.locked ? 'Locked as Golden Master: unlock' : 'Lock as Golden Master'}
-            className={cx('rounded-md border px-2 py-1.5 disabled:opacity-50', row.locked ? 'border-ink bg-ink text-white' : 'border-hairline hover:bg-muted')}>
+            className={cx('rounded-md border px-2 py-1.5 disabled:opacity-50', row.locked ? 'border-ink bg-ink text-canvas' : 'border-hairline hover:bg-muted')}>
             {row.locked ? <Lock size={13} /> : <LockOpen size={13} />}
           </button>
         )}
         <button type="button" onClick={load}
-          className="ml-auto inline-flex items-center gap-1 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-black">
+          className="ml-auto inline-flex items-center gap-1 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-canvas hover:bg-white">
           {current ? 'Open now' : cloudy(me) ? 'Load from Google Cloud' : 'Load'}
         </button>
+      </div>
       </div>
     </article>
   );
@@ -323,11 +337,11 @@ export function Productions({ me, lib, cards, go, ask, refresh, current }: {
     <div className="space-y-6">
       {(['films', 'experiments'] as const).map((area) => (
         <section key={area}>
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+          <h3 className="mb-2 text-[12px] font-semibold text-ink-muted">
             {area === 'films' ? 'Films' : 'Experiments'} ({lib[area].length})
           </h3>
           {!lib[area].length && <p className="text-[13px] text-ink-faint">None yet.</p>}
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {lib[area].map((r) => (
               <ProductionCard key={`${r.area}/${r.film}`} me={me} row={r} card={cards ? cards[area][r.film] || { error: 'not counted' } : undefined}
                 store={lib.store} go={go} ask={ask} onChanged={refresh}
@@ -346,7 +360,6 @@ export function LibraryHead({ me, lib, onRefresh, busy }: { me: Me; lib: Library
     <div className="flex flex-wrap items-center gap-3 border-b border-hairline pb-3">
       <div>
         <h3 className="text-[15px] font-semibold">Saved Productions{lib ? ` (${n})` : ''}</h3>
-        <p className="text-[12px] text-ink-faint">{me.canEdit ? 'Signed in · can edit' : 'Signed in · view only'}</p>
       </div>
       <div className="ml-auto flex items-center gap-1.5">
         <button type="button" onClick={onRefresh} disabled={busy}

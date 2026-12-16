@@ -9,11 +9,13 @@ Paperwing's (repositories, Vercel project, bucket, service account, identity poo
 
 ## What it shows
 
-The site follows Paperwing Studio's layout: a film is made in numbered steps, each feeding the next, and the film's
+The site is dark and neutral, like a grading suite's surround, so the pictures are judged against no tint; red, green
+and amber mark only state (unsynced edits, done, waiting on a person). It follows Paperwing Studio's layout: a film is made in numbered steps, each feeding the next, and the film's
 place in Google Cloud is always in view.
 
 - **Google Cloud Library** (the Library page, and the dialog behind **Browse**): "Saved Productions (N)", Films then
-  Experiments, one card each, as Paperwing's: the folder (`Cloud Storage / Cinema / films / tianmu`), the title in
+  Experiments, one card each, as Paperwing's: the first shot's key frame as its poster (with the version, its length
+  and any unsynced edits on it), the folder (`Cloud Storage / Cinema / films / tianmu`), the title in
   both languages, a count line of the latest version (`62 shots · 62/62 key frames · 62/62 clips · 1/3 cast · ZH · EN
   · Dec 15, 03:37 PM`), and **Open in Google Cloud** (the folder in the Cloud console), **History** (the versions),
   the Golden Master lock (naming the file it writes) and **Load from Google Cloud**. A card says when the film has
@@ -108,7 +110,7 @@ This table is also in the site (Files, and each step's **How this step is made**
 | **Google Cloud Library**: "Saved Productions (N)", Refresh, Sign out, a card per production with **Open in Google Cloud**, **History**, the lock and **Load from Google Cloud** | the same (above) |
 
 Without a bucket (the local studio), the panel says "Saved versions" and the folder is the local store's.
-`GET /api/cards` gives each card's counts (`Desk.cards`: the latest version's view counted, kept in memory by the
+`GET /api/cards` gives each card's counts and poster (`Desk.cards`: the latest version's view counted, kept in memory by the
 version's object and generation, so a card is counted once per version; a version that cannot be counted gives
 `{error}` on its card alone). `GET /api/library` and `GET /api/me` carry `store`: `{name, bucket, url}`, `url` the
 bucket's page in the Cloud console when the store is the configured Google Cloud bucket.

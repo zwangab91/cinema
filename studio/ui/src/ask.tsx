@@ -47,7 +47,7 @@ export function useAsk(): [Ask, ReactNode] {
             Cancel
           </button>
           <button type="submit" autoFocus={q.input === undefined}
-            className="rounded-md bg-ink px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-black">
+            className="rounded-md bg-ink px-3 py-1.5 text-[13px] font-semibold text-canvas hover:bg-white">
             {q.ok}
           </button>
         </div>

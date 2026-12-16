@@ -47,14 +47,14 @@ export function Status(p: StageProps) {
   const groups = [...view.acts, { id: '', zh: '', en: 'In no act', shots: view.shots.map((x) => x.id).filter((id) => !inAct.has(id)) }]
     .map((a) => ({ a, rows: a.shots.map((id) => byId.get(id)).filter((r): r is Row => !!r && (!only || attention(r))) }))
     .filter((g) => g.rows.length);
-  const th = 'px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-faint';
+  const th = 'px-2 py-1.5 text-left text-[12px] font-semibold text-ink-muted';
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] text-ink-muted">{summary}</p>
         <button type="button" aria-pressed={only} onClick={() => setOnly(!only)} disabled={!flagged && !only}
           className={cx('rounded-full border px-2.5 py-1 text-[12px] disabled:opacity-40',
-            only ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
+            only ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
           Needs attention ({flagged})
         </button>
       </div>
