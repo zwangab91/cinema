@@ -53,6 +53,10 @@ FIX_LEAD = ("The same film frame as the reference image: identical framing, came
             "One correction: ")
 POSE_TAIL = "Photorealistic cinematic film still, fine film grain. No text, no watermark."
 REF_LEAD = "The man in this scene is the same man as in the reference image, with the same face, hair, beard and robe. "
+# another look of the lead (film.LIBAI_SHEETS, e.g. bareheaded in a dream): his sheet again with that one thing changed
+SHEET_LEAD = ("The same character reference sheet as the reference image: the same actor with the same face, beard and build, "
+              "the same four views, poses, background and light. Only this is different: ")
+SHEET_TAIL = "A photograph, not a painting or an illustration. No text, no labels, no borders."
 
 
 def look(film):
@@ -77,9 +81,19 @@ def ref_prompt(film) -> str:
     return getattr(film, "REF_PROMPT", REF_PROMPT)
 
 
+def sheet_of(shot) -> str:
+    """The sheet a shot of the lead is drawn from: REF_libai, or REF_libai_<look> for a shot that names one of
+    film.LIBAI_SHEETS in its "sheet"."""
+    return f"REF_libai_{shot['sheet']}" if shot and shot.get("sheet") else "REF_libai"
+
+
 def jobs(film):
     """[(name, prompt, shot)] — one entry per image to make."""
     out = [("REF_libai", ref_prompt(film).format(who=film.LIBAI), None)]
+    for look, change in getattr(film, "LIBAI_SHEETS", {}).items():
+        # his other looks: the sheet made again with one thing changed, so every shot of that look shares it
+        out.append((f"REF_libai_{look}", SHEET_LEAD + _cap(change) + ". " + SHEET_TAIL,
+                    {"id": f"REF_libai_{look}", "edit_of": "REF_libai", "sheet_change": change}))
     for s in film.all_shots():
         if s.get("reuse") or not s["still"]:
             continue
@@ -209,19 +223,20 @@ def render(film, only=None, size=(1536, 864), steps=4, seed=0, force=False, tag=
         pe = torch.load(wd / "emb" / f"{name}.pt")
         kw = {}
         if shot is not None and shot.get("libai") and not shot.get("edit_of"):
-            if ref is None:
-                r = Image.open(wd / "REF_libai.png").convert("RGB")
+            if ref is None or ref[0] != sheet_of(shot):
+                r = Image.open(wd / f"{sheet_of(shot)}.png").convert("RGB")
                 r.thumbnail((ref_size, ref_size))
-                ref = r.crop((0, 0, r.width // 16 * 16, r.height // 16 * 16))
-            kw["image"] = [ref]
+                ref = (sheet_of(shot), r.crop((0, 0, r.width // 16 * 16, r.height // 16 * 16)))
+            kw["image"] = [ref[1]]
         if shot is not None and shot.get("edit_of"):
             first = wd / f"{shot['edit_of']}.png"
             if not first.exists():
                 print(f"skip {name}: {first.name} is not rendered yet", flush=True)
                 continue
-            f = Image.open(first).convert("RGB").resize((1024, 576), Image.LANCZOS)
+            f = Image.open(first).convert("RGB").resize((1024, 1024) if name.startswith("REF_") else (1024, 576),
+                                                        Image.LANCZOS)
             kw["image"] = [f] + kw.get("image", [])
-        w, h = size if name != "REF_libai" else (1024, 1024)
+        w, h = (1024, 1024) if name.startswith("REF_") else size
         t = time.time()
         with torch.inference_mode():
             img = pipe(prompt_embeds=pe, width=w, height=h, num_inference_steps=steps, guidance_scale=1.0,

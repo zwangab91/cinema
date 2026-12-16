@@ -828,6 +828,17 @@ class StagesTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.fake.stop()
 
+    def test_another_look_of_the_lead_is_a_card_of_its_own_with_the_shots_drawn_from_it(self):
+        from studio.webapp import stages
+        source = ('LIBAI = "a poet"\nLIBAI_SHEETS = {"dream": "bareheaded, a topknot"}\n'
+                  'S("A02", 4, "x", "y", libai=True, sheet="dream")\nS("A03", 4, "x", "y", libai=True)\n')
+        files = {f"stills/{n}.png": {"object": f"films/reel/media/stills/{n}.png", "bytes": 1} for n in ("REF_libai", "REF_libai_dream")}
+        cast = {c["id"]: c for c in stages.cast({"files": files}, source, [{"id": "A02"}, {"id": "A03"}], [], {}, {}, {})}
+        self.assertEqual(list(cast), ["libai", "libai_dream"])
+        self.assertEqual((cast["libai_dream"]["name"], cast["libai_dream"]["description"]), ("Li Bai (dream)", "bareheaded, a topknot"))
+        self.assertEqual((cast["libai"]["taggedByFilm"], cast["libai_dream"]["taggedByFilm"]), (["A03"], ["A02"]))
+        self.assertEqual(cast["libai_dream"]["sheet"]["key"], "stills/REF_libai_dream.png")
+
     def test_the_stages_are_read_off_the_records(self):
         v = F.build(self.st.record("films", "reel"), 1)
         u01 = next(ln for ln in v["voice"] if ln["id"] == "u01")

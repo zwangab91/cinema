@@ -526,6 +526,36 @@ class Asked(Studio):
         self.assertIn(shot["ref_lead"], made)
         self.assertNotIn(stills.REF_LEAD.strip(), made)
 
+    def test_the_lead_can_have_another_look_and_a_shot_names_the_one_it_is_drawn_from(self):
+        """Bareheaded in a dream, hatted at court: the other look is his sheet made again with that one thing changed, and a
+        shot that names it is drawn from it (its key frame, and its clip where the clip route takes a sheet)."""
+        self.film.LIBAI_SHEETS = {"dream": "he wears no hat: his hair is tied up in a topknot with a wooden pin"}
+        a02 = next(s for act in self.film.SHOTS.values() for s in act if s["id"] == "A02")
+        a02["sheet"] = "dream"
+        self.choose(clip_model="fal:seedance-2.5-reference")
+        plan = self.plan()
+        sheet = plan.request("image:REF_libai_dream")
+        self.assertEqual((sheet.references, sheet.settings["aspect_ratio"]), (("image:REF_libai",), "1:1"))
+        self.assertEqual(sheet.prompt, stills.SHEET_LEAD + "He wears no hat: his hair is tied up in a topknot with a wooden "
+                                       "pin. " + stills.SHEET_TAIL)
+        self.assertEqual(plan.slots["image:REF_libai_dream"], "stills/REF_libai_dream.png")
+        self.assertEqual(plan.request("image:A02").references, ("image:REF_libai_dream",))
+        self.assertIn("image:REF_libai_dream", plan.request("video:A02").references)
+        others = [s["id"] for s in self.film.all_shots() if s.get("libai") and s["id"] != "A02" and s["still"]]
+        self.assertTrue(others)
+        for sid in others:
+            self.assertEqual(plan.request(f"image:{sid}").references[0], "image:REF_libai")
+        ids = [r.id for r in plan.requests]
+        self.assertLess(ids.index("image:REF_libai"), ids.index("image:REF_libai_dream"))
+        self.assertLess(ids.index("image:REF_libai_dream"), ids.index("image:A02"))
+        wrap = planning._still_wrap(self.film, "REF_libai_dream", None)
+        self.assertEqual(wrap(self.film.LIBAI_SHEETS["dream"]), sheet.prompt)
+        self.assertEqual(wrap(sheet.prompt), sheet.prompt)
+        a02["sheet"] = "storm"
+        with self.assertRaises(FilmError) as caught:
+            self.plan()
+        self.assertIn("image:REF_libai_storm", str(caught.exception))
+
     def test_a_character_gets_a_sheet_and_the_shots_it_is_tagged_in_are_drawn_from_it(self):
         self.allow(cast={"friend": {"prompt": "a scholar in a grey robe", "shots": ["A01", "A04"]},
                          "libai": {"prompt": "an older poet, white-haired", "shots": ["A05"]}})

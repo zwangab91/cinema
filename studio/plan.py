@@ -39,7 +39,7 @@ Approval to spend, budgets and price quotes are not the film's but its maker's: 
 
 Every picture, take and clip the film needs is one request, named after the file it fills in the work folder:
 
-    image:<name>       stills/<name>.png           REF_libai, <shot>, <shot>b (second key frame), <shot>_fix
+    image:<name>       stills/<name>.png           REF_libai, REF_libai_<look> (film.LIBAI_SHEETS), <shot>, <shot>b (second key frame), <shot>_fix
     speech:<line>_t<k> voice/raw/<line>_t<k>.wav   takes of a poem unit (u01 ..) or a spoken line
     music:<cue>_s<k>   score/takes/<cue>_s<k>.wav  takes of a cue
     video:<shot>       clips/<shot>.mp4
@@ -299,6 +299,8 @@ def _still_wrap(film, name: str, shot):
     if name == "REF_libai":
         template = stills.ref_prompt(film)
         return whole(template.split("{who}")[0], lambda text: template.format(who=text))
+    if name.startswith("REF_libai_"):
+        return whole(stills.SHEET_LEAD, lambda text: stills.SHEET_LEAD + stills._cap(text) + ". " + stills.SHEET_TAIL)
     if shot is None:
         return lambda text: text
     if name.endswith("_fix"):
@@ -553,7 +555,7 @@ def build(film) -> Plan:
         if name == "REF_libai" and cast.get("libai", {}).get("prompt"):
             prompt = wrap(cast["libai"]["prompt"])      # who he is: the sheet's prompt is built around it
         refs = () if shot is None else (f"image:{shot['edit_of']}",) if shot.get("edit_of") else \
-            ("image:REF_libai",) if shot.get("libai") else ()
+            (f"image:{stills.sheet_of(shot)}",) if shot.get("libai") else ()
         if name == "REF_libai" and getattr(film, "LIBAI_PICTURE", None):
             # made from a picture the maker gives (a portrait to follow), kept in the work folder: no request makes it
             sources["image:PICTURE_libai"] = film.LIBAI_PICTURE
@@ -562,6 +564,10 @@ def build(film) -> Plan:
             refs += tuple(r for r in tagged.get(shot["id"], []) if r not in refs)
             # other key frames this one is made with (the same mountain, room or animal seen in another shot)
             refs += tuple(f"image:{x}" for x in shot.get("refs") or () if f"image:{x}" not in refs)
+        for ref in refs:
+            if ref not in names and ref not in sources:
+                errors.append(f"{rid}: needs the picture {ref}, which the film does not make"
+                              + (" (a sheet is one of film.LIBAI_SHEETS)" if "REF_libai_" in ref else ""))
         add(ImageRequest, rid, routed(rid), prompt, refs, {"aspect_ratio": "1:1" if name.startswith("REF_") else "16:9"},
             wrap=wrap)
 
@@ -624,7 +630,7 @@ def build(film) -> Plan:
         else:
             prompt = cli.video_prompt(film, shot)
             if spec.get("frame") == "image_urls" or spec.get("audio_image_mode") == "reference":
-                mode, pictures = "reference", [first] + (["REF_libai"] if shot.get("libai") else [])
+                mode, pictures = "reference", [first] + ([stills.sheet_of(shot)] if shot.get("libai") else [])
             elif spec.get("frames") == "first_last" and last:
                 mode, pictures = "first_last", [first, last]
             else:
