@@ -875,7 +875,7 @@ class StagesTest(unittest.TestCase):
         self.assertEqual(style["STYLE_VIDEO"]["use"], "Starts every clip prompt (04)")
         self.assertTrue(all(b.get("use") for b in v["style"] if b["source"] != "note"))
         routes = {r["id"]: r for r in v["routes"]}
-        self.assertEqual(len(routes), 20)
+        self.assertEqual(len(routes), 21)
         # runnable: what the site's runner sends itself (execution "api"); local and agent routes are listed, not run
         self.assertEqual([routes[r]["runnable"] for r in ("fal:gpt-image-2.6", "local:flux-2-klein-4b", "runway:lyria-3-pro")],
                          [True, False, False])

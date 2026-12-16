@@ -29,6 +29,7 @@ repository.** Everything below was exercised against recorded answers and real m
 | Clips | `local:studio-2.5d` | `studio.depth`, `flow`, `face`, `motion` | the shot's key frames; a close-up that speaks follows the selected recording | CPU time |
 | | `gemini:gemini-omni-1.2-flash` | api | one starting picture; 3 to 15 s; no voice recording | $0.0695 a second (720p) |
 | | `fal:seedance-2.5` | api | a first frame and, where the shot has one, a last frame; 4 to 30 s; no voice recording | $0.473 a second (720p) |
+| | `fal:seedance-2.5-1080p` | api | the same at 1080p, for fine detail that 720p leaves still | $1.164 a second |
 | | `fal:seedance-2.5-reference` | api | reference pictures and a timed voice guide; 4 to 30 s | none known: quote one |
 | | `runway:seedance-2.5` | agent | reference pictures and reference audio; 4 to 30 s | Runway credits, none known |
 | Voices | `local:qwen3-tts-customvoice` | `studio.voice` | | CPU time |

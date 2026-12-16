@@ -278,7 +278,7 @@ class Studio(unittest.TestCase):
 class Catalog(unittest.TestCase):
     def test_the_routes(self):
         cat = routes.catalog()
-        self.assertEqual(len(cat), 20)
+        self.assertEqual(len(cat), 21)
         self.assertFalse([n for n in cat if n.startswith("chatgpt")])
         for capability, name in routes.DEFAULTS.items():
             self.assertTrue(cat[name].local and cat[name].capability == capability)
@@ -299,6 +299,7 @@ class Catalog(unittest.TestCase):
         self.assertIsNone(routes.resolve("runway:lyria-3-pro", "music").estimate())
         self.assertEqual(routes.resolve("gemini:gemini-omni-1.2-flash", "video").estimate(8), round(0.069504 * 8, 6))
         self.assertEqual(routes.resolve("fal:gpt-image-2.6", "image").estimate(0, 2), 0.076)
+        self.assertEqual(routes.resolve("fal:seedance-2.5-1080p", "video").estimate(14), round(1.164 * 14, 6))
 
     def test_a_price_is_not_part_of_what_a_route_makes(self):
         route = routes.resolve("fal:seedance-2.5", "video")
@@ -3893,7 +3894,7 @@ class Merging(unittest.TestCase):
 class CommandLine(Studio):
     def test_reading_commands(self):
         code, listed, _ = self.call("routes")
-        self.assertEqual((code, len(listed)), (0, 20))
+        self.assertEqual((code, len(listed)), (0, 21))
         self.assertEqual({r["capability"] for r in listed}, set(routes.CAPABILITIES))
         code, plan, _ = self.call("plan", self.film_dir, "--items")
         self.assertEqual((code, plan["requests"], len(plan["items"]), plan["totals"]), (0, 20, 20, {}))
