@@ -154,9 +154,10 @@ gcloud storage cp gs://gen-lang-client-0687362599-cinema/renders/films/tianmu/ou
 **Built** (tests: `tests/test_store.py`, offline against `tests/gcs_fake.py`): `studio/gcs.py`, `studio/store.py`
 (`python -m studio.store --help`), `scripts/setup_storage.sh`.
 
-**In the bucket** (checked on 14 December 2026: 3,569 objects, 23.43 GB. Saved on 13 December: the film's first two
+**In the bucket** (checked on 16 December 2026: 9,192 objects, 26.16 GB. Saved on 13 December: the film's first two
 versions and the LTX trial; on 14 December: the film's third version, the model comparison, the key-frame
-review's rounds, and then the twelve full films made from the reviewed key frames and their sound):
+review's rounds, and then the twelve full films made from the reviewed key frames and their sound; on 16 December:
+the GPT film's retake after the director's review, and that review's working record):
 
 | What | Version | Holds |
 |---|---|---|
@@ -172,6 +173,8 @@ review's rounds, and then the twelve full films made from the reviewed key frame
 | `experiments/tianmu_full_gpt-image-2.6` | 13-14: the whole film animated by Gemini Omni 1.2 Flash from version 12's key frames (59 shots; the three speaking shots made by the local 2.5D and face-acting steps, because Omni cannot be given a recorded line), 13 with the Qwen3-TTS voice, 14 with Gemini 3.8 Flash TTS, each with three scores | each version: the key frames, the 59 clips, the speaking shots acted to its voice, its voice parts, timeline, production record and journal, and `notes/`: `CHANGES.md` (the owner's requests quoted, what the version is and why, its requests and cost, the voice check), `clip_prompts.json` (every Omni request word for word, with its start frame, length, settings, job and cost), `speaking_shots.json`, `credits.json` and contact sheets of every clip; 3 renders each, the delivered films, one per score (1080p, AAC 256 kb/s); 2,996 MB and 1,871 MB uploaded |
 | `experiments/tianmu_full_nano-banana-3` | 4-5: the same for Nano Banana 3, from version 3's key frames | as above; the renders carry AAC at 192 kb/s (at 256 kb/s the files were over the app's 400 MiB upload limit); 3,132 MB and 1,793 MB uploaded |
 | `experiments/tianmu_full_sound_gemini-tts_lyria` | 1: the full film's sound: the Gemini 3.8 Flash TTS narration and its transcription checks, the Lyria 3 Pro and Lyria 3.5 scores, and the six mixes (2 voices x 3 scores) | 14 records, among them `notes/speech_prompts.json` and `notes/music_prompts.json` (every request word for word with its takes and cost); 276 files; 12 renders (the six mixes and their settings); 1,457 MB uploaded |
+| `experiments/tianmu_full_gpt-image-2.6` | 15: the retake after the director's review of version 14 (16 December): new prompts for every shot, two reference sheets for Li Bai (court and dream), every key frame remade, the fairyland's frames back to the original's with only Li Bai changed, and the first five clips | the work folder: 81 key frames and every take made for them, the reference sheets, the score takes, P01-P05's clips, the production record and journal, and `notes/`: `CHANGES.md` (the owner's requests quoted, what changed and why, the cost so far, what is not done), `frame_prompts.json` (every frame's exact prompt, references, settings, how it was made and its job), `clip_prompts.json` (every shot's clip prompt), `film_patch/` (the retake's film patch and the script that builds it), the decisions log, the continuity bible, the costume research, contact sheets; 611 files, 1,092 MB |
+| `experiments/tianmu_retake_review` | 1: a plain folder: the review and retake's working record | the review pages as published, the frame-by-frame audit of version 14 with its evidence, every comparison take (the fairyland's regenerations and edits, the toned and face-swapped trials, the abandoned segmentation trial), receipts, scripts and logs; `README.md` says what each folder holds; 5,035 files, 1,674 MB |
 
 How the 13 December saves were checked: the size and MD5 of every object in the bucket's listing against hashes taken from the files on
 disk before the upload (433 objects, plus the 3 version records); every byte of all three versions read back and
@@ -186,6 +189,10 @@ versions read back (`verify --download`, 0 problems); the film's third version m
 
 The full films' five versions were checked the same way: saved, pulled back and compared against
 `tests/gcs_fake.py` (0 differences), then saved to the bucket and every byte read back (`verify --download`, 5
+versions, 0 problems).
+
+The 16 December saves were checked the same way: both saved, pulled back and compared file by file against
+`tests/gcs_fake.py` (0 differences), then saved to the bucket and every byte read back (`verify --download`, 2
 versions, 0 problems).
 
 Not in the bucket, by the rules above: prompt-embedding caches, previews, check images and contact sheets of the
