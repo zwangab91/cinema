@@ -39,7 +39,7 @@ function useMode(): [Mode, (m: Mode) => void] {
 const keep = (only: Filter, edits: Edits, s: Shot) => {
   const e = edits.shots[s.id];
   if (only === 'all') return true;
-  if (only === 'noted') return !!(e?.note || e?.marks?.length);
+  if (only === 'noted') return !!e?.note;
   return e?.verdict === (only as Verdict);
 };
 

@@ -65,7 +65,7 @@ export function Status(p: StageProps) {
               <th className={th}>Shot</th>
               {COLUMNS.map((c) => <th key={c} className={th}>{c}</th>)}
               <th className={th}>Verdict</th>
-              <th className={cx(th, 'text-right')}>Notes</th>
+              <th className={cx(th, 'text-right')}>Note</th>
             </tr>
           </thead>
           {groups.map(({ a, rows: rs }) => (
@@ -128,9 +128,9 @@ function ShotRow({ r, edits, onOpen }: { r: Row; edits: Edits; onOpen: () => voi
       </td>
       <td className="px-2 py-1 text-right">
         {r.notes ? (
-          <button type="button" onClick={onOpen} title={`${r.notes} note${r.notes === 1 ? '' : 's'} (the shot's note and its frame marks)`}
-            className="inline-flex items-center gap-1 text-[12px] text-amber hover:underline">
-            <StickyNote size={12} /> {r.notes}
+          <button type="button" onClick={onOpen} title="Open the shot to read its note" aria-label={`${r.s.id} has a note`}
+            className="inline-flex items-center text-amber hover:opacity-80">
+            <StickyNote size={13} />
           </button>
         ) : <span className="text-ink-faint">—</span>}
       </td>
@@ -178,7 +178,7 @@ export function tracker(view: FilmView, edits: Edits, takes: StageProps['takes']
         cell(cues, (id) => openStage('score', id)),
         cell(cast, (id) => openStage('cast', id)),
       ],
-      notes: (e?.note ? 1 : 0) + (e?.marks?.length || 0),
+      notes: e?.note ? 1 : 0,
     };
   });
 }

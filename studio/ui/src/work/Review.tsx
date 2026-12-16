@@ -33,9 +33,7 @@ export function ReviewStep({ view, edits, takes, current, onGo }: {
   const after = shots.find((s) => current && s.start > current.start) ?? (current ? undefined : shots[0]);
   const before = [...shots].reverse().find((s) => current && s.start < current.start);
   const go = (s: Shot | undefined) => {
-    if (!s) return;
-    const marks = (edits.shots[s.id]?.marks || []).filter((m) => m.where === 'film');
-    onGo(list === 'notes' && marks.length ? (marks[0].frame + 0.25) / view.fps : s.start + Math.min(0.04, s.dur / 2));
+    if (s) onGo(s.start + Math.min(0.04, s.dur / 2));
   };
   const btn = 'inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted disabled:opacity-40';
   const info = LISTS.find((l) => l.id === list)!;

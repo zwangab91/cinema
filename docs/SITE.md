@@ -46,21 +46,20 @@ place in Google Cloud is always in view.
   model, cost, notes). A shot that has no key frame or clip in the version shows that in its row.
 
   - **06 Watch**, in more detail: ← → one frame, Shift ± one second, space plays, `[` `]` the shot before or after,
-    with the timecode, the film's frame number, the shot on screen and the frame within it. Right under it is a strip of the cut,
+    with the timecode, the film's frame number, the shot on screen and the frame within it. The picture runs the page's
+    full width. Right under it is a strip of the cut,
     zoomable to 16×: the acts, then every shot's key frame side by side like a handscroll (a bar under each for its verdict,
-    a dot for a note), the frame marks and the playhead. Hovering shows the shot under the pointer larger, with its place
+    a dot for a note) and the playhead. Hovering shows the shot under the pointer larger, with its place
     in the film and its line; a click goes to it, a double-click opens it. The strip's header steps through the shots to
-    fix (or waiting on a retake), those with a new take to judge, or those with notes. Beside the picture (under the strip
-    on a screen narrower than 1280 px) is the shot on screen: its name (which opens the shot), its line, verdict, note and
-    frame marks. **Mark frame** in the marks (or `M`) marks the frame on screen; on a marked frame, paused, a note can be
-    **drawn on the picture** (the same on a shot's clip).
+    fix (or waiting on a retake), those with a new take to judge, or those with notes. Under the strip is the shot on
+    screen: its name (which opens the shot) and its line, with its verdict and note beside them.
     **Compare** puts a second picture beside it, or under a wipe: another render of this version or the same render of
     another version. A version with no render yet plays as its **animatic** instead, without a switch: each shot's key
     frame held for the shot's length with the dialogue, the music and the titles. The sound stems (voice, music,
     effects, ambience, mix) are not played here, since the render carries the mix: Files lists them to download. **Tracks** opens the strip into an editor's timeline and **Export** writes the cut as an EDL
     (CMX 3600, picture only) or an OpenTimelineIO file.
   - **A shot's page** (from any shot): its key frames (prompt as sent and as written, model, cost, references), its
-    verdict, note and marks beside them (under the key frame on a narrower screen), the takes set aside, the clip stepped frame by frame, its **colour grade**, the voice parts heard in it and the shot on
+    verdict and note beside them (under the key frame on a narrower screen), the takes set aside, the clip stepped frame by frame, its **colour grade**, the voice parts heard in it and the shot on
     paper. The grade is an ASC CDL (slope, offset, power per channel; saturation) behind six plain sliders (exposure,
     warmth, tint, midtones, blacks, saturation), previewed on the key frame (hold for before) with an RGB parade;
     **Match to shot** sets the slopes so the frame's average colour meets another shot's of the act. It is kept in the
@@ -167,8 +166,9 @@ it is). It holds:
   key frame and clip (`still_pick`, `clip_pick`), and a colour grade (`grade`: an ASC CDL, `{slope, offset, power:
   [r, g, b], sat}`, slope 0–4, offset −1–1, power 0.1–4, saturation 0–4; the identity grade, kept as it is, takes a
   rendered grade off);
-- marks on single frames, of the film (with the render they were made on) or of the shot's clip, each with a note
-  and, if drawn on, `draw`: up to 60 strokes of points `[x, y, x, y, ...]` from 0 to 1 across and down the picture;
+- marks on single frames (`marks`), of the film or of the shot's clip, each with a note and, if drawn on, `draw`:
+  up to 60 strokes of points `[x, y, x, y, ...]` from 0 to 1. The site no longer makes them (a shot's note and verdict
+  carry the review); those saved earlier are kept, merged and printed by `notes` as before;
 - per line (`voice`), cue (`cues`) and character (`cast`): a note, a verdict, a picked take (`pick`); a cue's level
   (`gain`, dB, -24 to +12); the shots a character is tagged in (`shots`): the whole list, replacing the version's
   (`Character.tagged`); `shots: []` untags them all and is kept as it is; no `shots` keeps the version's tags;

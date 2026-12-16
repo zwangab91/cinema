@@ -1,16 +1,15 @@
-// The Screening Room: a render of the film, stepped frame by frame, with the shot on screen, its notes, and marks on
-// single frames of the film. The picture is the render, or, while the version has none (its clips not all made or not yet
+// The Screening Room: a render of the film, stepped frame by frame, across the page, with the strip of the cut under it
+// and, under that, the shot on screen with its verdict and note. The picture is the render, or, while the version has none (its clips not all made or not yet
 // cut together), the animatic: the key frames held, with the dialogue and the music (Animatic.tsx). Compare puts another
 // render with it (Compare.tsx).
 import { ArrowUpRight, ImageOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { media } from '../api';
-import type { Edits, FilmView, Mark, Shot } from '../types';
+import type { Edits, FilmView } from '../types';
 import type { Stage } from '../util';
-import { bytes, clock, cx, setShot, shotAt } from '../util';
+import { bytes, clock, cx, shotAt } from '../util';
 import { AnimaticStage } from './Animatic';
-import { DrawOver } from './DrawOver';
 import { ReviewStep } from './Review';
 import { useCompare } from './Compare';
 import { frameOf, seekFrame, useFrameClock, useStepKeys, VideoStage } from './player';
@@ -74,15 +73,6 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
     v.pause();
     seekFrame(v, frameOf(v.currentTime, view.fps) + n, view.fps);
   };
-  const addMark = (s: Shot | undefined = shot) => {
-    if (!s || !editable) return;
-    const m: Mark = { frame: c.frame, where: 'film', note: '', render: animatic ? undefined : render?.key };
-    update((e) => {
-      const cur = e.shots[s.id]?.marks || [];
-      if (cur.some((x) => x.where === 'film' && x.frame === m.frame)) return e;
-      return setShot(e, s.id, { marks: [...cur, m].sort((a, b) => a.frame - b.frame) });
-    });
-  };
   useStepKeys(
     {
       step,
@@ -98,36 +88,11 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
         const s = view.shots[Math.min(view.shots.length - 1, idx + 1)];
         if (s) seek(s.start);
       },
-      mark: () => addMark(),
     },
     view.fps,
   );
 
   const inShot = shot ? c.t - shot.start : 0;
-  const filmMarks = useMemo(() => (shot ? (edits.shots[shot.id]?.marks || []).filter((m) => m.where === 'film') : []),
-    [edits, shot]);
-
-  // The film mark on the frame on screen (paused on it): its drawn note shows over the picture (A, when comparing).
-  const drawn = !animatic && !c.playing && shot ? filmMarks.find((m) => m.frame === c.frame) : undefined;
-  const aspect = view.size?.[0] && view.size?.[1] ? view.size[0] / view.size[1] : undefined;
-  const setDraw = (frame: number, draw: Mark['draw']) => shot && update((e) => {
-    const cur = e.shots[shot.id]?.marks || [];
-    return setShot(e, shot.id, {
-      marks: cur.map((m) => (m.where === 'film' && m.frame === frame ? { ...m, draw: draw?.length ? draw : undefined } : m)),
-    });
-  });
-  const picture = drawn
-    ? (v: ReactNode) => {
-      const a = (
-        <div className="relative">
-          {v}
-          <DrawOver strokes={drawn.draw || []} aspect={aspect} editable={editable} onChange={(d) => setDraw(drawn.frame, d)} />
-        </div>
-      );
-      return compare.picture ? compare.picture(a) : a;
-    }
-    : compare.picture;
-
   if (!render && !boards)
     return (
       <div className="rounded-lg border border-dashed border-hairline bg-surface p-10 text-center text-ink-muted">
@@ -138,10 +103,9 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
   const label = shot ? `${shot.id} · +${inShot.toFixed(2)} s · shot frame ${frameOf(inShot, view.fps)}` : undefined;
 
   return (
-    // wide: the picture with the strip of the cut right under it on the left, the shot on screen and its notes beside
-    // them; narrower: the shot and its notes come under the strip
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
-      <div className="min-w-0 space-y-2 xl:col-start-1 xl:row-start-1">
+    // the picture across the page, the strip of the cut right under it, then the shot on screen and its review
+    <div className="space-y-3">
+      <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           {render && (
             <>
@@ -167,36 +131,35 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
         {animatic ? (
           <AnimaticStage view={view} edits={edits} takes={takes} head={head} clock={c} onStep={step} label={label} />
         ) : (
-          <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} onStep={step} label={label} picture={picture} />
+          <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} onStep={step} label={label} picture={compare.picture} />
         )}
         <Timeline view={view} edits={edits} t={c.t} current={shot?.id || null} onSeek={seek} takes={takes}
           onOpenShot={onOpenShot} onOpenItem={onOpenItem}
           lead={<ReviewStep view={view} edits={edits} takes={takes} current={shot} onGo={(t) => { master.current?.pause(); seek(t); }} />} />
       </div>
       {shot && (
-        <aside className="space-y-3 rounded-lg border border-hairline bg-surface p-3 xl:sticky xl:top-[60px] xl:col-start-2 xl:row-start-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <button type="button" onClick={() => onOpenShot(shot.id)} title={`Open ${shot.id}: its key frames, clip, voice and takes`}
-              className="group inline-flex items-center gap-1 font-display text-lg font-semibold hover:text-cinnabar">
-              {shot.id} <ArrowUpRight size={15} className="text-ink-faint group-hover:text-cinnabar" />
-            </button>
-            <span className="font-mono text-[11px] text-ink-muted">
-              {clock(shot.start)}–{clock(shot.start + shot.dur)} · {shot.dur.toFixed(2)} s
-            </span>
+        <section aria-label={`Review of ${shot.id}`}
+          className="grid gap-x-6 gap-y-3 rounded-lg border border-hairline bg-surface p-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <button type="button" onClick={() => onOpenShot(shot.id)} title={`Open ${shot.id}: its key frames, clip, voice and takes`}
+                className="group inline-flex items-center gap-1 font-display text-lg font-semibold hover:text-cinnabar">
+                {shot.id} <ArrowUpRight size={15} className="text-ink-faint group-hover:text-cinnabar" />
+              </button>
+              <span className="font-mono text-[11px] text-ink-muted">
+                {clock(shot.start)}–{clock(shot.start + shot.dur)} · {shot.dur.toFixed(2)} s
+              </span>
+            </div>
+            {(shot.line.zh || shot.line.en) && (
+              <p className="text-[13px] leading-snug">
+                <span className="block font-display">{shot.line.zh}</span>
+                {shot.line.en && <span className="block text-ink-muted">{shot.line.en}</span>}
+              </p>
+            )}
+            {shot.caption && <p className="text-[12px] text-ink-faint">{[shot.caption].flat().map((c, i) => <span key={i} className="block">{c}</span>)}</p>}
           </div>
-          {(shot.line.zh || shot.line.en) && (
-            <p className="text-[13px] leading-snug">
-              <span className="font-display">{shot.line.zh}</span>
-              {shot.line.en && <span className="block text-ink-muted">{shot.line.en}</span>}
-            </p>
-          )}
-          {shot.caption && <p className="text-[12px] text-ink-faint">{shot.caption}</p>}
-          <div className="border-t border-hairline pt-3">
-            <ShotNotes shot={shot} edits={edits} fps={view.fps} editable={editable} update={update} compact
-              mark={{ frame: c.frame, done: filmMarks.some((m) => m.frame === c.frame), add: () => addMark() }}
-              onJump={(m) => (m.where === 'film' ? seek((m.frame + 0.25) / view.fps) : onOpenShot(shot.id))} />
-          </div>
-        </aside>
+          <ShotNotes shot={shot} edits={edits} editable={editable} update={update} compact />
+        </section>
       )}
     </div>
   );

@@ -141,7 +141,7 @@ const CATALOGUE: [RegExp, FileRole][] = [
   [/^notes\//, { role: 'notes', steps: [], what: 'A note kept with the version.', made: 'by hand or a script', read: 'people' }],
   [/^site\/edits\.json$/, {
     role: 'site', steps: [],
-    what: 'What was noted on this site: verdicts, notes, marks on frames, takes picked, new prompts, retake requests.',
+    what: 'What was noted on this site: verdicts, notes, takes picked, new prompts, retake requests.',
     made: 'the site (Sync)', read: 'the site; the runner (python -m studio.webapp apply)',
   }],
 ];

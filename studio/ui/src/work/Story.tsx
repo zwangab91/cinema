@@ -1,7 +1,7 @@
 // Step 01 · Story: the poem cut into shots. The storyboard lists the acts and, for each shot, what the later steps are
 // given: its line (05 Sound), its picture text (03 Key frames) and its motion text and camera (04 Clips), with the cast
 // in it (02) and its key frame once made. The screenplay is the same film as film.py exports it to read.
-import { MapPin, StickyNote } from 'lucide-react';
+import { StickyNote } from 'lucide-react';
 import { useMemo } from 'react';
 import { media } from '../api';
 import type { FilmView, Shot, ShotEdits } from '../types';
@@ -113,11 +113,6 @@ function Board({ s, first, p, cast, onCast, onOpen }: {
               </button>
             ))}
             {v && <span className={cx('rounded-full border px-2 py-0.5 text-[11px] font-semibold', v.chip)}>{v.label}</span>}
-            {!!e?.marks?.length && (
-              <span className="inline-flex items-center gap-0.5 rounded-full border border-hairline px-2 py-0.5 text-[11px] text-ink-muted">
-                <MapPin size={10} /> {e.marks.length}
-              </span>
-            )}
           </div>
         </div>
         <Field label="Picture" to="03 Key frames" text={picture} edited={!!e?.still_prompt}

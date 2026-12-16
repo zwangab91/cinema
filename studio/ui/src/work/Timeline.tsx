@@ -1,5 +1,5 @@
-// The cut as a strip: its acts, its shots as a scroll of their key frames (a bar under each for its verdict), the frame
-// marks, and the playhead. Hover to see the shot under the pointer, click to go to it, double-click to open it.
+// The cut as a strip: its acts, its shots as a scroll of their key frames (a bar under each for its verdict), and the
+// playhead. Hover to see the shot under the pointer, click to go to it, double-click to open it.
 // "Tracks" opens it into an editor's timeline: the picture (V1), the dialogue (A1), the music with its fades (A2) and
 // the titles; and Export, the cut as an EDL or an OpenTimelineIO file (cut.ts).
 import { ChevronDown, ChevronRight, Download, ZoomIn, ZoomOut } from 'lucide-react';
@@ -76,9 +76,6 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
     const r = ev.currentTarget.getBoundingClientRect();
     onSeek(((ev.clientX - r.left) / r.width) * D);
   };
-  const marks = Object.entries(edits.shots).flatMap(([sid, s]) =>
-    (s.marks || []).filter((m) => m.where === 'film').map((m) => ({ sid, ...m })),
-  );
   const ticks: number[] = [];
   const every = D / zoom > 600 ? 60 : D / zoom > 240 ? 30 : D / zoom > 60 ? 10 : 5;
   for (let x = 0; x <= D; x += every) ticks.push(x);
@@ -169,13 +166,6 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
               })}
             </div>
             {tracks && <Lanes view={view} edits={edits} heard={heard} music={music} musicH={musicH} pct={pct} onSeek={onSeek} onOpenItem={onOpenItem} />}
-            {/* marks */}
-            {marks.map((m, i) => (
-              <button key={`${m.sid}-${m.frame}-${i}`} type="button" title={`${m.sid} · frame ${m.frame}: ${m.note}`}
-                onClick={() => onSeek((m.frame + 0.25) / view.fps)}
-                className="absolute top-5 z-10 -ml-[5px] h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent border-t-cinnabar"
-                style={{ left: pct(m.frame / view.fps) }} />
-            ))}
             {/* playhead */}
             <div className="pointer-events-none absolute top-0 bottom-0 z-20 w-px bg-cinnabar" style={{ left: pct(t) }}>
               <div className="-ml-[4px] h-2 w-[9px] rounded-b-sm bg-cinnabar" />

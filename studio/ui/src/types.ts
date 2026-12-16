@@ -169,7 +169,7 @@ export interface Shot {
   dur: number;
   transition?: string | null;
   line: { zh?: string | null; en?: string | null; at?: number | null };
-  caption?: string | null;
+  caption?: string | string[] | null; // a title card's words: [zh, en] from the film, or one string
   camera?: string | null;
   spoken?: boolean | string | null;
   atmosphere: string[];

@@ -1,4 +1,4 @@
-// Step 06 · Watch: the film (the Screening Room: the render, frame by frame, with notes and marks) or the scene reel
+// Step 06 · Watch: the film (the Screening Room: the render, frame by frame, with a verdict and note for each shot) or the scene reel
 // (every shot with the state of its key frame, clip, voice, music and cast, one row a shot).
 import { Tabs } from './kit';
 import { Screening } from './Screening';

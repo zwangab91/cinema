@@ -14,7 +14,7 @@ export function Frames({ view, edits, onOpenShot, only: given }: {
   const shown = items.filter(({ s }) => {
     const e = edits.shots[s.id];
     if (only === 'all') return true;
-    if (only === 'noted') return !!(e?.note || e?.marks?.length);
+    if (only === 'noted') return !!e?.note;
     return e?.verdict === only;
   });
   return (

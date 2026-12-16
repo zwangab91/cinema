@@ -61,10 +61,9 @@ export interface StepKeys {
   toggle: () => void;
   prevShot?: () => void;
   nextShot?: () => void;
-  mark?: () => void;
 }
 
-/** ←/→ one frame, Shift ±1 s (fps frames), space play/pause, [ ] the shot before/after, M mark this frame. Keys typed
+/** ←/→ one frame, Shift ±1 s (fps frames), space play/pause, [ ] the shot before/after. Keys typed
  *  in a text box, or pressed on a focused audio/video player with its own controls, stay there. (The list is in the
  *  header's "?": KEYS below.) */
 export function useStepKeys(keys: StepKeys, fps: number, active = true) {
@@ -86,7 +85,6 @@ export function useStepKeys(keys: StepKeys, fps: number, active = true) {
       else if (ev.key === ' ' || ev.key === 'k') k.toggle();
       else if (ev.key === '[' && k.prevShot) k.prevShot();
       else if (ev.key === ']' && k.nextShot) k.nextShot();
-      else if ((ev.key === 'm' || ev.key === 'M') && k.mark) k.mark();
       else return;
       ev.preventDefault();
     };
@@ -101,7 +99,6 @@ export const KEYS: [string, string][] = [
   ['Shift + ← →', 'one second back / forward'],
   ['Space or K', 'play / pause'],
   ['[  ]', 'the shot before / after'],
-  ['M', 'mark the frame on screen (with a note)'],
   ['Esc', 'close a picture or a dialog'],
 ];
 

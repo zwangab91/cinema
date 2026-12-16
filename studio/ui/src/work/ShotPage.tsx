@@ -2,12 +2,11 @@
 // card (the take in use on top; "Use another take" opens the takes set aside and those of every other version;
 // "Retake…" asks for a new one; the prompts as sent, the model and the cost are in Details), the voice heard in it,
 // and the notes on it. The clip steps frame by frame (the keys are in the header's "?").
-import { ArrowLeft, ArrowRight, Clapperboard, Flag, Maximize2, Mic, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clapperboard, Maximize2, Mic, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { media } from '../api';
-import type { Edits, FilmView, Mark, Shot, Still, TakeRef } from '../types';
+import type { Edits, FilmView, Shot, Still, TakeRef } from '../types';
 import { baseName, clock, cx, setShot, usd, when } from '../util';
-import { DrawOver } from './DrawOver';
 import { Grade } from './Grade';
 import { Facts, ItemCard, statusOf } from './ItemCard';
 import { Prompt, UseTake } from './kit';
@@ -51,15 +50,6 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
     v.pause();
     seekFrame(v, frameOf(v.currentTime, view.fps) + n, view.fps);
   };
-  const mark = () => {
-    if (!editable || !shot.clip || clipPicked) return;
-    const m: Mark = { frame: c.frame, where: 'clip', note: '' };
-    update((e) => {
-      const cur = e.shots[shot.id]?.marks || [];
-      if (cur.some((x) => x.where === 'clip' && x.frame === m.frame)) return e;
-      return setShot(e, shot.id, { marks: [...cur, m].sort((a, b) => (a.where + a.frame).localeCompare(b.where + b.frame)) });
-    });
-  };
   useStepKeys(
     {
       step,
@@ -69,7 +59,6 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
       },
       prevShot: () => prev && onShot(prev.id),
       nextShot: () => next && onShot(next.id),
-      mark,
     },
     view.fps,
     !zoom,
@@ -81,22 +70,6 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
     return () => window.removeEventListener('keydown', on);
   }, [zoom]);
 
-  // The mark on the frame on screen (paused on it): its drawn note shows over the clip, and can be drawn on.
-  const drawn = !c.playing && shot.clip && !clipPicked
-    ? (se.marks || []).find((m) => m.where === 'clip' && m.frame === c.frame) : undefined;
-  const aspect = view.size?.[0] && view.size?.[1] ? view.size[0] / view.size[1] : undefined;
-  const setDraw = (where: Mark['where'], frame: number, draw: Mark['draw']) =>
-    update((e) => {
-      const cur = e.shots[shot.id]?.marks || [];
-      return setShot(e, shot.id, {
-        marks: cur.map((m) => (m.where === where && m.frame === frame ? { ...m, draw: draw?.length ? draw : undefined } : m)),
-      });
-    });
-
-  const jump = (m: Mark) => {
-    if (m.where === 'film') onFilmAt((m.frame + 0.25) / view.fps);
-    else if (ref.current) seekFrame(ref.current, m.frame, view.fps);
-  };
 
   return (
     <div className="space-y-5">
@@ -134,7 +107,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
             <section className="rounded-lg border border-hairline bg-surface p-4">
               {shot.line.zh && <p className="font-display text-xl">{shot.line.zh}</p>}
               {shot.line.en && <p className="text-ink-muted">{shot.line.en}</p>}
-              {shot.caption && <p className="mt-1 text-[12px] text-ink-faint">{shot.caption}</p>}
+              {shot.caption && <p className="mt-1 text-[12px] text-ink-faint">{[shot.caption].flat().map((c, i) => <span key={i} className="block">{c}</span>)}</p>}
             </section>
           )}
 
@@ -146,7 +119,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
 
         <aside className="space-y-3 xl:sticky xl:top-[112px] xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <div className="rounded-lg border border-hairline bg-surface p-3">
-            <ShotNotes shot={shot} edits={edits} fps={view.fps} editable={editable} update={update} onJump={jump}
+            <ShotNotes shot={shot} edits={edits} editable={editable} update={update}
               prompts={!!(se.still_prompt || se.video_prompt)} />
           </div>
         </aside>
@@ -156,28 +129,8 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
           <ItemCard edits={edits} layout="stack" view={view} editable={editable} update={update}
             title={<span className="text-[13px] font-semibold">Clip</span>}
             media={clipShown ? (
-              <div className="space-y-2">
-                <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} compact onStep={step}
-                  poster={shot.stills[0] ? media(shot.stills[0].url) : undefined} label={`${shot.id} clip`}
-                  picture={drawn ? (v) => (
-                    <div className="relative">
-                      {v}
-                      <DrawOver strokes={drawn.draw || []} aspect={aspect} editable={editable && !clipPicked}
-                        onChange={(d) => setDraw('clip', drawn.frame, d)} />
-                    </div>
-                  ) : undefined} />
-                {editable && shot.clip && !clipPicked && (drawn ? (
-                  <p className="text-[12px] text-ink-muted">
-                    <Flag size={12} className="mr-1 inline text-cinnabar" />Frame {c.frame} is marked: draw on the picture to show what to fix.
-                  </p>
-                ) : (
-                  <button type="button" onClick={mark}
-                    title="Mark the frame on screen (M), then draw on it"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-hairline px-3 py-1.5 text-[12px] font-semibold hover:bg-muted">
-                    <Flag size={13} className="text-cinnabar" /> Mark frame {c.frame}
-                  </button>
-                ))}
-              </div>
+              <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} compact onStep={step}
+                poster={shot.stills[0] ? media(shot.stills[0].url) : undefined} label={`${shot.id} clip`} />
             ) : <p className="text-[13px] text-ink-faint">No clip yet.</p>}
             take={clipPicked ? <span className="font-mono">{clipPicked.take || baseName(clipPicked.key)}</span> : null}
             changed={!!se.clip_pick}
