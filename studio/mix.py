@@ -31,9 +31,12 @@ MUSIC_RMS = -30.0      # dBFS, per cue before its own gain: about 2 dB under the
 # first word and held through the short pauses inside a passage. A deep, quick duck (it was 12 dB in about half a second)
 # makes the score pump up and down with every line.
 DUCK_MUSIC, DUCK_AMB, DUCK_SFX = -4.0, -5.0, -10.0
-RIDE_LEAD, RIDE_DOWN, RIDE_UP, RIDE_HOLD = 1.0, 1.2, 3.0, 4.5   # seconds: ahead of a line, down, back up, pauses bridged
+# Pauses inside a recited passage run 4.5-8 s; bridged only up to 4.5 s, the score swelled back in every one (45 rides
+# up and down in the Tianmu film, up to 9 dB a second, heard as pumping). Held through 8 s and moved more slowly, it
+# comes up between passages only (15), at under 5 dB a second, with the lines as clear as before.
+RIDE_LEAD, RIDE_DOWN, RIDE_UP, RIDE_HOLD = 2.0, 2.0, 4.0, 8.0   # seconds: ahead of a line, down, back up, pauses bridged
 # ... and however loud the scene, everything else together stays at least this far under a spoken line, as a slow ride too
-VOICE_MARGIN, MARGIN_MAX_CUT, MARGIN_SMOOTH = 7.0, -8.0, 1.5
+VOICE_MARGIN, MARGIN_MAX_CUT, MARGIN_SMOOTH = 7.0, -8.0, 3.0
 RATE = 100   # Hz: the fader rides are worked out at this rate and spread over the samples
 VERB = {"default": ("hall", -15.0), "eunuch": ("hall", -9.0), "friend": ("room", -11.0), "libai_intro": ("room", -11.0)}
 
@@ -204,7 +207,7 @@ def render(film, target=-16.0):
 
     # a ceiling over the beds while someone speaks (storm, drums, thunder): the level of music + ambience + effects
     # against the level of the voice itself, turned down only by what is missing from the margin, and ridden slowly
-    # (a 1.5 s level, smoothed over 1.5 s) so that it follows the scene, not each drum hit
+    # (a 3 s level, smoothed over 3 s) so that it follows the scene, not each drum hit or line
     voiced = np.abs(vo).max(1) > 0.004
     if voiced.any():
         level = np.sqrt(np.mean(np.square(vo[voiced], dtype=np.float64)))
