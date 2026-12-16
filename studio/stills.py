@@ -67,7 +67,7 @@ def prompt_for(film, shot, which="still"):
     lead, grades, tail = look(film)
     grade = grades.get(shot.get("grade", "neutral"), "")
     if shot.get("libai") and which == "still":
-        lead = lead + " " + REF_LEAD
+        lead = lead + " " + shot.get("ref_lead", REF_LEAD)     # a shot's own words, e.g. when he is seen from behind
     return f"{lead} {text[0].upper()}{text[1:]}. {grade} {tail}"
 
 

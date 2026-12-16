@@ -516,6 +516,16 @@ class Asked(Studio):
         self.allow(prompts={"image:A06": "fog over the ridge"})        # a retake's text is wrapped in the same words
         self.assertEqual(self.plan().request("image:A06").prompt, "A real photograph. Fog over the ridge. Grey morning light. No text.")
 
+    def test_a_shot_seen_over_his_shoulder_says_which_man_is_the_reference(self):
+        """The default lead says the man in the scene is the reference's man. When he is seen only from behind and someone
+        else's face is the one in view, the shot words it itself, so the other face is not drawn as his."""
+        shot = dict(self.film.SHOTS["act1"][1], libai=True)
+        self.assertIn(stills.REF_LEAD.strip(), stills.prompt_for(self.film, shot))
+        shot["ref_lead"] = "Li Bai, seen from behind, is the man in the reference image; every other man looks nothing like him."
+        made = stills.prompt_for(self.film, shot)
+        self.assertIn(shot["ref_lead"], made)
+        self.assertNotIn(stills.REF_LEAD.strip(), made)
+
     def test_a_character_gets_a_sheet_and_the_shots_it_is_tagged_in_are_drawn_from_it(self):
         self.allow(cast={"friend": {"prompt": "a scholar in a grey robe", "shots": ["A01", "A04"]},
                          "libai": {"prompt": "an older poet, white-haired", "shots": ["A05"]}})
