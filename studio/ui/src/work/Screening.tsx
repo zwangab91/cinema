@@ -1,7 +1,7 @@
 // The Screening Room: a render of the film, stepped frame by frame, with the shot on screen, its notes, and marks on
 // single frames of the film. The picture is the render or, where there is none yet or when asked, the animatic (the
 // key frames held, with the dialogue and the music: Animatic.tsx); Compare puts another render with it (Compare.tsx).
-import { Flag, ImageOff } from 'lucide-react';
+import { ArrowUpRight, ImageOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { media } from '../api';
@@ -10,7 +10,7 @@ import type { Stage } from '../util';
 import { bytes, clock, cx, setShot, shotAt } from '../util';
 import { AnimaticStage } from './Animatic';
 import { DrawOver } from './DrawOver';
-import { ReviewBar } from './Review';
+import { ReviewStep } from './Review';
 import { useCompare } from './Compare';
 import { Tabs } from './kit';
 import { frameOf, seekFrame, useFrameClock, useStepKeys, VideoStage } from './player';
@@ -196,14 +196,15 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
           <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} onStep={step} label={label} picture={picture} />
         )}
         <Timeline view={view} edits={edits} t={c.t} current={shot?.id || null} onSeek={seek} takes={takes}
-          onOpenShot={onOpenShot} onOpenItem={onOpenItem} />
+          onOpenShot={onOpenShot} onOpenItem={onOpenItem}
+          lead={<ReviewStep view={view} edits={edits} takes={takes} current={shot} onGo={(t) => { master.current?.pause(); seek(t); }} />} />
       </div>
       {shot && (
         <aside className="space-y-3 rounded-lg border border-hairline bg-surface p-3 xl:sticky xl:top-[60px] xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <div className="flex items-baseline justify-between gap-2">
-            <button type="button" className="font-display text-lg font-semibold hover:text-cinnabar" onClick={() => onOpenShot(shot.id)}
-              title={`Open shot ${shot.id}`}>
-              {shot.id}
+            <button type="button" onClick={() => onOpenShot(shot.id)} title={`Open ${shot.id}: its key frames, clip, voice and takes`}
+              className="group inline-flex items-center gap-1 font-display text-lg font-semibold hover:text-cinnabar">
+              {shot.id} <ArrowUpRight size={15} className="text-ink-faint group-hover:text-cinnabar" />
             </button>
             <span className="font-mono text-[11px] text-ink-muted">
               {clock(shot.start)}–{clock(shot.start + shot.dur)} · {shot.dur.toFixed(2)} s
@@ -216,26 +217,15 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
             </p>
           )}
           {shot.caption && <p className="text-[12px] text-ink-faint">{shot.caption}</p>}
-          <div className="flex gap-2">
-            <button type="button" disabled={!editable} onClick={() => addMark()} title="Mark the frame on screen (M), then draw on it"
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-hairline px-3 py-1.5 text-[12px] font-semibold hover:bg-muted disabled:opacity-40">
-              <Flag size={13} className="text-cinnabar" /> Mark frame {c.frame}
-            </button>
-            <button type="button" onClick={() => onOpenShot(shot.id)}
-              className="rounded-md border border-hairline px-3 py-1.5 text-[12px] font-semibold hover:bg-muted">
-              Open shot
-            </button>
-          </div>
           <div className="border-t border-hairline pt-3">
             <ShotNotes shot={shot} edits={edits} fps={view.fps} editable={editable} update={update} compact
+              mark={{ frame: c.frame, done: filmMarks.some((m) => m.frame === c.frame), add: () => addMark() }}
               onJump={(m) => (m.where === 'film' ? seek((m.frame + 0.25) / view.fps) : onOpenShot(shot.id))} />
           </div>
         </aside>
       )}
-      <div className="min-w-0 space-y-3 xl:col-start-1 xl:row-start-2">
-        <ReviewBar view={view} edits={edits} takes={takes} current={shot}
-          onGo={(t) => { master.current?.pause(); seek(t); }} />
-        {audios.length > 0 && (
+      {audios.length > 0 && (
+        <div className="min-w-0 xl:col-start-1 xl:row-start-2">
           <div className="rounded-lg border border-hairline bg-surface p-3">
             <div className="mb-2 text-[12px] font-semibold text-ink-muted">Sound renders</div>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -247,8 +237,8 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
               ))}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

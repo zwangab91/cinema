@@ -1,5 +1,5 @@
 // The notes on one shot: a verdict, a note, the frame marks, and proposed prompts for its key frame and its clip.
-import { Copy, MapPin, PenLine, Trash2 } from 'lucide-react';
+import { Copy, Flag, MapPin, PenLine, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Edits, Mark, Shot, Verdict } from '../types';
 import { cx, setShot, timecode, VERDICT_STYLE } from '../util';
@@ -13,12 +13,13 @@ interface Props {
   onJump?: (m: Mark) => void;
   prompts?: boolean;
   compact?: boolean;
+  mark?: { frame: number; done: boolean; add: () => void }; // Watch: mark the frame on screen (M does the same)
 }
 
 const area =
   'w-full rounded-md border border-hairline bg-surface px-2.5 py-2 text-[13px] leading-relaxed outline-none focus:border-ink-muted disabled:bg-muted/50 disabled:text-ink-muted';
 
-export function ShotNotes({ shot, edits, fps, editable, update, onJump, prompts, compact }: Props) {
+export function ShotNotes({ shot, edits, fps, editable, update, onJump, prompts, compact, mark }: Props) {
   const e = edits.shots[shot.id] || {};
   const marks = e.marks || [];
   const set = (patch: Parameters<typeof setShot>[2]) => update((x) => setShot(x, shot.id, patch));
@@ -49,11 +50,16 @@ export function ShotNotes({ shot, edits, fps, editable, update, onJump, prompts,
           onChange={(ev) => set({ note: ev.target.value })} />
       </div>
       <div>
-        <div className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-ink-muted">
-          <span>Frame marks</span>
-          <span className="font-normal normal-case">{marks.length || ''}</span>
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-[12px] font-semibold text-ink-muted">
+          <span>Frame marks{marks.length ? ` · ${marks.length}` : ''}</span>
+          {mark && editable && (
+            <button type="button" disabled={mark.done} onClick={mark.add} title="Mark the frame on screen (M), then draw on the picture"
+              className="inline-flex items-center gap-1 rounded-md border border-hairline px-2 py-1 text-ink hover:bg-muted disabled:border-transparent disabled:text-ink-faint disabled:hover:bg-transparent">
+              <Flag size={12} className="text-cinnabar" /> {mark.done ? `Frame ${mark.frame} is marked` : `Mark frame ${mark.frame}`}
+            </button>
+          )}
         </div>
-        {!marks.length && <p className="text-[12px] text-ink-faint">None yet. Press M on a frame to mark it, then draw on the picture to show what to fix.</p>}
+        {!marks.length && <p className="text-[12px] text-ink-faint">None yet. Mark a frame (M), then draw on the picture to show what to fix.</p>}
         <ul className="space-y-1.5">
           {marks.map((m, i) => (
             <li key={`${m.where}-${m.frame}-${i}`} className="flex items-start gap-1.5">

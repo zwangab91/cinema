@@ -1,12 +1,14 @@
-// The cut as a strip: its acts, its shots (coloured by verdict), the frame marks, and the playhead. Click to seek.
-// "Tracks" opens it into an editor's timeline: the picture (V1, with key frames when zoomed in), the dialogue (A1), the
-// music with its fades (A2) and the titles; and Export, the cut as an EDL or an OpenTimelineIO file (cut.ts).
+// The cut as a strip: its acts, its shots as a scroll of their key frames (a bar under each for its verdict), the frame
+// marks, and the playhead. Hover to see the shot under the pointer, click to go to it, double-click to open it.
+// "Tracks" opens it into an editor's timeline: the picture (V1), the dialogue (A1), the music with its fades (A2) and
+// the titles; and Export, the cut as an EDL or an OpenTimelineIO file (cut.ts).
 import { ChevronDown, ChevronRight, Download, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { media } from '../api';
-import type { Edits, FilmView } from '../types';
+import type { Edits, FilmView, Shot } from '../types';
 import type { Stage } from '../util';
-import { clock, cx, VERDICT_STYLE } from '../util';
+import { clock, cx, shotAt, VERDICT_STYLE } from '../util';
 import type { Heard } from './Animatic';
 import { cueTakes, useCueIndex } from './Animatic';
 import type { CutOptions } from './cut';
@@ -22,12 +24,13 @@ interface Props {
   takes?: Takes; // the take each cue plays, on the music track and in the export
   onOpenShot?: (id: string) => void;
   onOpenItem?: (stage: Stage, id: string) => void; // a line or a cue, in Sound
+  lead?: ReactNode; // in the strip's header, after the counts (Watch: the review stepper)
 }
 
 const TRACKS = 'studio-tracks'; // the strip opened into tracks, kept in this browser
 const NONE: Takes['of'] = () => [];
 
-export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, onOpenItem }: Props) {
+export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, onOpenItem, lead }: Props) {
   const [zoom, setZoom] = useState(1);
   const [tracks, setTracks] = useState(() => {
     try {
@@ -37,6 +40,8 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
     }
   });
   const box = useRef<HTMLDivElement>(null);
+  const outer = useRef<HTMLDivElement>(null);
+  const [peek, setPeek] = useState<{ s: Shot; x: number; w: number } | null>(null);
   const D = Math.max(view.duration, 0.001);
   const pct = (x: number) => `${(Math.min(Math.max(x, 0), D) / D) * 100}%`;
   useCueIndex(view, edits, takes, tracks);
@@ -60,6 +65,13 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
     if (x < el.scrollLeft + 40 || x > el.scrollLeft + el.clientWidth - 40) el.scrollLeft = x - el.clientWidth / 2;
   }, [t, zoom, D]);
 
+  // the shot under the pointer, shown above the strip (the strip scrolls; the card is placed against its frame)
+  const look = (ev: React.MouseEvent<HTMLDivElement>) => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    const o = outer.current?.getBoundingClientRect();
+    const s = o && r.width ? shotAt(view.shots, ((ev.clientX - r.left) / r.width) * D) : undefined;
+    setPeek(s && o ? { s, x: ev.clientX - o.left, w: o.width } : null);
+  };
   const seekAt = (ev: React.MouseEvent<HTMLDivElement>) => {
     const r = ev.currentTarget.getBoundingClientRect();
     onSeek(((ev.clientX - r.left) / r.width) * D);
@@ -74,12 +86,13 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
   const ruled = `${label} border-b border-hairline`;
 
   return (
-    <div className="rounded-lg border border-hairline bg-surface">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline px-3 py-1.5 text-[11px] text-ink-muted">
+    <div ref={outer} className="relative rounded-lg border border-hairline bg-surface">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-3 py-1 text-[11px] text-ink-muted">
         <span>
           {view.shots.length} shots · {clock(D)} · {view.fps} fps
         </span>
-        <span className="flex items-center gap-1">
+        {lead}
+        <span className="ml-auto flex items-center gap-1">
           <button type="button" aria-expanded={tracks} onClick={flip} title="The picture, dialogue, music and titles as tracks"
             className={cx('inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-muted', tracks && 'font-semibold text-ink')}>
             {tracks ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Tracks
@@ -102,14 +115,15 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
           <div className="w-9 shrink-0 select-none border-r border-hairline bg-canvas font-mono text-[9px] text-ink-faint" aria-hidden>
             <div className={cx(ruled, 'h-5')} />
             <div className={cx(ruled, 'h-6')} />
-            <div className={cx(ruled, 'h-12')} title="Picture">V1</div>
+            <div className={cx(ruled, 'h-14')} title="Picture">V1</div>
             <div className={cx(ruled, 'h-6')} title="Dialogue">A1</div>
             <div className={ruled} style={{ height: musicH }} title="Music">A2</div>
             <div className={cx(label, 'h-5')} title="Titles">T</div>
           </div>
         )}
         <div ref={box} className="min-w-0 flex-1 overflow-x-auto">
-          <div className="relative select-none" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
+          <div className="relative select-none" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}
+            onMouseMove={look} onMouseLeave={() => setPeek(null)}>
             {/* ruler */}
             <div className="relative h-5 cursor-pointer border-b border-hairline bg-canvas" onClick={seekAt}>
               {ticks.map((x) => (
@@ -130,26 +144,26 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
                 </button>
               ))}
             </div>
-            {/* shots (V1) */}
-            <div className={cx('relative', tracks ? 'h-12 border-b border-hairline' : 'h-10')}>
+            {/* shots (V1): each one's key frame, side by side like a handscroll */}
+            <div className={cx('relative h-14', tracks && 'border-b border-hairline')}>
               {view.shots.map((s) => {
                 const e = edits.shots[s.id];
                 const v = e?.verdict ? VERDICT_STYLE[e.verdict] : null;
                 const on = current === s.id;
-                const thumb = tracks && zoom >= 4 ? s.stills[0] : undefined;
+                const still = s.stills[0];
                 return (
                   <button key={s.id} type="button" onClick={() => onSeek(s.start)}
-                    onDoubleClick={tracks && onOpenShot ? () => onOpenShot(s.id) : undefined}
-                    title={`${s.id} · ${clock(s.start)} · ${s.dur.toFixed(2)} s${s.line.zh ? ` · ${s.line.zh}` : ''}`}
-                    className={cx('@container absolute top-1 bottom-1 overflow-hidden rounded-[3px] border text-[9px] font-medium leading-none',
-                      on ? 'border-ink bg-ink text-canvas' : tracks && v ? v.chip : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
-                      thumb && on && 'ring-2 ring-inset ring-cinnabar')}
+                    onDoubleClick={onOpenShot ? () => onOpenShot(s.id) : undefined}
+                    aria-label={`${s.id} · ${clock(s.start)} · ${s.dur.toFixed(2)} s${s.line.zh ? ` · ${s.line.zh}` : ''}`}
+                    className={cx('@container absolute top-1 bottom-1 overflow-hidden rounded-[2px] text-[9px] font-medium leading-none',
+                      still ? 'bg-black text-white' : 'border border-hairline bg-surface text-ink-muted hover:bg-muted')}
                     style={{ left: pct(s.start), width: `calc(${pct(s.dur)} - 1px)` }}>
-                    {thumb && <img src={media(thumb.url)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
+                    {still && <img src={media(still.url)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
                     {/* the shot's name only where it fits whole: a cut-off "P." says nothing */}
-                    <span className={cx('relative hidden px-0.5 pt-1 @min-[24px]:block', thumb && 'text-white [text-shadow:0_1px_2px_rgba(0,0,0,.9)]')}>{s.id}</span>
+                    <span className={cx('relative hidden px-0.5 pt-1 @min-[24px]:block', still && '[text-shadow:0_1px_2px_rgba(0,0,0,.9)]')}>{s.id}</span>
                     {v && <span className={cx('absolute bottom-0 left-0 right-0 h-1', v.dot)} />}
-                    {e?.note && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber" />}
+                    {e?.note && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber ring-1 ring-black/60" />}
+                    {on && <span className="absolute inset-0 rounded-[2px] ring-2 ring-inset ring-ink" />}
                   </button>
                 );
               })}
@@ -171,9 +185,28 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
       </div>
       {tracks && (
         <p className="border-t border-hairline px-3 py-1 text-[11px] text-ink-faint">
-          Click a clip to go to it, double-click to open it; zoom in to see the key frames.
+          Click a clip to go to it, double-click to open it.
         </p>
       )}
+      {peek && <Peek {...peek} />}
+    </div>
+  );
+}
+
+/** The shot under the pointer, larger, above the strip: its key frame, its place in the film and its line. */
+function Peek({ s, x, w }: { s: Shot; x: number; w: number }) {
+  const W = 208;
+  const still = s.stills[0];
+  return (
+    <div className="pointer-events-none absolute bottom-full z-40 mb-1.5 rounded-md border border-hairline bg-canvas p-1 shadow-lg"
+      style={{ width: W, left: Math.max(0, Math.min(x - W / 2, w - W)) }} aria-hidden>
+      {still ? <img src={media(still.url)} alt="" className="aspect-video w-full rounded-sm bg-black object-cover" />
+        : <div className="grid aspect-video w-full place-items-center rounded-sm bg-surface text-[11px] text-ink-faint">No key frame</div>}
+      <div className="flex items-baseline justify-between gap-2 px-0.5 pt-1 text-[11px]">
+        <span className="font-semibold text-ink">{s.id}</span>
+        <span className="font-mono text-ink-muted">{clock(s.start)} · {s.dur.toFixed(1)} s</span>
+      </div>
+      {(s.line.zh || s.line.en) && <div className="truncate px-0.5 pb-0.5 font-display text-[12px] text-ink">{s.line.zh || s.line.en}</div>}
     </div>
   );
 }
