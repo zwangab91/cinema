@@ -41,6 +41,9 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
   });
   const box = useRef<HTMLDivElement>(null);
   const outer = useRef<HTMLDivElement>(null);
+  // the band the shots lie on: from the first shot's start to the last one's end
+  const band = useMemo(() => (view.shots.length
+    ? { a: Math.min(...view.shots.map((s) => s.start)), b: Math.max(...view.shots.map((s) => s.start + s.dur)) } : null), [view.shots]);
   const [peek, setPeek] = useState<{ s: Shot; x: number; w: number } | null>(null);
   const D = Math.max(view.duration, 0.001);
   const pct = (x: number) => `${(Math.min(Math.max(x, 0), D) / D) * 100}%`;
@@ -144,29 +147,38 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
                 </button>
               ))}
             </div>
-            {/* shots (V1): each one's key frame, side by side like a handscroll */}
+            {/* shots (V1): the key frames end to end on one band, like a handscroll, faded a little into the panel but for
+                the shot on screen and the one under the pointer; a bar under a shot for its verdict */}
             <div className={cx('relative h-14', tracks && 'border-b border-hairline')}>
-              {view.shots.map((s) => {
-                const e = edits.shots[s.id];
-                const v = e?.verdict ? VERDICT_STYLE[e.verdict] : null;
-                const on = current === s.id;
-                const still = s.stills[0];
-                return (
-                  <button key={s.id} type="button" onClick={() => onSeek(s.start)}
-                    onDoubleClick={onOpenShot ? () => onOpenShot(s.id) : undefined}
-                    aria-label={`${s.id} · ${clock(s.start)} · ${s.dur.toFixed(2)} s${s.line.zh ? ` · ${s.line.zh}` : ''}`}
-                    className={cx('@container absolute top-1 bottom-1 overflow-hidden rounded-[2px] text-[9px] font-medium leading-none',
-                      still ? 'bg-black text-white' : 'border border-hairline bg-surface text-ink-muted hover:bg-muted')}
-                    style={{ left: pct(s.start), width: `calc(${pct(s.dur)} - 1px)` }}>
-                    {still && <img src={media(still.url)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
-                    {/* the shot's name only where it fits whole: a cut-off "P." says nothing */}
-                    <span className={cx('relative hidden px-0.5 pt-1 @min-[24px]:block', still && '[text-shadow:0_1px_2px_rgba(0,0,0,.9)]')}>{s.id}</span>
-                    {v && <span className={cx('absolute bottom-0 left-0 right-0 h-1', v.dot)} />}
-                    {e?.note && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber ring-1 ring-black/60" />}
-                    {on && <span className="absolute inset-0 rounded-[2px] ring-2 ring-inset ring-ink" />}
-                  </button>
-                );
-              })}
+              {band && (
+                <div className="absolute top-1 bottom-1 overflow-hidden rounded-[3px] bg-surface"
+                  style={{ left: pct(band.a), width: pct(band.b - band.a) }}>
+                  {view.shots.map((s, i) => {
+                    const e = edits.shots[s.id];
+                    const v = e?.verdict ? VERDICT_STYLE[e.verdict] : null;
+                    const on = current === s.id;
+                    const still = s.stills[0];
+                    const at = (x: number) => ((x - band.a) / (band.b - band.a)) * 100;
+                    return (
+                      <button key={s.id} type="button" onClick={() => onSeek(s.start)}
+                        onDoubleClick={onOpenShot ? () => onOpenShot(s.id) : undefined}
+                        aria-label={`${s.id} · ${clock(s.start)} · ${s.dur.toFixed(2)} s${s.line.zh ? ` · ${s.line.zh}` : ''}`}
+                        className={cx('group @container absolute inset-y-0 overflow-hidden text-[9px] font-medium leading-none',
+                          still ? 'text-white' : 'bg-muted text-ink-muted')}
+                        // a pixel over the next one, so no seam shows between two pictures
+                        style={{ left: `${at(s.start)}%`, width: i < view.shots.length - 1 ? `calc(${at(s.start + s.dur) - at(s.start)}% + 1px)` : `${at(s.start + s.dur) - at(s.start)}%` }}>
+                        {still && <img src={media(still.url)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
+                        {!on && <span className="absolute inset-0 bg-surface/40 transition-colors group-hover:bg-transparent" />}
+                        {/* the shot's name only where it fits whole: a cut-off "P." says nothing */}
+                        <span className={cx('relative hidden px-0.5 pt-1 @min-[24px]:block', still && '[text-shadow:0_1px_2px_rgba(0,0,0,.9)]')}>{s.id}</span>
+                        {v && <span className={cx('absolute bottom-0 left-0 right-0 h-1', v.dot)} />}
+                        {e?.note && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber ring-1 ring-black/60" />}
+                        {on && <span className="absolute inset-0 ring-2 ring-inset ring-ink" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
             {tracks && <Lanes view={view} edits={edits} heard={heard} music={music} musicH={musicH} pct={pct} onSeek={onSeek} onOpenItem={onOpenItem} />}
             {/* marks */}

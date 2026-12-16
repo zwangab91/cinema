@@ -47,8 +47,9 @@ place in Google Cloud is always in view.
 
   - **06 Watch**, in more detail: ← → one frame, Shift ± one second, space plays, `[` `]` the shot before or after,
     with the timecode, the film's frame number, the shot on screen and the frame within it. Right under it is a strip of the cut,
-    zoomable to 16×: the acts, then every shot's key frame side by side like a handscroll (a bar under each for its verdict,
-    a dot for a note), the frame marks and the playhead. Hovering shows the shot under the pointer larger, with its place
+    zoomable to 16×: the acts, then every shot's key frame end to end on one band like a handscroll, faded a little but
+    for the shot on screen and the one under the pointer (a bar under each for its verdict, a dot for a note), the frame
+    marks and the playhead. Hovering shows the shot under the pointer larger, with its place
     in the film and its line; a click goes to it, a double-click opens it. The strip's header steps through the shots to
     fix (or waiting on a retake), those with a new take to judge, or those with notes. Beside the picture (under the strip
     on a screen narrower than 1280 px) is the shot on screen: its name (which opens the shot), its line, verdict, note and
