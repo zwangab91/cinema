@@ -22,8 +22,9 @@ what is in the bucket.
   as a Paperwing film, and a film made here is not one. A bucket of its own also means the token a save uses can
   see nothing else.
 - **Private**: uniform access, public access blocked. Nothing here hands out links.
-- **Keyless.** No key file exists and no long-lived secret is stored anywhere. A save needs a one-hour access token
-  for the store's service account, which the owner mints in Cloud Shell (see "Access").
+- **Keyless.** No key file exists and no long-lived secret is stored anywhere. A save needs a short-lived access token
+  for the store's service account (one hour; up to 12 where the project allows it), which the owner mints in Cloud
+  Shell (see "Access").
 - Code reaches it through `studio/gcs.py` (the bucket over Cloud Storage's JSON API) and `studio/store.py`
   (what is kept, versions, save, pull, verify). Settings: `studio/store.json`.
 
@@ -121,13 +122,29 @@ session itself has to upload them, and a session cannot sign in to Google Cloud.
 
    It creates what is missing (the bucket, the service account, the owner's permission to act as it) and prints the
    settings line and a **one-hour access token** for the service account.
+
+   For a token that lasts longer, up to 12 hours (Google's limit), put `HOURS=12` in front:
+
+   ```bash
+   HOURS=12 bash <(curl -fsSL https://raw.githubusercontent.com/zwangab91/cinema/main/scripts/setup_storage.sh)
+   ```
+
+   Google gives a token over an hour only to a service account that the organization policy
+   `constraints/iam.allowServiceAccountCredentialLifetimeExtension` names
+   ([`gcloud auth print-access-token --lifetime`](https://docs.cloud.google.com/sdk/gcloud/reference/auth/print-access-token),
+   [extending a token's lifetime](https://docs.cloud.google.com/resource-manager/docs/organization-policy/restricting-service-accounts)).
+   The script asks to name the store's account in it, on this project only, with
+   `gcloud resource-manager org-policies allow`. Setting a policy takes the Organization Policy Administrator role,
+   which is granted on an organization, so a project with no organization above it usually cannot; the script then
+   shows what Google said and prints a one-hour token as before. A newly named account can take about 15 minutes to
+   get longer tokens; until then the script gives a one-hour token and says to run it again.
 2. The owner pastes the token into the secure form the session shows for `storage.googleapis.com`, or adds it
    as a network secret for that host in the environment's settings (type: bearer token). The session's network
    proxy adds it to requests to that host; the code and the chat never see it. Outside a Claude Code session,
    `CINEMA_GCS_TOKEN` holds it instead (storyvid's `PAPERWING_GCS_TOKEN`).
-3. The token can read and add files in this one bucket, replace files under `renders/`, and nothing else; after an
-   hour it is worthless. Remove it from the environment's network secrets afterwards: a request to that host with an
-   expired token is refused, even for public files.
+3. The token can read and add files in this one bucket, replace files under `renders/`, and nothing else; after its
+   hour (or the hours asked for) it is worthless. Remove it from the environment's network secrets afterwards: a
+   request to that host with an expired token is refused, even for public files.
 
 Keyless access from GitHub Actions (storyvid's way) is not set up: nothing here runs there yet.
 

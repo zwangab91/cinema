@@ -196,8 +196,8 @@ class Bucket:
             raise PreconditionFailed()
         if status == 401:
             raise Denied(401, "Google Cloud Storage refused the request: no access token reached it, or it has expired "
-                              "(they live one hour). Run scripts/setup_storage.sh in Cloud Shell for a new one "
-                              f"({_message(status, body)})")
+                              "(they last an hour, or up to 12 with HOURS=12). Run scripts/setup_storage.sh in "
+                              f"Cloud Shell for a new one ({_message(status, body)})")
         if status == 403:
             raise Denied(403, f"Google Cloud Storage: the token's account may not do this ({_message(status, body)})")
         raise StoreError(status if status == 400 else 502, f"Google Cloud Storage: {_message(status, body)}")

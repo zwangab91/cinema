@@ -6,7 +6,16 @@
 #   bash <(curl -fsSL https://raw.githubusercontent.com/zwangab91/cinema/main/scripts/setup_storage.sh)
 #
 # It is safe to run again: every step checks what is already there, and running it again is how a later save gets
-# its pass. It creates, in that project, beside storyvid's bucket and without touching it:
+# its pass. For a pass that lasts longer than an hour (up to 12, Google's limit), put HOURS=12 in front:
+#
+#   HOURS=12 bash <(curl -fsSL https://raw.githubusercontent.com/zwangab91/cinema/main/scripts/setup_storage.sh)
+#
+# Google gives a pass over an hour only to a service account that the organization policy
+# iam.allowServiceAccountCredentialLifetimeExtension names. The script asks to name this one account in it, on this
+# project only; if the project cannot set that policy (usually a project with no organization above it), it says so
+# and gives a one-hour pass as before.
+#
+# It creates, in that project, beside storyvid's bucket and without touching it:
 #   - a private bucket in us-east1 with storyvid's settings: uniform access, public access blocked, Autoclass down to
 #     Archive (nothing is ever deleted for inactivity), deleted or replaced files recoverable for 30 days. It has no
 #     deletion rule at all;
@@ -19,6 +28,11 @@
 set -euo pipefail
 
 PROJECT_ID="${PROJECT_ID:-gen-lang-client-0687362599}"
+HOURS="${HOURS:-1}"
+case "$HOURS" in
+  [1-9] | 1[0-2]) ;;
+  *) echo "HOURS must be a whole number from 1 to 12 (Google's limit for a pass); it was: $HOURS" >&2; exit 1 ;;
+esac
 LOCATION=us-east1
 SA_NAME=cinema-store
 
@@ -88,19 +102,53 @@ case "$ACCOUNT" in
 esac
 gcloud iam service-accounts add-iam-policy-binding "$SA_EMAIL" --project="$PROJECT_ID" --member="$MEMBER" \
   --role=roles/iam.serviceAccountTokenCreator --condition=None >/dev/null
-echo "$ACCOUNT may act as $SA_EMAIL for an hour at a time"
+echo "$ACCOUNT may mint passes for $SA_EMAIL"
 
-say "A one-hour pass"
+LIFETIME=""  # empty: Google's default of one hour
 mint() {  # gcloud's notice that it is acting as the service account goes to stderr, which try shows only on failure
-  TOKEN=$(gcloud auth print-access-token --impersonate-service-account="$SA_EMAIL" --project="$PROJECT_ID") && [ -n "$TOKEN" ]
+  TOKEN=$(gcloud auth print-access-token --impersonate-service-account="$SA_EMAIL" --project="$PROJECT_ID" \
+    ${LIFETIME:+--lifetime="$LIFETIME"}) && [ -n "$TOKEN" ]
 }
+GOT=1  # how many hours the pass lasts
+if [ "$HOURS" -gt 1 ]; then
+  say "Asking for a $HOURS-hour pass"
+  LIFETIME="${HOURS}h"
+  LONG_ERR=$(mktemp)
+  POLICY=constraints/iam.allowServiceAccountCredentialLifetimeExtension
+  if mint 2>"$LONG_ERR"; then
+    GOT=$HOURS
+    echo "Google already allows $SA_EMAIL passes over an hour"
+  else
+    echo "Google gives passes over an hour only to service accounts named in the policy $POLICY."
+    echo "naming $SA_EMAIL in it, on project $PROJECT_ID only (no other account gets longer passes) ..."
+    if gcloud resource-manager org-policies allow "$POLICY" "$SA_EMAIL" --project="$PROJECT_ID" --quiet \
+        >/dev/null 2>"$LONG_ERR"; then
+      echo "named; waiting for it to take effect (it can take a few minutes) ..."
+      if try mint; then
+        GOT=$HOURS
+      else
+        echo "Not in effect yet. This time the pass lasts one hour; run the same command again in about 15 minutes" >&2
+        echo "for a $HOURS-hour pass." >&2
+      fi
+    else
+      echo "This project cannot set that policy, so Google keeps passes to one hour. What it said:" >&2
+      sed 's/^/  /' "$LONG_ERR" >&2
+      echo "Setting it takes the Organization Policy Administrator role, which is granted on an organization, so a" >&2
+      echo "project with no organization above it usually cannot have passes over an hour. This pass lasts one hour." >&2
+    fi
+  fi
+  rm -f "$LONG_ERR"
+  [ "$GOT" -gt 1 ] || LIFETIME=""
+fi
+
+if [ "$GOT" -gt 1 ]; then say "The $GOT-hour pass"; else say "A one-hour pass"; fi
 works() {
   [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
     "https://storage.googleapis.com/storage/v1/b/$BUCKET/o?maxResults=1")" = 200 ]
 }
-TOKEN=""
+[ "$GOT" -gt 1 ] || TOKEN=""
 echo "minting a token (a new permission can take a minute or two to take effect) ..."
-if ! try mint; then
+if [ -z "$TOKEN" ] && ! try mint; then
   echo "Could not mint a token for $SA_EMAIL yet. Run this script again in a few minutes." >&2
   exit 1
 fi
@@ -113,9 +161,10 @@ echo "the token reads gs://$BUCKET"
 say "Done. Settings (no secrets):"
 echo "CINEMA_STORE {\"project\": \"$PROJECT_ID\", \"projectNumber\": \"$PROJECT_NUMBER\", \"bucket\": \"$BUCKET\", \"location\": \"$LOCATION\", \"serviceAccount\": \"$SA_EMAIL\"}"
 
-say "One-hour access token for $SA_EMAIL"
+if [ "$GOT" -gt 1 ]; then LASTS="$GOT hours"; else LASTS="an hour"; fi
+say "Access token for $SA_EMAIL, good for $LASTS"
 echo "Paste the line below into the secure form that Claude Code shows for storage.googleapis.com (not into the chat)."
-echo "It can only read and add files in gs://$BUCKET (and replace the latest renders), and stops working in an hour."
+echo "It can only read and add files in gs://$BUCKET (and replace the latest renders), and stops working in $LASTS."
 echo
 echo "$TOKEN"
 echo
