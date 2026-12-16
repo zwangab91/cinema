@@ -62,6 +62,13 @@ class Checks(unittest.TestCase):
             frames[i] = np.clip(frames[i] + 90, 0, 255)
         self.assertEqual(kinds(frames), [("flash", 30)])
 
+    def test_a_frame_missing_once_a_second(self):
+        # made at 25 frames a second and handed over at 24 by dropping one frame in every 25 (a provider's own files)
+        frames = [f for i, f in enumerate(shot(1, 150)) if i % 25 != 12]
+        found = kinds(frames)
+        self.assertIn("beat", [k for k, _ in found])
+        self.assertNotIn("beat", [k for k, _ in kinds(shot(1, 144))])
+
     def test_a_still_picture_moved_by_the_camera(self):
         self.assertEqual(kinds(shot(3, 72, alive=False)), [("held", 0)])
 

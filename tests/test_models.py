@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import dataclasses
+import hashlib
 import http.client
 import io
 import json
@@ -675,6 +676,25 @@ class Local(Studio):
         self.put("clips/A06.mp4", clip(18))          # too long is as wrong: the step paces its moves to the shot
         self.do("adopt")
         self.assertEqual(self.states()["video:A06"], "unfit")
+
+    def test_a_mended_clip_is_still_the_accepted_one(self):
+        # studio.mend gives a clip back the frame its provider dropped once a second: the journal takes it as the
+        # accepted clip corrected, with the step in its record, not as a file replaced behind its back
+        self.local()
+        before = self.saved("accepted.json")["video:A01"]["sha256"]
+        (self.work / "clips" / "old").mkdir(exist_ok=True)
+        shutil.copyfile(self.work / "clips/A01.mp4", self.work / "clips/old/A01.1.mp4")
+        self.put("clips/A01.mp4", clip(5, look="smptebars"))
+        self.assertEqual(self.states()["video:A01"], "changed")             # not yet noted as a mend
+        after = hashlib.sha256((self.work / "clips/A01.mp4").read_bytes()).hexdigest()
+        self.put("clips/mended.json", json.dumps({"A01": {"replaced": "clips/old/A01.1.mp4", "replaced_sha256": before,
+                                                          "sha256": after, "gaps": [11, 35, 59, 83, 107]}}))
+        self.assertEqual(self.states()["video:A01"], "accepted")
+        record = self.saved("accepted.json")["video:A01"]
+        self.assertEqual(record["sha256"], after)
+        self.assertEqual(record["processing"][-1], {"operation": "mend", "tool": "studio.mend",
+                                                    "input_path": "clips/old/A01.1.mp4", "input_sha256": before,
+                                                    "output_path": "clips/A01.mp4", "output_sha256": after, "gaps": 5})
 
     def test_what_the_records_speak_against_is_not_adopted_unasked(self):
         self.put("stills/A01.png", picture("A01"))

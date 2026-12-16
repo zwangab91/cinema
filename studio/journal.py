@@ -824,18 +824,24 @@ class Journal:
         return media
 
     def _retouched(self, request: AssetRequest, record: dict, sha: str) -> bool:
-        """The frame in place is the accepted correction of the recorded one (studio.stills accept)."""
-        if request.capability != "image":
+        """The file in place is the accepted correction of the recorded one: a still corrected with
+        studio.stills accept, or a clip given back the frame its provider dropped once a second (studio.mend)."""
+        if request.capability == "image":
+            from . import stills
+            note, step = stills.accepted(self.plan.film).get(request.name), "retouch"
+        elif request.capability == "video":
+            from . import mend
+            note, step = mend.notes(self.work).get(request.name), "mend"
+        else:
             return False
-        from . import stills
-        note = stills.accepted(self.plan.film).get(request.name)
         if not note or note.get("sha256") != sha or note.get("replaced_sha256") != record["sha256"]:
             return False
+        detail = {"retouch": note.get("retouch")} if step == "retouch" else {"gaps": len(note.get("gaps") or [])}
         record.setdefault("processing", []).append(
-            {"operation": "retouch", "tool": "studio.stills accept", "input_path": note["replaced"],
-             "input_sha256": record["sha256"], "output_path": record["path"], "output_sha256": sha,
-             "retouch": note.get("retouch")})
-        record.update(sha256=sha, media=probe(self.work / record["path"], "image"))
+            {"operation": step, "tool": "studio.stills accept" if step == "retouch" else "studio.mend",
+             "input_path": note["replaced"], "input_sha256": record["sha256"], "output_path": record["path"],
+             "output_sha256": sha, **detail})
+        record.update(sha256=sha, media=probe(self.work / record["path"], request.capability))
         return True
 
     def _evidence(self, request: AssetRequest, record: dict | None, fingerprint: str) -> str | None:

@@ -19,6 +19,8 @@ reported, each with the frames (of the clip) where it happens:
   held       nothing in the picture moves but the camera: a still picture being panned
   replay     the shot opens on a picture from earlier in the shot before it, not from where that shot ends
   mouth      on a shot where someone is seen speaking, the mouth hardly moves while the line is heard
+  beat       a frame missing once a second: the motion jumps two frames' worth every 24 frames (a provider's 25 to
+             24 fps conversion); python -m studio.mend puts the frames back
 
 What has to be understood (two suns, a hat, a face that is another man's, the period) is judged by eye against the
 shot's checklist; these checks find what can be measured, so that nothing measurable reaches the eye unflagged.
@@ -31,6 +33,8 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
+
+from .mend import beat
 
 W, H = 160, 90
 K = 8                 # frames either side for the change test (a third of a second at 24 fps)
@@ -194,6 +198,9 @@ def findings(m, used=None, fps=24):
     for i in range(2, n - 3):
         if abs(lum[i] - lum[i - 1]) > 5 and abs(lum[i + 2] - lum[i - 1]) < 2 and i not in cuts:
             add("flicker", i, i + 2, jump=lum[i] - lum[i - 1])
+    gaps = beat(m["mad"][1:], fps)
+    if gaps:
+        add("beat", gaps[0], gaps[-1] + 1, gaps=len(gaps))
     left = m["left"][: max(0, used - 4)]
     left = left[left > 0]
     if len(left) >= 24 and float(np.median(left)) < HELD:
