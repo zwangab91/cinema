@@ -490,6 +490,32 @@ class Asked(Studio):
                 self.plan()
             self.assertIn(needle, str(caught.exception))
 
+    def test_the_leads_sheet_can_be_made_from_a_picture_the_maker_gives(self):
+        self.film.LIBAI_PICTURE = "cast/libai.png"
+        self.film.REF_PROMPT = "The man in the reference painting as a real actor: {who}. Front, three-quarter, profile."
+        plan = self.plan()
+        sheet = plan.request("image:REF_libai")
+        self.assertEqual(sheet.references, ("image:PICTURE_libai",))
+        self.assertEqual(sheet.prompt, self.film.REF_PROMPT.format(who=self.film.LIBAI))
+        self.assertEqual(plan.sources["image:PICTURE_libai"], "cast/libai.png")
+        self.assertEqual(plan.request("image:A02").references, ("image:REF_libai",))
+        self.assertNotIn("image:PICTURE_libai", {r.id for r in plan.requests})    # given, never made
+
+    def test_a_key_frame_can_be_drawn_from_other_key_frames_and_in_the_films_own_words(self):
+        """The same mountain or animal in two shots: the second shot's frame is made with the first as a reference, and
+        waits for it. A film may word its own prompt opening, closing and grade lines."""
+        self.film.SHOTS["act1"][5]["refs"] = ["A01"]           # A06: the place first seen in A01
+        self.film.STILL_LEAD, self.film.STILL_TAIL = "A real photograph.", "No text."
+        self.film.GRADE_LINES = {self.film.SHOTS["act1"][5]["grade"]: "Grey morning light."}
+        plan = self.plan()
+        a06 = plan.request("image:A06")
+        self.assertEqual(a06.references[-1], "image:A01")
+        self.assertTrue(a06.prompt.startswith("A real photograph.") and a06.prompt.endswith("Grey morning light. No text."))
+        ids = [r.id for r in plan.requests]
+        self.assertLess(ids.index("image:A01"), ids.index("image:A06"))
+        self.allow(prompts={"image:A06": "fog over the ridge"})        # a retake's text is wrapped in the same words
+        self.assertEqual(self.plan().request("image:A06").prompt, "A real photograph. Fog over the ridge. Grey morning light. No text.")
+
     def test_a_character_gets_a_sheet_and_the_shots_it_is_tagged_in_are_drawn_from_it(self):
         self.allow(cast={"friend": {"prompt": "a scholar in a grey robe", "shots": ["A01", "A04"]},
                          "libai": {"prompt": "an older poet, white-haired", "shots": ["A05"]}})

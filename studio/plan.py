@@ -297,8 +297,8 @@ def _still_wrap(film, name: str, shot):
     def whole(lead, make):
         return lambda text: text if text.startswith(lead.strip()) else make(text)
     if name == "REF_libai":
-        lead = stills.REF_PROMPT.split("{who}")[0]
-        return whole(lead, lambda text: stills.REF_PROMPT.format(who=text))
+        template = stills.ref_prompt(film)
+        return whole(template.split("{who}")[0], lambda text: template.format(who=text))
     if shot is None:
         return lambda text: text
     if name.endswith("_fix"):
@@ -306,7 +306,7 @@ def _still_wrap(film, name: str, shot):
     if shot.get("edit_of"):
         lead = stills.POSE_LEAD if shot.get("libai") and shot.get("pose2") else stills.EDIT_LEAD
         return whole(lead, lambda text: lead + stills._cap(text) + ". " + stills.POSE_TAIL)
-    return whole(stills.LEAD, lambda text: stills.prompt_for(film, dict(shot, still=text)))
+    return whole(stills.look(film)[0], lambda text: stills.prompt_for(film, dict(shot, still=text)))
 
 
 def route_for(film, request_id: str, data: dict | None = None) -> Route:
@@ -554,8 +554,14 @@ def build(film) -> Plan:
             prompt = wrap(cast["libai"]["prompt"])      # who he is: the sheet's prompt is built around it
         refs = () if shot is None else (f"image:{shot['edit_of']}",) if shot.get("edit_of") else \
             ("image:REF_libai",) if shot.get("libai") else ()
+        if name == "REF_libai" and getattr(film, "LIBAI_PICTURE", None):
+            # made from a picture the maker gives (a portrait to follow), kept in the work folder: no request makes it
+            sources["image:PICTURE_libai"] = film.LIBAI_PICTURE
+            refs = ("image:PICTURE_libai",)
         if shot is not None and not shot.get("edit_of"):
             refs += tuple(r for r in tagged.get(shot["id"], []) if r not in refs)
+            # other key frames this one is made with (the same mountain, room or animal seen in another shot)
+            refs += tuple(f"image:{x}" for x in shot.get("refs") or () if f"image:{x}" not in refs)
         add(ImageRequest, rid, routed(rid), prompt, refs, {"aspect_ratio": "1:1" if name.startswith("REF_") else "16:9"},
             wrap=wrap)
 

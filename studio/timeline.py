@@ -12,7 +12,9 @@ import json
 from . import load_film, work_dir
 
 XFADE = {"dissolve": 1.0, "dissolve_long": 2.2}
+BLACK_OUT = 1.2       # the fade to black before a shot that opens on black
 FADE_FROM = {"fade_in": ("black", 2.4), "fade_in_fast": ("black", 0.9), "white_in": ("white", 2.0), "flash": ("white", 0.4)}
+DIP_OUT = {"fade_in": ("black", 1.0), "fade_in_fast": ("black", 0.5), "white_in": ("white", 1.0)}  # the shot before fades out
 VO_TAIL = 1.5          # picture held after a line ends
 SUB_LEAD, SUB_TAIL = 0.12, 1.1
 
@@ -56,6 +58,16 @@ def build(film):
     seen_acts = set()
     acts = {a[0]: a for a in film.ACTS}
     for i, s in enumerate(shots):
+        black = float(s.get("black") or 0.0)
+        if black:
+            # seconds of black before the shot, with its card on it ("两年后　东鲁"): the shot before fades out
+            # into it, and the shot fades in after it (give it trans="fade_in")
+            if tl["shots"]:
+                tl["shots"][-1]["out_fade"] = ["black", BLACK_OUT]
+            if s["card"]:
+                tl["titles"].append(dict(kind="card", t0=q(t + 0.4), t1=q(t + black - 0.1), fin=0.8, fout=0.8,
+                                         args=list(s["card"])))
+            t = q(t + black)
         dur = float(s["dur"])
         v = None
         if s["vo"]:
@@ -75,6 +87,9 @@ def build(film):
                     fade=list(FADE_FROM[trans]) if trans in FADE_FROM else None, out_fade=None)
         if tl["shots"] and x:
             tl["shots"][-1]["tail"] = x / 2
+        if tl["shots"] and trans in DIP_OUT and not tl["shots"][-1]["out_fade"]:
+            # a dip: the shot before goes to black (or white) before this one comes up out of it, never a hard cut to it
+            tl["shots"][-1]["out_fade"] = list(DIP_OUT[trans])
         tl["shots"].append(shot)
 
         # narration and its subtitle
@@ -89,7 +104,7 @@ def build(film):
             if s["gloss"]:
                 g0 = t0 + 0.4
                 tl["titles"].append(dict(kind="gloss", t0=g0, t1=min(t + dur - 0.3, g0 + 6.5), fin=0.7, fout=0.8, args=list(film.GLOSS[s["gloss"]])))
-        if s["card"]:
+        if s["card"] and not black:
             c0 = t + 1.6
             tl["titles"].append(dict(kind="card", t0=c0, t1=min(t + dur - 0.7, c0 + 6.2), fin=0.9, fout=0.9, args=list(s["card"])))
         if s["act"] in acts and s["act"] not in seen_acts:

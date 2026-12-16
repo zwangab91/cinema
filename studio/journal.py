@@ -64,6 +64,8 @@ from . import work_dir
 from .plan import KINDS, AssetRequest, Plan, number, request_from
 from .routes import CAPABILITIES, EXECUTIONS, USD_UNITS, FilmError, Route
 
+SOURCE_MIME = {".wav": "audio/wav", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
 FOLDER = "journal"
 STATES = {"submitting", "outcome_unknown", "failed", "rejected", "waiting_for_asset", "running", "succeeded"}
 UNRESOLVED = ("submitting", "outcome_unknown", "running", "waiting_for_asset")
@@ -868,7 +870,7 @@ class Journal:
         for key, relative in self.plan.sources.items():
             if (self.work / relative).is_file():
                 assets[key] = {"id": key, "path": relative, "sha256": self.hashes.of(relative),
-                               "media": {"mime_type": "audio/wav"}}
+                               "media": {"mime_type": SOURCE_MIME.get(Path(relative).suffix.lower(), "audio/wav")}}
         for request in self.plan.requests:
             rid, relative = request.id, self.plan.slots[request.id]
             route = self.plan.routes[request.route]

@@ -55,18 +55,31 @@ POSE_TAIL = "Photorealistic cinematic film still, fine film grain. No text, no w
 REF_LEAD = "The man in this scene is the same man as in the reference image, with the same face, hair, beard and robe. "
 
 
+def look(film):
+    """(lead, grades, tail) of the film's key-frame prompts: the studio's, or the film's own STILL_LEAD, STILL_TAIL and
+    GRADE_LINES (a grade's line reworded, or a grade of its own) where it gives them."""
+    return (getattr(film, "STILL_LEAD", LEAD), {**GRADES, **getattr(film, "GRADE_LINES", {})},
+            getattr(film, "STILL_TAIL", TAIL))
+
+
 def prompt_for(film, shot, which="still"):
     text = shot[which]
-    grade = GRADES.get(shot.get("grade", "neutral"), "")
-    lead = LEAD
+    lead, grades, tail = look(film)
+    grade = grades.get(shot.get("grade", "neutral"), "")
     if shot.get("libai") and which == "still":
-        lead = LEAD + " " + REF_LEAD
-    return f"{lead} {text[0].upper()}{text[1:]}. {grade} {TAIL}"
+        lead = lead + " " + REF_LEAD
+    return f"{lead} {text[0].upper()}{text[1:]}. {grade} {tail}"
+
+
+def ref_prompt(film) -> str:
+    """The lead's reference sheet prompt, "{who}" standing for film.LIBAI: the film's own REF_PROMPT (one made from
+    a picture given in LIBAI_PICTURE says what to take from it), else the studio's portrait."""
+    return getattr(film, "REF_PROMPT", REF_PROMPT)
 
 
 def jobs(film):
     """[(name, prompt, shot)] — one entry per image to make."""
-    out = [("REF_libai", REF_PROMPT.format(who=film.LIBAI), None)]
+    out = [("REF_libai", ref_prompt(film).format(who=film.LIBAI), None)]
     for s in film.all_shots():
         if s.get("reuse") or not s["still"]:
             continue
