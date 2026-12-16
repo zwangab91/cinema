@@ -1,8 +1,7 @@
-// The cut as a strip, in the classic studio's format: one bar of the film under the picture, each shot its key frame over
-// its act's colour, a white line between shots, a card for the end, the playhead; under it the film's start, what it
-// holds and its length. Hover to see the shot under the pointer, click to go to it, double-click to open it.
-// "Tracks" opens it into an editor's timeline, zoomable: a ruler and the acts above the picture (V1), the dialogue (A1),
-// the music with its fades (A2) and the titles under it; and Export, the cut as an EDL or an OpenTimelineIO file (cut.ts).
+// The cut as a strip: its acts, its shots as a scroll of their key frames (a bar under each for its verdict), the frame
+// marks, and the playhead. Hover to see the shot under the pointer, click to go to it, double-click to open it.
+// "Tracks" opens it into an editor's timeline: the picture (V1), the dialogue (A1), the music with its fades (A2) and
+// the titles; and Export, the cut as an EDL or an OpenTimelineIO file (cut.ts).
 import { ChevronDown, ChevronRight, Download, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -29,12 +28,10 @@ interface Props {
 }
 
 const TRACKS = 'studio-tracks'; // the strip opened into tracks, kept in this browser
-// each act's colour under its key frames, as the classic studio tinted a beat by its mood; muted, warm and cool in turn
-const ACT_TINTS = ['#B8742F', '#4A5D8A', '#3F8A57', '#8A4A6A', '#A8873A', '#3F7A8A', '#8A5A3F', '#5A5A8A'];
 const NONE: Takes['of'] = () => [];
 
 export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, onOpenItem, lead }: Props) {
-  const [zoomed, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(1);
   const [tracks, setTracks] = useState(() => {
     try {
       return localStorage.getItem(TRACKS) === '1';
@@ -42,16 +39,8 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
       return false;
     }
   });
-  const zoom = tracks ? zoomed : 1; // the bar alone always shows the whole film
   const box = useRef<HTMLDivElement>(null);
   const outer = useRef<HTMLDivElement>(null);
-  // where the shots end: after that, the end card
-  const end = useMemo(() => Math.max(0, ...view.shots.map((s) => s.start + s.dur)), [view.shots]);
-  const tint = useMemo(() => {
-    const at = new Map(view.acts.map((a, i) => [a.id, ACT_TINTS[i % ACT_TINTS.length]]));
-    return (s: Shot) => at.get(s.act) || '#4A4A4A';
-  }, [view.acts]);
-  const actOf = useMemo(() => new Map(view.acts.map((a) => [a.id, a.zh || a.en])), [view.acts]);
   const [peek, setPeek] = useState<{ s: Shot; x: number; w: number } | null>(null);
   const D = Math.max(view.duration, 0.001);
   const pct = (x: number) => `${(Math.min(Math.max(x, 0), D) / D) * 100}%`;
@@ -80,8 +69,7 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
   const look = (ev: React.MouseEvent<HTMLDivElement>) => {
     const r = ev.currentTarget.getBoundingClientRect();
     const o = outer.current?.getBoundingClientRect();
-    const at = r.width ? ((ev.clientX - r.left) / r.width) * D : -1;
-    const s = o && at <= end ? shotAt(view.shots, at) : undefined;
+    const s = o && r.width ? shotAt(view.shots, ((ev.clientX - r.left) / r.width) * D) : undefined;
     setPeek(s && o ? { s, x: ev.clientX - o.left, w: o.width } : null);
   };
   const seekAt = (ev: React.MouseEvent<HTMLDivElement>) => {
@@ -96,19 +84,38 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
   for (let x = 0; x <= D; x += every) ticks.push(x);
   const label = 'flex items-center pl-1.5';
   const ruled = `${label} border-b border-hairline`;
-  const cards = [
-    ...(view.shots.length && view.shots[0].start > 0.05 ? [{ t0: 0, t1: view.shots[0].start, name: 'Title' }] : []),
-    ...(end && end < D - 0.05 ? [{ t0: end, t1: D, name: 'End' }] : []),
-  ];
 
   return (
-    <div ref={outer} className="relative">
-      <div className={cx('flex', tracks && 'overflow-hidden rounded-lg border border-hairline bg-surface')}>
+    <div ref={outer} className="relative rounded-lg border border-hairline bg-surface">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-3 py-1 text-[11px] text-ink-muted">
+        <span>
+          {view.shots.length} shots · {clock(D)} · {view.fps} fps
+        </span>
+        {lead}
+        <span className="ml-auto flex items-center gap-1">
+          <button type="button" aria-expanded={tracks} onClick={flip} title="The picture, dialogue, music and titles as tracks"
+            className={cx('inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-muted', tracks && 'font-semibold text-ink')}>
+            {tracks ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Tracks
+          </button>
+          {tracks && <Export view={view} edits={edits} heard={heard} />}
+          <span className="mx-1 h-4 w-px bg-hairline" />
+          <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-40" disabled={zoom <= 1}
+            onClick={() => setZoom(Math.max(1, zoom / 2))} title="Zoom out">
+            <ZoomOut size={14} />
+          </button>
+          <span className="w-8 text-center font-mono">{zoom}×</span>
+          <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-40" disabled={zoom >= 16}
+            onClick={() => setZoom(Math.min(16, zoom * 2))} title="Zoom in">
+            <ZoomIn size={14} />
+          </button>
+        </span>
+      </div>
+      <div className="flex">
         {tracks && (
           <div className="w-9 shrink-0 select-none border-r border-hairline bg-canvas font-mono text-[9px] text-ink-faint" aria-hidden>
             <div className={cx(ruled, 'h-5')} />
             <div className={cx(ruled, 'h-6')} />
-            <div className={cx(ruled, 'h-16')} title="Picture">V1</div>
+            <div className={cx(ruled, 'h-14')} title="Picture">V1</div>
             <div className={cx(ruled, 'h-6')} title="Dialogue">A1</div>
             <div className={ruled} style={{ height: musicH }} title="Music">A2</div>
             <div className={cx(label, 'h-5')} title="Titles">T</div>
@@ -117,116 +124,77 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
         <div ref={box} className="min-w-0 flex-1 overflow-x-auto">
           <div className="relative select-none" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}
             onMouseMove={look} onMouseLeave={() => setPeek(null)}>
-            {tracks && (
-              <>
-                {/* ruler */}
-                <div className="relative h-5 cursor-pointer border-b border-hairline bg-canvas" onClick={seekAt}>
-                  {ticks.map((x) => (
-                    <span key={x} className="absolute top-0 h-full border-l border-hairline pl-1 font-mono text-[9px] leading-5 text-ink-faint"
-                      style={{ left: pct(x) }}>
-                      {clock(x).replace(/\.0$/, '')}
-                    </span>
-                  ))}
-                </div>
-                {/* acts, each with its colour on the bar */}
-                <div className="relative h-6 border-b border-hairline">
-                  {view.acts.map((a, i) => (
-                    <button key={a.id} type="button" onClick={() => onSeek(a.start)}
-                      className="absolute top-0 flex h-full items-center gap-1.5 overflow-hidden whitespace-nowrap border-r border-hairline px-1.5 text-left text-[11px] text-ink-muted hover:text-ink"
-                      style={{ left: pct(a.start), width: pct(a.end - a.start) }} title={`${a.zh} ${a.en}`}>
-                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: ACT_TINTS[i % ACT_TINTS.length] }} />
-                      {a.zh || a.en}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            {/* the bar (V1): each shot's key frame over its act's colour, a white line between shots */}
-            <div className="relative">
-              <div className={cx('relative h-16 overflow-hidden bg-muted', tracks ? 'border-b border-hairline' : 'rounded-[10px] border border-hairline')}>
-                {view.shots.map((s) => {
-                  const e = edits.shots[s.id];
-                  const v = e?.verdict ? VERDICT_STYLE[e.verdict] : null;
-                  const on = current === s.id;
-                  const still = s.stills[0];
-                  return (
-                    <button key={s.id} type="button" onClick={() => onSeek(s.start)}
-                      onDoubleClick={onOpenShot ? () => onOpenShot(s.id) : undefined}
-                      aria-label={`${s.id} · ${clock(s.start)} · ${s.dur.toFixed(2)} s${s.line.zh ? ` · ${s.line.zh}` : ''}`}
-                      className="group @container absolute inset-y-0 overflow-hidden border-r border-white/60 p-0 text-left text-white hover:brightness-110"
-                      style={{ left: pct(s.start), width: pct(s.dur), background: tint(s) }}>
-                      {still && <img src={media(still.url)} alt="" loading="lazy" draggable={false}
-                        className={cx('absolute inset-0 h-full w-full object-cover', on ? 'opacity-100' : 'opacity-55')} />}
-                      {/* the shot's name only where it fits whole: a cut-off "P." says nothing */}
-                      <span className="relative hidden px-[5px] py-1 font-mono text-[11px] font-medium [text-shadow:0_1px_2px_rgba(0,0,0,.6)] @min-[30px]:block">{s.id}</span>
-                      {v && <span className={cx('absolute bottom-0 left-0 right-0 h-1', v.dot)} />}
-                      {e?.note && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber ring-1 ring-black/60" />}
-                      <span className="absolute inset-0 group-hover:shadow-[inset_0_0_0_2px_#fff]" />
-                    </button>
-                  );
-                })}
-                {cards.map((c) => (
-                  <button key={c.name} type="button" onClick={() => onSeek(c.t0)} aria-label={`${c.name} card at ${clock(c.t0)}`}
-                    className="@container absolute inset-y-0 overflow-hidden bg-lane p-0 text-left text-ink-muted hover:text-ink"
-                    style={{ left: pct(c.t0), width: pct(c.t1 - c.t0) }}>
-                    <span className="hidden px-[5px] py-1 font-mono text-[11px] font-medium @min-[30px]:block">{c.name}</span>
-                  </button>
-                ))}
-              </div>
-              {/* frame marks, on the bar's top edge */}
-              {marks.map((m, i) => (
-                <button key={`${m.sid}-${m.frame}-${i}`} type="button" title={`${m.sid} · frame ${m.frame}: ${m.note}`}
-                  onClick={() => onSeek((m.frame + 0.25) / view.fps)}
-                  className="absolute top-0 z-10 -ml-[5px] h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent border-t-cinnabar"
-                  style={{ left: pct(m.frame / view.fps) }} />
+            {/* ruler */}
+            <div className="relative h-5 cursor-pointer border-b border-hairline bg-canvas" onClick={seekAt}>
+              {ticks.map((x) => (
+                <span key={x} className="absolute top-0 h-full border-l border-hairline pl-1 font-mono text-[9px] leading-5 text-ink-faint"
+                  style={{ left: pct(x) }}>
+                  {clock(x).replace(/\.0$/, '')}
+                </span>
               ))}
             </div>
+            {/* acts */}
+            <div className="relative h-6 border-b border-hairline">
+              {view.acts.map((a, i) => (
+                <button key={a.id} type="button" onClick={() => onSeek(a.start)}
+                  className={cx('absolute top-0 h-full overflow-hidden truncate border-r border-white px-1.5 text-left text-[11px] leading-6',
+                    i % 2 ? 'bg-muted text-ink-muted' : 'bg-lane text-ink')}
+                  style={{ left: pct(a.start), width: pct(a.end - a.start) }} title={`${a.zh} ${a.en}`}>
+                  {a.zh || a.en}
+                </button>
+              ))}
+            </div>
+            {/* shots (V1): each one's key frame, side by side like a handscroll */}
+            <div className={cx('relative h-14', tracks && 'border-b border-hairline')}>
+              {view.shots.map((s) => {
+                const e = edits.shots[s.id];
+                const v = e?.verdict ? VERDICT_STYLE[e.verdict] : null;
+                const on = current === s.id;
+                const still = s.stills[0];
+                return (
+                  <button key={s.id} type="button" onClick={() => onSeek(s.start)}
+                    onDoubleClick={onOpenShot ? () => onOpenShot(s.id) : undefined}
+                    aria-label={`${s.id} · ${clock(s.start)} · ${s.dur.toFixed(2)} s${s.line.zh ? ` · ${s.line.zh}` : ''}`}
+                    className={cx('@container absolute top-1 bottom-1 overflow-hidden rounded-[2px] text-[9px] font-medium leading-none',
+                      still ? 'bg-black text-white' : 'border border-hairline bg-surface text-ink-muted hover:bg-muted')}
+                    style={{ left: pct(s.start), width: `calc(${pct(s.dur)} - 1px)` }}>
+                    {still && <img src={media(still.url)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
+                    {/* the shot's name only where it fits whole: a cut-off "P." says nothing */}
+                    <span className={cx('relative hidden px-0.5 pt-1 @min-[24px]:block', still && '[text-shadow:0_1px_2px_rgba(0,0,0,.9)]')}>{s.id}</span>
+                    {v && <span className={cx('absolute bottom-0 left-0 right-0 h-1', v.dot)} />}
+                    {e?.note && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber ring-1 ring-black/60" />}
+                    {on && <span className="absolute inset-0 rounded-[2px] ring-2 ring-inset ring-ink" />}
+                  </button>
+                );
+              })}
+            </div>
             {tracks && <Lanes view={view} edits={edits} heard={heard} music={music} musicH={musicH} pct={pct} onSeek={onSeek} onOpenItem={onOpenItem} />}
+            {/* marks */}
+            {marks.map((m, i) => (
+              <button key={`${m.sid}-${m.frame}-${i}`} type="button" title={`${m.sid} · frame ${m.frame}: ${m.note}`}
+                onClick={() => onSeek((m.frame + 0.25) / view.fps)}
+                className="absolute top-5 z-10 -ml-[5px] h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent border-t-cinnabar"
+                style={{ left: pct(m.frame / view.fps) }} />
+            ))}
             {/* playhead */}
-            <div className="pointer-events-none absolute top-0 bottom-0 z-20 -ml-px w-0.5 bg-cinnabar shadow-[0_0_0_1px_rgba(255,255,255,.7)]"
-              style={{ left: pct(t) }} />
+            <div className="pointer-events-none absolute top-0 bottom-0 z-20 w-px bg-cinnabar" style={{ left: pct(t) }}>
+              <div className="-ml-[4px] h-2 w-[9px] rounded-b-sm bg-cinnabar" />
+            </div>
           </div>
         </div>
       </div>
-      {/* the scale: where the film starts, what it holds, how long it is */}
-      {!tracks && (
-        <div className="mt-1 flex justify-between gap-3 font-mono text-[11px] text-ink-muted">
-          <span>0:00</span>
-          <span className="truncate">{view.shots.length} shots · {view.acts.length} acts · {view.fps} fps</span>
-          <span>{clock(D)}</span>
-        </div>
+      {tracks && (
+        <p className="border-t border-hairline px-3 py-1 text-[11px] text-ink-faint">
+          Click a clip to go to it, double-click to open it.
+        </p>
       )}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
-        {lead}
-        <span className="ml-auto flex items-center gap-1">
-          <button type="button" aria-expanded={tracks} onClick={flip} title="The picture, dialogue, music and titles as tracks"
-            className={cx('inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 hover:bg-muted', tracks && 'font-semibold text-ink')}>
-            {tracks ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Tracks
-          </button>
-          {tracks && (
-            <>
-              <Export view={view} edits={edits} heard={heard} />
-              <span className="mx-1 h-4 w-px bg-hairline" />
-              <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-40" disabled={zoom <= 1}
-                onClick={() => setZoom(Math.max(1, zoom / 2))} title="Zoom out">
-                <ZoomOut size={14} />
-              </button>
-              <span className="w-8 text-center font-mono">{zoom}×</span>
-              <button type="button" className="rounded p-1 hover:bg-muted disabled:opacity-40" disabled={zoom >= 16}
-                onClick={() => setZoom(Math.min(16, zoom * 2))} title="Zoom in">
-                <ZoomIn size={14} />
-              </button>
-            </>
-          )}
-        </span>
-      </div>
-      {peek && <Peek {...peek} act={actOf.get(peek.s.act)} />}
+      {peek && <Peek {...peek} />}
     </div>
   );
 }
 
 /** The shot under the pointer, larger, above the strip: its key frame, its place in the film and its line. */
-function Peek({ s, x, w, act }: { s: Shot; x: number; w: number; act?: string }) {
+function Peek({ s, x, w }: { s: Shot; x: number; w: number }) {
   const W = 208;
   const still = s.stills[0];
   return (
@@ -235,8 +203,8 @@ function Peek({ s, x, w, act }: { s: Shot; x: number; w: number; act?: string })
       {still ? <img src={media(still.url)} alt="" className="aspect-video w-full rounded-sm bg-black object-cover" />
         : <div className="grid aspect-video w-full place-items-center rounded-sm bg-surface text-[11px] text-ink-faint">No key frame</div>}
       <div className="flex items-baseline justify-between gap-2 px-0.5 pt-1 text-[11px]">
-        <span className="truncate"><span className="font-semibold text-ink">{s.id}</span>{act && <span className="ml-1.5 text-ink-muted">{act}</span>}</span>
-        <span className="shrink-0 font-mono text-ink-muted">{clock(s.start)} · {s.dur.toFixed(1)} s</span>
+        <span className="font-semibold text-ink">{s.id}</span>
+        <span className="font-mono text-ink-muted">{clock(s.start)} · {s.dur.toFixed(1)} s</span>
       </div>
       {(s.line.zh || s.line.en) && <div className="truncate px-0.5 pb-0.5 font-display text-[12px] text-ink">{s.line.zh || s.line.en}</div>}
     </div>
