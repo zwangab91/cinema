@@ -100,7 +100,9 @@ part of it. One is what the route costs. The other is how long a clip or cue has
 can be trimmed without anything being made again. Instead every take is measured against the cut when it is
 accepted and whenever its state is looked at (`unfit` when it no longer covers its place). A length is said when a
 request is sent: the seconds a clip is asked for, and, for a music route that takes its length in words, the
-sentence "About N seconds long." after the prompt.
+sentence "About N seconds long." after the prompt. Where a clip's first frames jump from the key frame to the
+model's own picture, the shot's `clip_in` (a number of frames) makes the edit start the clip that many frames in;
+like a trim, it belongs to the cut, not to the request.
 
 ## Commands
 

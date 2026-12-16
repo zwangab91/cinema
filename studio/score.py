@@ -193,7 +193,7 @@ def pick(film, threads=3):
         shutil.copyfile(wd / "takes" / rows[0]["take"], wd / f"{c['id']}.wav")
         report[c["id"]] = rows
         for r in rows:
-            print(c["id"], "*" if r is rows[0] else " ", r["take"], {k: r[k] for k in ("score", "chinese", "hears", "off_style", "worst", "sung_max", "cue_fit", "mood", "feels", "rms_db")}, flush=True)
+            print(c["id"], "*" if r is rows[0] else " ", r["take"], {k: r.get(k) for k in ("score", "chinese", "hears", "off_style", "worst", "sung_max", "cue_fit", "mood", "feels", "rms_db")}, flush=True)
     (wd / "score.json").write_text(json.dumps(report, indent=1))
     return report
 

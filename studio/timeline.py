@@ -85,6 +85,8 @@ def build(film):
         x = XFADE.get(trans, 0.0)
         shot = dict(id=s["id"], act=s["act"], start=q(t), dur=dur, trans=trans, xfade=x, head=x / 2, tail=0.0,
                     fade=list(FADE_FROM[trans]) if trans in FADE_FROM else None, out_fade=None)
+        if s.get("clip_in"):  # the clip starts this many frames in (studio.edit); absent, from its first frame
+            shot["clip_in"] = int(s["clip_in"])
         if tl["shots"] and x:
             tl["shots"][-1]["tail"] = x / 2
         if tl["shots"] and trans in DIP_OUT and not tl["shots"][-1]["out_fade"]:
