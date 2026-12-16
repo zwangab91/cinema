@@ -24,7 +24,8 @@ What is kept, for a film made here (`collect`): the film on paper (film.py and i
 the small JSON the steps write and the text files of the work folder's notes/ are records, held as text in the
 version; key frames, depth, flow, voice, score, acted faces, clips and the notes' pictures are files; the mix and the
 rendered film are renders. Everything else in the work folder is scratch
-(caches, previews, check images) and is never saved; `plan` lists it, so nothing is skipped silently.
+(caches, previews, check images) and is never saved; `plan` lists it, and `save` names every scratch file it passes
+over, so nothing is skipped silently.
 
 Nothing is ever deleted or overwritten outside renders/: the code has no delete, every file and version is written
 create-only, and the store's service account could not do otherwise (scripts/setup_storage.sh).
@@ -79,13 +80,20 @@ WORK_RECORDS = ("timeline.json", "stills/prompts.json", "stills/accepted.json", 
                 # the takes a person chose (the studio site's picks), which win over the automatic ranking
                 "voice/choices.json", "score/choices.json",
                 # which models were asked for what, and what it cost (docs/MODELS.md)
-                "production.json", "journal/attempts.json", "journal/spend.json", "journal/accepted.json")
+                "production.json", "journal/attempts.json", "journal/spend.json", "journal/accepted.json",
+                # what was done to a clip after it was accepted (studio.mend, studio.restore): the journal reads these
+                # to take the mended or restored clip as the accepted one, and they are the only record of it
+                "clips/mended.json", "clips/restored.json")
 MEDIA = ("stills/*.png", "stills/old/*.png", "depth/*.npz", "flow/*.npy", "voice/raw/*.wav", "voice/parts/*.wav",
          "score/*.wav", "score/takes/*.wav", "face/*.npy", "face/*.json", "face/*.jpg", "clips/*.mp4",
          # takes set aside when another was put in their place, and what providers returned, as it came
          "voice/raw/old/*.wav", "score/takes/old/*.wav", "clips/old/*.mp4", "journal/media/*",
          "journal/receipts/*.json", "journal/handoffs/*.json", "journal/conditioning/*.mp3",
-         "journal/conditioning/*.json", "journal/answers/*.json", "journal/answers/*.sse")
+         "journal/conditioning/*.json", "journal/answers/*.json", "journal/answers/*.sse",
+         # a handoff's files in its own folder (journal/handoffs/<kind>/...), voice lines set aside, frames imported
+         # from elsewhere, the cast's pictures a film names (LIBAI_PICTURE), and the mouth curves of acted clips
+         "journal/handoffs/*/*", "voice/parts/old/*.wav", "stills/imported/*.png", "stills/imported/*.jpg",
+         "cast/*.png", "cast/*.jpg", "cast/*.webp", "clips/*.npy")
 # The journal is never written over by a version's: it is merged (journal.merge), so that what was sent from this
 # folder, and what was set aside for it, stays on record whichever version is loaded.
 JOURNAL = {f"{journal.FOLDER}/{name}": name for name, _ in journal.MERGED}
@@ -209,7 +217,7 @@ def _match(rel: str, patterns) -> bool:
     d, _, name = rel.rpartition("/")
     for p in patterns:
         pd, _, pn = p.rpartition("/")
-        if d == pd and fnmatch.fnmatchcase(name, pn):
+        if (d == pd or (any(c in pd for c in "*?[") and fnmatch.fnmatchcase(d, pd))) and fnmatch.fnmatchcase(name, pn):
             return True
     return False
 
@@ -935,10 +943,13 @@ def main(argv=None, store: Store | None = None) -> int:
         area, film, version = parse_ref(a.ref)
         if a.cmd == "save":
             plan, _ = _plan_of(a, film)
-            for rel, _size in plan.scratch:  # a film in out/ that is not the cut: said, so it is never left out unseen
-                if rel.startswith("out/") and rel.count("/") == 1 and rel.lower().endswith((".mp4", ".mov", ".webm")) \
-                        and not rel.endswith("_picture.mp4"):
+            for rel, size in plan.scratch:  # every file passed over is said, so nothing is left out unseen
+                if rel in TEMP or rel.endswith("_picture.mp4") or "_picture_parts/" in rel:
+                    continue    # the edit's and the mix's own intermediate files, gone once they are done
+                if rel.startswith("out/") and rel.count("/") == 1 and rel.lower().endswith((".mp4", ".mov", ".webm")):
                     print(f"[store] not saved: {rel} (not the film's cut; --render {rel} keeps it)", file=sys.stderr)
+                else:
+                    print(f"[store] not saved: {rel} ({size:,} bytes, scratch)", file=sys.stderr)
             start = None
             if a.start:
                 sa, sf, sv = parse_ref(a.start)
