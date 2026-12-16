@@ -312,8 +312,9 @@ The site is built like Paperwing's:
 Production deploys from `main`, so these steps start once this work is merged there.
 
 1. **Create the Vercel project.** In the Vercel team that should own it (Paperwing's is `ztw`), choose Add New →
-   Project → import `zwangab91/cinema`. Name it `cinema-studio` and leave the framework as Other: `vercel.json` sets
-   the build.
+   Project → import `zwangab91/cinema`. Name it `cinema-studio`. Vercel finds two apps (`api`, `studio/ui`) and offers
+   the Services preset: set Application Preset to Other instead, and import the whole repository rather than either
+   folder ("Import single project"). `vercel.json` at the top sets the build, the function and the routes.
 
    If `cinema` is not in the Import Git Repository list, the Vercel GitHub App was given only some repositories. Do
    not paste the repository's address instead: that opens a "Cloning from GitHub" page, which makes a new copy of the
