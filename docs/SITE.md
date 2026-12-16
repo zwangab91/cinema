@@ -326,21 +326,24 @@ Production deploys from `main`, so these steps start once this work is merged th
    - `STUDIO_SESSION_SECRET`: the output of `openssl rand -hex 32`
    - optionally `STUDIO_VIEW_PASSWORD` and `STUDIO_READ_TOKEN`
 3. **Let it reach the bucket without a key.** Settings → Security → turn on Secure Backend Access with OIDC Federation
-   (Team issuer mode). Then, in Google Cloud Shell, signed in as the project's owner, run:
+   (Team issuer mode). Then, in Google Cloud Shell, signed in as the project's owner, run this with `STUDIO_ORIGIN` set
+   to the site's production address (Settings → Domains). `cinema-studio.vercel.app` belongs to another Vercel
+   account, so Vercel gave this project an address with a suffix:
 
    ```bash
-   VERCEL_TEAM=ztw VERCEL_PROJECT=cinema-studio bash <(curl -fsSL https://raw.githubusercontent.com/zwangab91/cinema/main/scripts/setup_site.sh)
+   STUDIO_ORIGIN=https://<the production domain> VERCEL_TEAM=ztw VERCEL_PROJECT=cinema-studio bash <(curl -fsSL https://raw.githubusercontent.com/zwangab91/cinema/main/scripts/setup_site.sh)
    ```
 
    It makes the pool `cinema`, whose provider `vercel` trusts only that project's production deployments. It lets the
    bucket's account (`cinema-store`) be used by them and sign its own links, and it allows the site's address in the
    bucket's CORS. It touches nothing of storyvid's. `studio/store.json` already names the pool.
-4. **Redeploy** (Deployments → … → Redeploy) so the variables apply, and open `https://cinema-studio.vercel.app/`.
+4. **Redeploy** (Deployments → … → Redeploy) so the variables apply, and open the production address.
 
 5. **Optional: run retakes from the site.** Follow `docs/CLOUD_RUN.md` (one setup script in Cloud Shell, the two
    provider keys pasted when it asks, and one line added to `studio/store.json`). Until then the Queue shows the
    command to run on a machine with the studio.
 
 If the project or team name differs, pass it to `setup_site.sh` (`VERCEL_TEAM`, `VERCEL_PROJECT`, `STUDIO_ORIGIN`).
-The site's error then names what to fix. For example, "Google's token exchange refused this identity" means step 3 is
-missing or names another project.
+The site's error then names what to fix. For example, "Google's token exchange refused this identity: HTTP 400:
+invalid_target" means the pool or its provider does not exist yet (step 3 not run); with invalid_grant instead, the
+provider exists but names another team, project or issuer mode.
