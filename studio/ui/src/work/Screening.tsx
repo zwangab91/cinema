@@ -1,6 +1,7 @@
 // The Screening Room: a render of the film, stepped frame by frame, with the shot on screen, its notes, and marks on
-// single frames of the film. The picture is the render or, where there is none yet or when asked, the animatic (the
-// key frames held, with the dialogue and the music: Animatic.tsx); Compare puts another render with it (Compare.tsx).
+// single frames of the film. The picture is the render, or, while the version has none (its clips not all made or not yet
+// cut together), the animatic: the key frames held, with the dialogue and the music (Animatic.tsx). Compare puts another
+// render with it (Compare.tsx).
 import { ArrowUpRight, ImageOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
@@ -12,7 +13,6 @@ import { AnimaticStage } from './Animatic';
 import { DrawOver } from './DrawOver';
 import { ReviewStep } from './Review';
 import { useCompare } from './Compare';
-import { Tabs } from './kit';
 import { frameOf, seekFrame, useFrameClock, useStepKeys, VideoStage } from './player';
 import { ShotNotes } from './ShotNotes';
 import type { Takes } from './takes';
@@ -32,20 +32,13 @@ interface Props {
   onOpenItem?: (stage: Stage, id: string) => void; // a line or a cue, in Sound
 }
 
-const PICTURES = [
-  { id: 'render', label: 'Render' },
-  { id: 'animatic', label: 'Animatic' },
-] as const;
-type Picture = (typeof PICTURES)[number]['id'];
 
 export function Screening({ view, edits, editable, update, startAt, onOpenShot, onTime, takes, onOpenItem }: Props) {
   const videos = view.renders.filter((r) => r.kind === 'video');
-  const audios = view.renders.filter((r) => r.kind === 'audio');
   const [pick, setPick] = useState(() => videos[0]?.key || '');
   const render = videos.find((r) => r.key === pick) || videos[0];
   const boards = view.shots.some((s) => s.stills.length > 0);
-  const [want, setWant] = useState<Picture>('render');
-  const animatic = boards && (!render || want === 'animatic');
+  const animatic = boards && !render; // the render once there is one; until then, the animatic
   const ref = useRef<HTMLVideoElement>(null);
   const head = useMemo(() => new Playhead(view.duration, view.fps), [view.duration, view.fps]);
   useEffect(() => () => head.pause(), [head]);
@@ -73,24 +66,6 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
   useEffect(() => {
     if (!c.playing) onTime?.(c.t);
   }, [c.t, c.playing, onTime]);
-
-  // the render and the animatic open on the same frame when switched
-  const carry = useRef<number | null>(null);
-  const choose = (p: Picture) => {
-    if ((p === 'animatic') === animatic) return;
-    carry.current = c.t;
-    master.current?.pause();
-    setWant(p);
-  };
-  useEffect(() => {
-    const v = master.current;
-    const t = carry.current;
-    if (!v || t == null) return;
-    carry.current = null;
-    const go = () => seekFrame(v, frameOf(t, view.fps), view.fps);
-    if (v.readyState >= 1) go();
-    else v.addEventListener('loadedmetadata', go, { once: true });
-  }, [master, view.fps]);
 
   const seek = (t: number) => master.current && seekFrame(master.current, frameOf(t, view.fps), view.fps);
   const step = (n: number) => {
@@ -168,10 +143,9 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
       <div className="min-w-0 space-y-2 xl:col-start-1 xl:row-start-1">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          {render && boards && <Tabs label="Picture" items={PICTURES} on={animatic ? 'animatic' : 'render'} onPick={choose} />}
-          {render && !animatic && (
+          {render && (
             <>
-              {!boards && <span className="text-ink-faint">Render</span>}
+              <span className="text-ink-faint">Render</span>
               {videos.length > 1 ? videos.map((r) => (
                 <button key={r.key} type="button" onClick={() => setPick(r.key)} title={`${r.key} · ${bytes(r.bytes)}`}
                   className={cx('max-w-[260px] truncate rounded-full border px-2.5 py-1 font-code text-[11px]',
@@ -184,8 +158,8 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
           )}
           {animatic && (
             <span className="text-ink-muted">
-              {render ? 'The key frames held for each shot, with the dialogue and the music: the cut before its clips.'
-                : 'No render of this version yet: its key frames, held for each shot, with the dialogue and the music.'}
+              No render of this version yet, so this is its animatic: each shot&rsquo;s key frame held for its length, with the
+              dialogue and the music. The render plays here once the clips are made and cut together.
             </span>
           )}
         </div>
@@ -200,7 +174,7 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
           lead={<ReviewStep view={view} edits={edits} takes={takes} current={shot} onGo={(t) => { master.current?.pause(); seek(t); }} />} />
       </div>
       {shot && (
-        <aside className="space-y-3 rounded-lg border border-hairline bg-surface p-3 xl:sticky xl:top-[60px] xl:col-start-2 xl:row-span-2 xl:row-start-1">
+        <aside className="space-y-3 rounded-lg border border-hairline bg-surface p-3 xl:sticky xl:top-[60px] xl:col-start-2 xl:row-start-1">
           <div className="flex items-baseline justify-between gap-2">
             <button type="button" onClick={() => onOpenShot(shot.id)} title={`Open ${shot.id}: its key frames, clip, voice and takes`}
               className="group inline-flex items-center gap-1 font-display text-lg font-semibold hover:text-cinnabar">
@@ -223,21 +197,6 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
               onJump={(m) => (m.where === 'film' ? seek((m.frame + 0.25) / view.fps) : onOpenShot(shot.id))} />
           </div>
         </aside>
-      )}
-      {audios.length > 0 && (
-        <div className="min-w-0 xl:col-start-1 xl:row-start-2">
-          <div className="rounded-lg border border-hairline bg-surface p-3">
-            <div className="mb-2 text-[12px] font-semibold text-ink-muted">Sound renders</div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {audios.map((a) => (
-                <div key={a.key}>
-                  <div className="mb-1 font-code text-[11px] text-ink-muted">{a.name} · {bytes(a.bytes)}</div>
-                  <audio controls preload="none" src={media(a.url)} className="w-full" />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

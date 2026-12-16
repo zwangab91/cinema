@@ -36,7 +36,7 @@ place in Google Cloud is always in view.
   | **03 Key frames** | one row per shot: the prompt sent, once (the shot's own text from 01 in full, the look from 02 folded until opened, then greyed), what was sent with it (sheets, an edited frame), the model and cost → the key frame (and second poses); or a contact sheet | 01's picture text, 02's look and sheets | `62/62 frames` |
   | **04 Clips** | one row per shot: the key frame as first frame, the length (from 05), the prompt sent (as in 03: the motion text and camera from 01, the look from 02), the model → the clip; or a grid | 03's frame, 01's motion text, 05's length | `62/62 clips` |
   | **05 Sound** | **Voice**, **Music**, **Subtitles**: every line, with the key frame of the shot it is heard in, heard alone with the transcription's verdict on each take; every cue (with the key frame of the shot it starts over) on a lane of the cut, played with the picture at its fades and level, and the **cue sheet** as CSV; the subtitles checked for reading speed (Chinese 9, English 20 characters a second), time on screen (0.83–7 s) and line length, with an `.srt` download | 01's lines and cues | `25/25 lines · 11 cues` |
-  | **06 Watch** | **The film**: a render, stepped frame by frame, with the strip of the cut, Compare, Animatic, Tracks and Export (below). **Scene reel**: the shot tracker, one row per shot with the state of its key frame, clip, voice, music and cast | everything above | `Playable · 11:31` |
+  | **06 Watch** | **The film**: its render, stepped frame by frame (its animatic while it has none), with the strip of the cut, Compare, Tracks and Export (below). **Scene reel**: the shot tracker, one row per shot with the state of its key frame, clip, voice, music and cast | everything above | `Playable · 11:31` |
 
   Each step's head says what the step is for, then one line: the steps it is made from, the model, what it makes and
   the steps that use it. **Files and requests** opens it (folded at first; remembered per step in the browser): each
@@ -55,8 +55,9 @@ place in Google Cloud is always in view.
     frame marks. **Mark frame** in the marks (or `M`) marks the frame on screen; on a marked frame, paused, a note can be
     **drawn on the picture** (the same on a shot's clip).
     **Compare** puts a second picture beside it, or under a wipe: another render of this version or the same render of
-    another version. **Animatic** plays each shot's key frame for the shot's length with the dialogue, the music and
-    the titles. **Tracks** opens the strip into an editor's timeline and **Export** writes the cut as an EDL
+    another version. A version with no render yet plays as its **animatic** instead, without a switch: each shot's key
+    frame held for the shot's length with the dialogue, the music and the titles. The sound stems (voice, music,
+    effects, ambience, mix) are not played here, since the render carries the mix: Files lists them to download. **Tracks** opens the strip into an editor's timeline and **Export** writes the cut as an EDL
     (CMX 3600, picture only) or an OpenTimelineIO file.
   - **A shot's page** (from any shot): its key frames (prompt as sent and as written, model, cost, references), its
     verdict, note and marks beside them (under the key frame on a narrower screen), the takes set aside, the clip stepped frame by frame, its **colour grade**, the voice parts heard in it and the shot on
