@@ -141,12 +141,13 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
                   <button key={s.id} type="button" onClick={() => onSeek(s.start)}
                     onDoubleClick={tracks && onOpenShot ? () => onOpenShot(s.id) : undefined}
                     title={`${s.id} · ${clock(s.start)} · ${s.dur.toFixed(2)} s${s.line.zh ? ` · ${s.line.zh}` : ''}`}
-                    className={cx('absolute top-1 bottom-1 overflow-hidden rounded-[3px] border text-[9px] font-medium leading-none',
+                    className={cx('@container absolute top-1 bottom-1 overflow-hidden rounded-[3px] border text-[9px] font-medium leading-none',
                       on ? 'border-ink bg-ink text-canvas' : tracks && v ? v.chip : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
                       thumb && on && 'ring-2 ring-inset ring-cinnabar')}
                     style={{ left: pct(s.start), width: `calc(${pct(s.dur)} - 1px)` }}>
                     {thumb && <img src={media(thumb.url)} alt="" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
-                    <span className={cx('relative block truncate px-0.5 pt-1', thumb && 'text-white [text-shadow:0_1px_2px_rgba(0,0,0,.9)]')}>{s.id}</span>
+                    {/* the shot's name only where it fits whole: a cut-off "P." says nothing */}
+                    <span className={cx('relative hidden px-0.5 pt-1 @min-[24px]:block', thumb && 'text-white [text-shadow:0_1px_2px_rgba(0,0,0,.9)]')}>{s.id}</span>
                     {v && <span className={cx('absolute bottom-0 left-0 right-0 h-1', v.dot)} />}
                     {e?.note && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber" />}
                   </button>

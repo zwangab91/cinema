@@ -163,8 +163,8 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
   const label = shot ? `${shot.id} · +${inShot.toFixed(2)} s · shot frame ${frameOf(inShot, view.fps)}` : undefined;
 
   return (
-    // wide: the picture and the cut on the left, the shot on screen and its notes beside them; narrower: the shot and
-    // its notes come right under the picture, before the cut
+    // wide: the picture with the strip of the cut right under it on the left, the shot on screen and its notes beside
+    // them; narrower: the shot and its notes come under the strip
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
       <div className="min-w-0 space-y-2 xl:col-start-1 xl:row-start-1">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
@@ -195,6 +195,8 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
         ) : (
           <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} onStep={step} label={label} picture={picture} />
         )}
+        <Timeline view={view} edits={edits} t={c.t} current={shot?.id || null} onSeek={seek} takes={takes}
+          onOpenShot={onOpenShot} onOpenItem={onOpenItem} />
       </div>
       {shot && (
         <aside className="space-y-3 rounded-lg border border-hairline bg-surface p-3 xl:sticky xl:top-[60px] xl:col-start-2 xl:row-span-2 xl:row-start-1">
@@ -233,8 +235,6 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
       <div className="min-w-0 space-y-3 xl:col-start-1 xl:row-start-2">
         <ReviewBar view={view} edits={edits} takes={takes} current={shot}
           onGo={(t) => { master.current?.pause(); seek(t); }} />
-        <Timeline view={view} edits={edits} t={c.t} current={shot?.id || null} onSeek={seek} takes={takes}
-          onOpenShot={onOpenShot} onOpenItem={onOpenItem} />
         {audios.length > 0 && (
           <div className="rounded-lg border border-hairline bg-surface p-3">
             <div className="mb-2 text-[12px] font-semibold text-ink-muted">Sound renders</div>

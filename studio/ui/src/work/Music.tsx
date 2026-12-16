@@ -8,7 +8,7 @@ import { media } from '../api';
 import type { Cue, CueEdits, CueTake, Edits, FilmView, Media } from '../types';
 import { clock, cx, setItem, usd, VERDICT_STYLE, when } from '../util';
 import { Facts, ItemCard, statusOf } from './ItemCard';
-import { Chip, Empty, Prompt, Review, UseTake } from './kit';
+import { Chip, Empty, Prompt, Review, ShotThumb, UseTake } from './kit';
 import type { StageProps } from './stage';
 import { AudioTake, TakeRefs } from './TakeRefs';
 import { reusedTake, takeFrom, useTakesOnOpen, type Takes } from './takes';
@@ -215,8 +215,10 @@ function CueLane({ view, spans, parts, edits, sel, head, onCue, onSeek }: {
 }
 
 function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: Heard | null; onAudition: (h: Heard) => void }) {
-  const { view, edits, editable, update, takes } = p;
+  const { view, edits, editable, update, takes, openShot } = p;
   const e = edits.cues[c.id];
+  // the shots it plays over, from the one it starts in
+  const under = view.shots.filter((s) => s.start + s.dur > c.t0 + 1e-3 && s.start < c.t1 - 1e-3).map((s) => s.id);
   const set = (patch: Partial<CueEdits>) => update((x) => setItem(x, 'cues', c.id, patch));
   const chosen = c.takes.find((t) => t.chosen) || c.takes[0];
   const refs = takes.of(`music:${c.id}`);
@@ -243,6 +245,7 @@ function CueCard({ c, p, heard, onAudition }: { c: Cue; p: StageProps; heard: He
   );
   return (
     <ItemCard edits={edits} layout="row" view={view} editable={editable} update={update}
+      thumb={<ShotThumb view={view} ids={under} onOpen={openShot} />}
       title={<>
         <span className="font-mono text-[13px] font-semibold">{c.id}</span>
         {c.mood && <span className="text-[13px]">{c.mood}</span>}

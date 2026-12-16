@@ -1,7 +1,8 @@
 // Small pieces the stage pages share: the page head, chips, a verdict, a note, "Use this take", empty states.
 import { Check, CornerUpLeft } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { Verdict } from '../types';
+import { media } from '../api';
+import type { FilmView, Verdict } from '../types';
 import { cx, VERDICT_STYLE } from '../util';
 
 export function PageHead({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
@@ -195,6 +196,22 @@ export function SentPrompt({ sent, story, what, rewritten, empty }: {
       {sent && !parts && <p className={cx('text-ink', !open && 'line-clamp-3')}>{sent}</p>}
       {rewritten && <p className="text-[11px] text-amber">Rewritten since: the next retake sends the new text (01 Story)</p>}
     </div>
+  );
+}
+
+/** The key frame of the first of some shots (where a line or a cue is heard), its name on it, "+N" for the rest;
+ *  it opens that shot. */
+export function ShotThumb({ view, ids, onOpen }: { view: FilmView; ids: string[]; onOpen: (id: string) => void }) {
+  const first = ids.length ? view.shots.find((s) => s.id === ids[0]) : undefined;
+  if (!first) return <span className="flex aspect-video w-28 items-center justify-center rounded bg-muted text-[11px] text-ink-faint">not in the cut</span>;
+  const still = first.stills[0];
+  return (
+    <button type="button" onClick={() => onOpen(first.id)} title={`Open ${ids.length > 1 ? `${first.id} (heard over ${ids.join(', ')})` : first.id}`}
+      className="relative block aspect-video w-28 overflow-hidden rounded bg-muted hover:ring-1 hover:ring-ink-muted">
+      {still && <img src={media(still.url)} alt="" loading="lazy" className="h-full w-full object-cover" />}
+      <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 font-mono text-[11px] text-white">{first.id}</span>
+      {ids.length > 1 && <span className="absolute right-1 top-1 rounded bg-black/70 px-1 font-mono text-[11px] text-white">+{ids.length - 1}</span>}
+    </button>
   );
 }
 

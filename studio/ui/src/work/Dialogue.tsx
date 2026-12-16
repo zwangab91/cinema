@@ -4,9 +4,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { media } from '../api';
 import type { FilmView, ItemEdits, VoiceLine, VoiceTake } from '../types';
-import { clock, setItem, usd, when } from '../util';
+import { clock, setItem, shotAt, usd, when } from '../util';
 import { Facts, ItemCard, statusOf } from './ItemCard';
-import { Chip, Empty, Review, UseTake } from './kit';
+import { Chip, Empty, Review, ShotThumb, UseTake } from './kit';
 import type { StageProps } from './stage';
 import { AudioTake, TakeRefs } from './TakeRefs';
 import { reusedTake, takeFrom, useTakesOnOpen } from './takes';
@@ -83,8 +83,12 @@ function LineCard({ l, p }: { l: VoiceLine; p: StageProps }) {
   const isUsed = (key: string) => !e?.pick && key === used;
   const speaker = view.cast.find((c) => c.id === l.speaker);
   const own = new Set(l.takes.flatMap((t) => [t.key, t.url]));
+  // the shots it is heard over, in the order of the cut
+  const heardIn = [...new Set(l.parts.slice().sort((a, b) => a.t - b.t)
+    .map((x) => x.shot || shotAt(view.shots, x.t)?.id).filter((x): x is string => !!x))];
   return (
     <ItemCard edits={edits} layout="row" view={view} editable={editable} update={update}
+      thumb={<ShotThumb view={view} ids={heardIn} onOpen={openShot} />}
       title={<>
         <span className="font-mono text-[12px] font-semibold">{l.id}</span>
         <span className="text-[12px] text-ink-muted">{speaker?.name || l.speaker}</span>

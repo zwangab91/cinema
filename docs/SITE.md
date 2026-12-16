@@ -35,7 +35,7 @@ place in Google Cloud is always in view.
   | **02 Cast & Look** | each character's reference sheet, the key frames drawn from it, the shots tagged to use it, its lines; the texts every prompt is wrapped in, each saying which prompt it goes into (or that nothing sends it); the **colour script**; the grades as a `.ccc` collection | 01's character texts | `1/3 sheets` |
   | **03 Key frames** | one row per shot: the prompt sent, once (the shot's own text from 01 in full, the look from 02 folded until opened, then greyed), what was sent with it (sheets, an edited frame), the model and cost → the key frame (and second poses); or a contact sheet | 01's picture text, 02's look and sheets | `62/62 frames` |
   | **04 Clips** | one row per shot: the key frame as first frame, the length (from 05), the prompt sent (as in 03: the motion text and camera from 01, the look from 02), the model → the clip; or a grid | 03's frame, 01's motion text, 05's length | `62/62 clips` |
-  | **05 Sound** | **Voice**, **Music**, **Subtitles**: every line heard alone with the transcription's verdict on each take; every cue on a lane of the cut, played with the picture at its fades and level, and the **cue sheet** as CSV; the subtitles checked for reading speed (Chinese 9, English 20 characters a second), time on screen (0.83–7 s) and line length, with an `.srt` download | 01's lines and cues | `25/25 lines · 11 cues` |
+  | **05 Sound** | **Voice**, **Music**, **Subtitles**: every line, with the key frame of the shot it is heard in, heard alone with the transcription's verdict on each take; every cue (with the key frame of the shot it starts over) on a lane of the cut, played with the picture at its fades and level, and the **cue sheet** as CSV; the subtitles checked for reading speed (Chinese 9, English 20 characters a second), time on screen (0.83–7 s) and line length, with an `.srt` download | 01's lines and cues | `25/25 lines · 11 cues` |
   | **06 Watch** | **The film**: a render, stepped frame by frame, with the strip of the cut, Compare, Animatic, Review, Tracks and Export (below). **Scene reel**: the shot tracker, one row per shot with the state of its key frame, clip, voice, music and cast | everything above | `Playable · 11:31` |
 
   Each step's head says what the step is for, then one line: the steps it is made from, the model, what it makes and
@@ -46,9 +46,9 @@ place in Google Cloud is always in view.
   model, cost, notes). A shot that has no key frame or clip in the version shows that in its row.
 
   - **06 Watch**, in more detail: ← → one frame, Shift ± one second, space plays, `[` `]` the shot before or after,
-    with the timecode, the film's frame number, the shot on screen and the frame within it. Below is a strip of the cut
-    (acts, shots coloured by verdict, frame marks, the playhead), zoomable to 16×. Beside the picture (under it on a
-    screen narrower than 1280 px, before the strip) is the shot on screen: its line, **Mark frame**, its verdict, note
+    with the timecode, the film's frame number, the shot on screen and the frame within it. Right under it is a strip of the cut
+    (acts, shots coloured by verdict, frame marks, the playhead), zoomable to 16×. Beside the picture (under the strip on a
+    screen narrower than 1280 px) is the shot on screen: its line, **Mark frame**, its verdict, note
     and marks. `M`
     marks the frame; on a marked frame, paused, a note can be **drawn on the picture** (the same on a shot's clip).
     **Compare** puts a second picture beside it, or under a wipe: another render of this version or the same render of

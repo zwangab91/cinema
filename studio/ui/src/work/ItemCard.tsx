@@ -37,6 +37,7 @@ interface Props {
   title: ReactNode;
   subtitle?: ReactNode;
   media: ReactNode;
+  thumb?: ReactNode; // the 'row' layout: a picture before the title (the shot a line or a cue is heard in)
   take?: ReactNode; // the take in use, named
   badge?: ReactNode; // one plain badge: "2 wrong syllables", "rated 0.88"
   changed?: boolean; // another take chosen here (used when the Queue runs)
@@ -96,13 +97,15 @@ export function ItemCard(p: Props) {
   return (
     <div className={cx('overflow-hidden rounded-lg border border-hairline bg-surface', p.className)}>
       {p.layout === 'row' && (
-        <div className="grid items-center gap-x-4 gap-y-2 p-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,300px)]">
+        <div className={cx('grid items-center gap-x-4 gap-y-2 p-3',
+          p.thumb ? 'md:grid-cols-[auto_minmax(0,1fr)_minmax(220px,300px)]' : 'md:grid-cols-[minmax(0,1fr)_minmax(220px,300px)]')}>
+          {p.thumb && <div className="self-start md:row-span-2">{p.thumb}</div>}
           {head}
           <div className="min-w-0 space-y-1">
             {p.media}
             {takeLine}
           </div>
-          <div className="md:col-span-2">{actions}</div>
+          <div className={p.thumb ? 'md:col-span-2 md:col-start-2' : 'md:col-span-2'}>{actions}</div>
         </div>
       )}
       {p.layout === 'side' && (
