@@ -1,6 +1,6 @@
-// The Screening Room: a render of the film, stepped frame by frame, across the page, with the strip of the cut under it
-// and, under that, the shot on screen with its verdict and note. The picture is the render, or, while the version has none (its clips not all made or not yet
-// cut together), the animatic: the key frames held, with the dialogue and the music (Animatic.tsx). Compare puts another
+// The Screening Room: a render of the film, stepped frame by frame, with the strip of the cut under it and, beside them,
+// the shot on screen with its verdict and note. The picture is the render, or, while the version has none (its clips not
+// all made or not yet cut together), the animatic: the key frames held, with the dialogue and the music (Animatic.tsx). Compare puts another
 // render with it (Compare.tsx).
 import { ArrowUpRight, ImageOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -103,9 +103,10 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
   const label = shot ? `${shot.id} · +${inShot.toFixed(2)} s · shot frame ${frameOf(inShot, view.fps)}` : undefined;
 
   return (
-    // the picture across the page, the strip of the cut right under it, then the shot on screen and its review
-    <div className="space-y-3">
-      <div className="min-w-0 space-y-2">
+    // wide: the picture with the strip of the cut right under it on the left, the shot on screen and its review beside
+    // them; narrower: the shot and its review come under the strip
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+      <div className="min-w-0 space-y-2 xl:col-start-1 xl:row-start-1">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           {render && (
             <>
@@ -138,9 +139,9 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
           lead={<ReviewStep view={view} edits={edits} takes={takes} current={shot} onGo={(t) => { master.current?.pause(); seek(t); }} />} />
       </div>
       {shot && (
-        <section aria-label={`Review of ${shot.id}`}
-          className="grid gap-x-6 gap-y-3 rounded-lg border border-hairline bg-surface p-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div className="min-w-0 space-y-1.5">
+        <aside aria-label={`Review of ${shot.id}`}
+          className="space-y-3 rounded-lg border border-hairline bg-surface p-3 xl:sticky xl:top-[60px] xl:col-start-2 xl:row-start-1">
+          <div className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <button type="button" onClick={() => onOpenShot(shot.id)} title={`Open ${shot.id}: its key frames, clip, voice and takes`}
                 className="group inline-flex items-center gap-1 font-display text-lg font-semibold hover:text-cinnabar">
@@ -158,8 +159,10 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
             )}
             {shot.caption && <p className="text-[12px] text-ink-faint">{[shot.caption].flat().map((c, i) => <span key={i} className="block">{c}</span>)}</p>}
           </div>
-          <ShotNotes shot={shot} edits={edits} editable={editable} update={update} compact />
-        </section>
+          <div className="border-t border-hairline pt-3">
+            <ShotNotes shot={shot} edits={edits} editable={editable} update={update} compact />
+          </div>
+        </aside>
       )}
     </div>
   );
