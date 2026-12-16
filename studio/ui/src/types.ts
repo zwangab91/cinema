@@ -11,6 +11,7 @@ export interface Me {
   signIn: boolean;
   viewPassword: boolean;
   bucket: string | null;
+  store?: StoreInfo | null; // where the films are kept, and the bucket's page in the console (missing from an older server)
   vercel: boolean;
   demo?: boolean;
 }
@@ -61,7 +62,35 @@ export interface LibraryRow {
 export interface Library {
   films: LibraryRow[];
   experiments: LibraryRow[];
+  store?: StoreInfo; // missing from an older server
 }
+
+/** Where the films are kept (Paperwing's "Cloud Storage / Paperwing"): url is the bucket's page in the console. */
+export interface StoreInfo {
+  name: string;
+  bucket: string | null;
+  url: string | null;
+}
+
+/** A production's latest version counted for its Library card (GET /api/cards). */
+export interface Card {
+  title?: { zh: string | null; en: string | null };
+  shots?: number;
+  frames?: number;
+  clips?: number;
+  cast?: number;
+  sheets?: number;
+  lines?: number;
+  cues?: number;
+  languages?: string[];
+  seconds?: number | null;
+  films?: number;
+  version?: number;
+  saved?: string | null;
+  error?: string;
+}
+
+export type Cards = Record<Area, Record<string, Card>>;
 
 export interface ExperimentBranch {
   area: 'experiments';
@@ -149,6 +178,8 @@ export interface Shot {
   clip: Clip | null;
   voice: Voice[];
   grade?: Cdl | null; // the grade this version's film was rendered with (production.json grade), if any
+  // the shot's prompts as the film writes them (film/shots.json), whether or not this version made the frame or clip
+  prompts?: { still?: string; video?: string; reuses?: string };
 }
 
 export interface Act {
@@ -350,6 +381,7 @@ export interface StyleBlock {
   label: string;
   text: string;
   source: 'film' | 'code' | 'note';
+  use?: string; // which prompt it is put in, or that no step sends it
 }
 
 export interface RunsInfo {

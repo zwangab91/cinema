@@ -190,6 +190,7 @@ class HostedApp:
         return {"role": role, "canRead": self.auth.can_read(role), "canEdit": self.auth.can_edit(role),
                 "readOnly": self.auth.read_only_reason(role), "signIn": not self.s.open,
                 "viewPassword": bool(self.s.view_password), "bucket": self.st.b.name if self._st or role else None,
+                "store": self.desk.store_info() if role and self.auth.can_read(role) else None,
                 "vercel": self.s.on_vercel}
 
 
@@ -457,6 +458,8 @@ class HostedHandler(BaseHTTPRequestHandler):
         desk = app.desk
         if parts == ["library"]:
             return self._json(200, desk.library())
+        if parts == ["cards"]:
+            return self._json(200, desk.cards())
         if parts[:1] == ["media"] and len(parts) > 1:
             return self._media(parts[1:])
         if len(parts) == 3 and parts[0] in ("versions", "film", "record", "raw", "takes", "run"):

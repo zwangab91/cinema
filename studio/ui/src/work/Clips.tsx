@@ -1,4 +1,4 @@
-// Shots › Clips: every shot's clip in one grid, act by act. The poster is the key frame; the clip plays muted while the
+// 04 Clips › Grid: every shot's clip in one grid, act by act. The poster is the key frame; the clip plays muted while the
 // pointer (or the keyboard focus) is on it, so nothing loads until then. A click opens the shot.
 import { Film } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -7,14 +7,16 @@ import type { Edits, FilmView, Shot } from '../types';
 import { cx, VERDICT_STYLE } from '../util';
 import { Chip } from './kit';
 
-export function Clips({ view, edits, onOpenShot }: { view: FilmView; edits: Edits; onOpenShot: (id: string) => void }) {
+export function Clips({ view, edits, onOpenShot, only }: {
+  view: FilmView; edits: Edits; onOpenShot: (id: string) => void; only?: (s: Shot) => boolean;
+}) {
   const [hover, setHover] = useState<string | null>(null);
   const byId = useMemo(() => new Map(view.shots.map((s) => [s.id, s])), [view.shots]);
   const asked = new Set(edits.asks.filter((a) => a.kind === 'video' && !a.done).map((a) => a.target));
   return (
     <div className="space-y-5">
       {view.acts.map((a) => {
-        const shots = a.shots.map((id) => byId.get(id)).filter((s): s is Shot => !!s);
+        const shots = a.shots.map((id) => byId.get(id)).filter((s): s is Shot => !!s && (!only || only(s)));
         if (!shots.length) return null;
         return (
           <section key={a.id}>

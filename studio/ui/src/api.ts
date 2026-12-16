@@ -1,5 +1,5 @@
 // The API (studio/webapp/hosted.py), or, in the demo build, the same calls answered in the browser (demo.ts).
-import type { Area, CommitResult, Edits, FilmView, Library, Me, RunState, SaveResult, TakesIndex, Versions } from './types';
+import type { Area, Cards, CommitResult, Edits, FilmView, Library, Me, RunState, SaveResult, TakesIndex, Versions } from './types';
 import { normalizeView } from './util';
 
 export class ApiError extends Error {
@@ -75,6 +75,9 @@ export const SESSION = Math.random().toString(36).slice(2, 12);
 export const api = {
   me: () => backend.get<Me>('me'),
   library: () => backend.get<Library>('library'),
+  // each production's latest version counted for the Library's cards (shots, key frames, clips, cast); slower: read
+  // after the library
+  cards: () => backend.get<Cards>('cards'),
   versions: (area: Area, film: string) => backend.get<Versions>(`versions/${id(area, film)}`),
   // the view as the pages read it: the production stages present (empty from an older server), the edits as format 2
   film: (area: Area, film: string, version?: number | null) =>

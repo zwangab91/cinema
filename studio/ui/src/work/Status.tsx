@@ -1,4 +1,4 @@
-// Shots › Status: one row per shot, act by act, with the state of each of its parts (key frame, clip, voice, music,
+// 06 Watch › Scene reel: one row per shot, act by act, with the state of each of its parts (key frame, clip, voice, music,
 // cast) by the item cards' rule (ItemCard.statusOf), its verdict and its notes. One toggle keeps the rows that need
 // attention. A cell opens the shot, or the line, cue or character in its place.
 import { StickyNote } from 'lucide-react';

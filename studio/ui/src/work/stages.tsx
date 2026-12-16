@@ -1,85 +1,65 @@
-// The Workspace's rail, as data: five places, each a plain name with the studio departments it stands for as a small
-// subtitle. A later tool goes inside one of these places as a view or a tab, never as a new place. A place answers to
-// its own id and to its views' ids (old links: ?stage=frames opens Shots on its key frames). Records is not a place:
-// it is the small link under the rail.
-import { Clapperboard, FileText, ListChecks, Music2, Rows3, Users } from 'lucide-react';
+// The Workspace's rail, as data: the pipeline's six numbered steps (work/steps.ts names and counts them), then Queue
+// and Files, which are not steps. A later tool goes inside one of these places as a view or a tab, never as a new
+// place. A place answers to its own id and to its views' ids, earlier ids included (?stage=shots opens 01 Story).
+import { BookOpen, Clapperboard, FileText, Film, Image, ListChecks, Music2, Users } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Edits, FilmView } from '../types';
 import type { Stage } from '../util';
-import { clock, countPicks } from '../util';
+import { countPicks } from '../util';
 import { Cast } from './Cast';
-import { misheard } from './Dialogue';
+import { Files } from './Files';
+import { ClipsStep, KeyFrames } from './KeyFrames';
 import { Queue } from './Queue';
-import { Records } from './Records';
-import { Screening } from './Screening';
-import { Shots } from './Shots';
 import { Sound } from './Sound';
 import type { StageProps } from './stage';
+import { STEPS } from './steps';
+import type { StepMeta } from './steps';
+import { Story } from './Story';
+import { Watch } from './Watch';
 
 export interface Place {
   id: Stage;
   views: Stage[]; // the other stage ids that open this place
   label: string;
-  sub: string; // the studio departments, small
+  sub: string;
   icon: LucideIcon;
-  metric: (view: FilmView, edits: Edits) => string | null; // one short phrase, or nothing
-  page: ComponentType<StageProps> | null; // null: not shown yet
-  minor?: boolean; // a small link under the rail, not a place
+  step?: StepMeta; // a numbered step of the pipeline
+  metric: (view: FilmView, edits: Edits) => { text: string; done: boolean } | null;
+  page: ComponentType<StageProps>;
+  minor?: boolean; // after the steps, set apart
 }
 
-const needFix = (n: number) => (n ? `${n} need${n === 1 ? 's' : ''} a fix` : null);
-const fix = (v?: string) => v === 'fix' || v === 'retake';
+const PAGES: Record<StepMeta['id'], { page: ComponentType<StageProps>; icon: LucideIcon; views: Stage[] }> = {
+  story: { page: Story, icon: BookOpen, views: ['script', 'shots', 'scenes'] },
+  cast: { page: Cast, icon: Users, views: [] },
+  frames: { page: KeyFrames, icon: Image, views: [] },
+  clips: { page: ClipsStep, icon: Film, views: [] },
+  sound: { page: Sound, icon: Music2, views: ['voice', 'score', 'subtitles'] },
+  screening: { page: Watch, icon: Clapperboard, views: ['reel', 'status'] },
+};
 
 export const PLACES: Place[] = [
+  ...STEPS.map((s): Place => ({
+    id: s.id, views: PAGES[s.id].views, label: s.label, sub: s.sub, icon: PAGES[s.id].icon, step: s, metric: s.count,
+    page: PAGES[s.id].page,
+  })),
   {
-    id: 'screening', views: [], label: 'Watch', sub: 'Dailies', icon: Clapperboard,
-    metric: (v) => (v.renders.some((r) => r.kind === 'video') ? clock(v.duration).replace(/\.\d$/, '') : 'no render yet'),
-    page: (p) => (
-      <Screening view={p.view} edits={p.edits} editable={p.editable} update={p.update} startAt={p.t} onOpenShot={p.openShot}
-        onTime={p.onTime} takes={p.takes} onOpenItem={p.openStage} />
-    ),
-  },
-  {
-    id: 'shots', views: ['scenes', 'frames', 'clips', 'status', 'script'], label: 'Shots', sub: 'Storyboard · Animation · Editorial', icon: Rows3,
-    metric: (v, e) => needFix(Object.values(e.shots).filter((s) => fix(s.verdict)).length) || `${v.shots.length} shots`,
-    page: Shots,
-  },
-  {
-    id: 'cast', views: [], label: 'Cast & Look', sub: 'Art department', icon: Users,
-    metric: (v) => {
-      if (!v.cast.length) return null;
-      const bare = v.cast.filter((c) => !c.sheet).length;
-      return bare ? `${bare} without a sheet` : `${v.cast.length} characters`;
-    },
-    page: Cast,
-  },
-  {
-    id: 'sound', views: ['voice', 'score', 'subtitles'], label: 'Sound', sub: 'Dialogue · Music · Subtitles', icon: Music2,
-    metric: (v, e) => {
-      const n = v.voice.filter((l) => (e.voice[l.id]?.verdict ? fix(e.voice[l.id].verdict) : misheard(l))).length
-        + v.cues.filter((c) => fix(e.cues[c.id]?.verdict)).length;
-      return needFix(n) || (v.voice.length ? `${v.voice.length} lines` : v.cues.length || v.music.length ? `${v.cues.length || v.music.length} cues` : null);
-    },
-    page: Sound,
-  },
-  {
-    id: 'queue', views: ['runs'], label: 'Queue', sub: 'Render queue · Budget · Delivery', icon: ListChecks,
+    id: 'queue', views: ['runs'], label: 'Queue', sub: 'Retakes to run · Budget · Delivery', icon: ListChecks, minor: true,
     metric: (_v, e) => {
       const n = e.asks.filter((a) => !a.done).length + countPicks(e);
-      return n ? `${n} to run` : null;
+      return n ? { text: `${n} to run`, done: false } : null;
     },
     page: Queue,
   },
   {
-    id: 'records', views: [], label: 'Records', sub: "The version's files as text", icon: FileText, minor: true,
-    metric: () => null,
-    page: (p) => <Records view={p.view} />,
+    id: 'files', views: ['records'], label: 'Files', sub: 'What each file is for', icon: FileText, minor: true,
+    metric: (v) => ({ text: `${v.records.length}`, done: false }),
+    page: Files,
   },
 ];
 
-/** The place a stage id opens ('shot', one shot's page, belongs to Shots). */
+/** The place a stage id opens ('shot', one shot's page, is reached from the steps; it belongs to none). */
 export function placeOf(stage: Stage): Place | undefined {
-  const s = stage === 'shot' ? 'shots' : stage;
-  return PLACES.find((x) => x.page && (x.id === s || x.views.includes(s)));
+  return PLACES.find((x) => x.id === stage || x.views.includes(stage));
 }

@@ -1,4 +1,4 @@
-// Shots › Script: the screenplay (film/screenplay.md) as it reads, each shot's heading opening the shot and its time
+// 01 Story › Screenplay: the screenplay (film/screenplay.md) as it reads, each shot's heading opening the shot and its time
 // playing the film there, with the lines, cues and cast in that shot one click away; or the breakdown: one row per shot
 // with its cast, line, atmosphere, ambience, effects and music, as a breakdown sheet lists them, and as CSV.
 import { Download } from 'lucide-react';

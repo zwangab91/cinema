@@ -417,11 +417,20 @@ def cast(rec: dict, source: str | None, shots_out: list, lines: list, jinfo: dic
     return out
 
 
-STYLE_FILM = (("STYLE_STILL", "Key frames: the look"), ("STYLE_VIDEO", "Clips: the look"),
-              ("LIBAI", "Li Bai, near"), ("LIBAI_FAR", "Li Bai, far"), ("NEGATIVE", "What a key frame must not be"))
-STYLE_CODE = (("LEAD", "Every key-frame prompt begins"), ("TAIL", "Every key-frame prompt ends"),
-              ("REF_LEAD", "A key frame drawn from Li Bai's sheet begins"),
-              ("REF_PROMPT", "A character's reference sheet"))
+# (name, label, where it goes): "use" says which prompt the text is put in, or that no step sends it (it is kept in
+# film.py as a description only). The look of a key frame comes from stills.py's LEAD, GRADES and TAIL.
+STYLE_FILM = (("LIBAI", "Li Bai, near", ("Written into the picture text of his shots (01), so every key frame of "
+                                         "him (03) and his sheet (02) is made from it")),
+              ("STYLE_VIDEO", "Clips: the look", "Starts every clip prompt (04)"),
+              ("STYLE_STILL", "Key frames: the look, as described", ("Not sent: the key-frame prompts use LEAD, "
+                                                                    "the shot's grade and TAIL instead")),
+              ("LIBAI_FAR", "Li Bai, far", "Not sent: no shot uses it"),
+              ("NEGATIVE", "What a key frame must not be", "Not sent: no step reads it"))
+STYLE_CODE = (("LEAD", "Every key-frame prompt begins", "Starts every key-frame prompt (03)"),
+              ("REF_LEAD", "A key frame drawn from Li Bai's sheet begins", ("Follows LEAD in his shots, which "
+                                                                           "also get his sheet as a picture (03)")),
+              ("TAIL", "Every key-frame prompt ends", "Ends every key-frame prompt (03)"),
+              ("REF_PROMPT", "A character's reference sheet", "The prompt of a sheet (02)"))
 
 
 def stills_constants() -> dict:
@@ -434,19 +443,24 @@ def stills_constants() -> dict:
 
 def style(rec: dict, source: str | None) -> list[dict]:
     out = []
-    for name, label in STYLE_FILM:
-        v = F.literal(source, name)
-        if isinstance(v, str) and v.strip():
-            out.append({"id": name, "label": label, "text": v, "source": "film"})
     code = stills_constants()
-    for name, label in STYLE_CODE:
+    for name, label, use in STYLE_CODE[:2]:
         v = code.get(name)
         if isinstance(v, str) and v.strip():
-            out.append({"id": name, "label": label, "text": v, "source": "code"})
+            out.append({"id": name, "label": label, "text": v, "source": "code", "use": use})
     grades = code.get("GRADES")
     if isinstance(grades, dict) and grades:
         out.append({"id": "GRADES", "label": "Colour grades a shot can name", "source": "code",
+                    "use": "The shot's grade, after its picture text, in every key-frame prompt (03)",
                     "text": "\n".join(f"{k}: {v}" for k, v in grades.items() if isinstance(v, str))})
+    for name, label, use in STYLE_CODE[2:]:
+        v = code.get(name)
+        if isinstance(v, str) and v.strip():
+            out.append({"id": name, "label": label, "text": v, "source": "code", "use": use})
+    for name, label, use in STYLE_FILM:
+        v = F.literal(source, name)
+        if isinstance(v, str) and v.strip():
+            out.append({"id": name, "label": label, "text": v, "source": "film", "use": use})
     for key, text in sorted((rec.get("records") or {}).items()):
         if key.startswith("notes/") and re.search(r"(style|look)", key.rsplit("/", 1)[1], re.I) and text.strip():
             out.append({"id": key, "label": key[6:], "text": text[:20000], "source": "note"})

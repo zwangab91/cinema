@@ -4,11 +4,12 @@
 import { ChevronDown, ChevronRight, ImageOff, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { media } from '../api';
-import type { CastEdits, Character, FilmView, Still } from '../types';
+import type { CastEdits, Character, FilmView, Still, StyleBlock } from '../types';
 import { cx, setItem, usd, when } from '../util';
 import { ColourScript } from './ColourScript';
 import { Facts, ItemCard, statusOf } from './ItemCard';
-import { Chip, Empty, NoteField, PageHead, Prompt, Review, SectionTitle, UseTake, useMore } from './kit';
+import { Chip, Empty, NoteField, Prompt, Review, SectionTitle, UseTake, useMore } from './kit';
+import { StepHead } from './Step';
 import type { StageProps } from './stage';
 import { TakeRefs } from './TakeRefs';
 import { useTakesOnOpen } from './takes';
@@ -29,7 +30,7 @@ export function Cast(p: StageProps) {
   }, [zoom]);
   return (
     <div className="space-y-5">
-      <PageHead title="Cast & Look" hint="Each character's reference sheet keeps the face and costume the same from frame to frame." />
+      <StepHead step="cast" p={p} />
       {!view.cast.length && (
         <Empty>Each character's reference sheet and the frames made from it appear here; this version's record lists no cast.</Empty>
       )}
@@ -43,12 +44,15 @@ export function Cast(p: StageProps) {
         <section className="space-y-2">
           <SectionTitle>The look</SectionTitle>
           {view.shots.length > 0 && <ColourScript view={view} edits={edits} onShot={p.openShot} />}
-          {view.style.map((s) => (
-            <div key={s.id} className="rounded-lg border border-hairline bg-surface p-3">
-              <div className="mb-1 text-[13px] font-semibold">{s.label}</div>
-              <Prompt label="As written" text={s.text} clamp={2} />
-            </div>
-          ))}
+          {view.style.filter((s) => !unsent(s)).map((s) => <StyleCard key={s.id} s={s} />)}
+          {view.style.some(unsent) && (
+            <details className="rounded-lg border border-dashed border-hairline bg-surface/60 p-3">
+              <summary className="cursor-pointer text-[12px] font-semibold text-ink-muted">
+                Written in film.py but not sent to any model ({view.style.filter(unsent).length})
+              </summary>
+              <div className="mt-2 space-y-2">{view.style.filter(unsent).map((s) => <StyleCard key={s.id} s={s} />)}</div>
+            </details>
+          )}
           <div className="rounded-lg border border-hairline bg-surface p-3">
             <NoteField label="Note on the look" value={edits.style.note} editable={editable} rows={2}
               placeholder="Palette, light, grain, what drifts from shot to shot…"
@@ -228,6 +232,22 @@ function TagShots({ view, uses, fixed, tagged, editable, onChange }: {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const unsent = (s: StyleBlock) => !!s.use && s.use.startsWith('Not sent');
+
+/** One text of the look: what it is, which prompt it goes into, the text. */
+function StyleCard({ s }: { s: StyleBlock }) {
+  return (
+    <div className="rounded-lg border border-hairline bg-surface p-3">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-[13px] font-semibold">{s.label}</span>
+        <span className="font-mono text-[10.5px] text-ink-faint">{s.source === 'code' ? `studio/stills.py ${s.id}` : s.source === 'film' ? `film.py ${s.id}` : s.id}</span>
+      </div>
+      {s.use && <p className={cx('mb-1 text-[12px]', unsent(s) ? 'text-ink-faint' : 'text-leaf')}>{s.use}</p>}
+      <Prompt label="As written" text={s.text} clamp={2} />
     </div>
   );
 }

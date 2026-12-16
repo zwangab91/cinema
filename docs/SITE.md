@@ -9,68 +9,109 @@ Paperwing's (repositories, Vercel project, bucket, service account, identity poo
 
 ## What it shows
 
-- **Library**: every film (`films/`) and experiment (`experiments/`) in the bucket, newest first, with its latest
-  version, any unsaved notes, and whether it is locked.
-- **Versions**: a film's versions as a line, newest first. The draft (unsaved notes) sits on top. Each version says
-  where its content came from: the one before; an older version it continued from or restored ("from version N");
-  the version it was saved on ("on version N"); or the experiment promoted into it. The experiments that branch from
-  a film are listed under it, each with its own versions. From here: open any version, Continue from it, Restore it,
-  Promote an experiment, Lock as Golden Master.
-- **Workspace**: one version, in five places (the rail on the left; `?` lists the keys). Each place is named for the
-  departments of a film studio whose work it holds, and every item in it (a key frame, a clip, a line, a cue, a cast
-  sheet) is one card of the same shape: the take in use, a plain status (OK, Needs fix, Retake requested, New take
-  ready), **Use another take** (this version's takes and every earlier one from the takes index), **Retake…** (one
-  dialog: the model, the prompt or delivery it was made from, a price) and **Details** (prompts as sent, ratings,
-  model, cost, notes) folded away.
-  - **Watch** (dailies): a render of the film, stepped frame by frame (← → one frame, Shift ± one second, space
-    plays, `[` `]` the shot before or after), with the timecode, the film's frame number, the shot on screen and the
-    frame within it. Below is a strip of the cut (acts, shots coloured by verdict, frame marks, the playhead), zoomable
-    to 16×; beside it, the shot on screen with its key frame, line and notes. `M` marks the frame; on a marked frame,
-    paused, a note can be **drawn on the picture** (strokes kept with the mark, shown again on that frame; the same on
-    a shot's clip). **Compare** puts a second picture beside it, or under a wipe, at the same frame on the same
-    transport: another render of this version or the same render of another version. **Animatic** plays each shot's
-    key frame for the shot's length with the dialogue, the music and the titles, so a cut can be judged before its
-    clips exist (and a version with no render can still be watched). **Review** steps through the shots that need a
-    fix or wait on a retake, those with a new take to judge, or those with notes. **Tracks** opens the strip into an
-    editor's timeline (picture, dialogue, music with its fades, titles) and **Export** writes the cut as an EDL
-    (CMX 3600, picture only) or an OpenTimelineIO file (picture, dialogue and music tracks).
-  - **Shots** (storyboard, animation, editorial): the acts and their shots as a list, every key frame as a contact
-    sheet, or every clip, filtered by verdict; a note on the whole film. **Status** is the shot tracker: one row per
-    shot with the state of its key frame, clip, voice, music and cast, its verdict and notes, and a toggle for the rows
-    that need attention. A shot's page holds its key frames (prompt as
-    sent and as written, model, cost, references, when asked), the takes set aside, the clip stepped frame by frame,
-    its **colour grade**, the voice parts heard in it and the shot on paper. **Script** shows the screenplay with each
-    shot's heading opening the shot and its lines, cues and cast one click away, or the **breakdown** (one row per shot:
-    cast, line, atmosphere, ambience, effects, music; as CSV).
-  - The colour grade is an ASC CDL (slope, offset, power per channel; saturation) behind six plain sliders (exposure,
+The site follows Paperwing Studio's layout: a film is made in numbered steps, each feeding the next, and the film's
+place in Google Cloud is always in view.
+
+- **Google Cloud Library** (the Library page, and the dialog behind **Browse**): "Saved Productions (N)", Films then
+  Experiments, one card each, as Paperwing's: the folder (`Cloud Storage / Cinema / films / tianmu`), the title in
+  both languages, a count line of the latest version (`62 shots · 62/62 key frames · 62/62 clips · 1/3 cast · ZH · EN
+  · Dec 15, 03:37 PM`), and **Open in Google Cloud** (the folder in the Cloud console), **History** (the versions),
+  the Golden Master lock (naming the file it writes) and **Load from Google Cloud**. A card says when the film has
+  unsynced edits, and on which version.
+- **History** (Versions): a film's versions as a line, newest first. The draft (unsynced edits) sits on top. Each
+  version says where its content came from: the one before; an older version it continued from or restored ("from
+  version N"); the version it was synced on ("on version N"); or the experiment promoted into it. The experiments that
+  branch from a film are listed under it, each with its own versions. From here: open any version, Continue from it,
+  Restore it, Promote an experiment, Lock as Golden Master.
+- **Workspace**: one version. The rail on the left (tabs on a narrow screen; `?` lists the keys) is the pipeline, in
+  the order the film is made, each step with its count for this version (Paperwing's "Stage 03 · 41/49"), then two
+  places that are not steps, then the **Google Cloud** panel:
+
+  | step | what it holds | made from | count (experiments/tianmu_full_gpt-image-2.6, version 14) |
+  |---|---|---|---|
+  | **01 Story** | **Storyboard**: the acts and their shots, each with its key frame, line (Chinese and English), cast, verdict, the picture text (sent to 03) and the motion text (sent to 04); a note on the film. **Screenplay**: the screenplay, each shot's heading opening its lines, cues and cast, or the **breakdown** (one row per shot: cast, line, atmosphere, ambience, effects, music; as CSV). | `film/film.py`, written by hand | `62 shots · 8 acts` |
+  | **02 Cast & Look** | each character's reference sheet, the key frames drawn from it, the shots tagged to use it, its lines; the texts every prompt is wrapped in, each saying which prompt it goes into (or that nothing sends it); the **colour script**; the grades as a `.ccc` collection | 01's character texts | `1/3 sheets` |
+  | **03 Key frames** | one row per shot: the picture text, what was sent with it (sheets, an edited frame), the model and cost → the key frame (and second poses); or a contact sheet | 01's picture text, 02's look and sheets | `62/62 frames` |
+  | **04 Clips** | one row per shot: the key frame as first frame, the length (from 05), the motion text and camera, the model → the clip; or a grid | 03's frame, 01's motion text, 05's length | `62/62 clips` |
+  | **05 Sound** | **Voice**, **Music**, **Subtitles**: every line heard alone with the transcription's verdict on each take; every cue on a lane of the cut, played with the picture at its fades and level, and the **cue sheet** as CSV; the subtitles checked for reading speed (Chinese 9, English 20 characters a second), time on screen (0.83–7 s) and line length, with an `.srt` download | 01's lines and cues | `25/25 lines · 11 cues` |
+  | **06 Watch** | **The film**: a render, stepped frame by frame, with the strip of the cut, Compare, Animatic, Review, Tracks and Export (below). **Scene reel**: the shot tracker, one row per shot with the state of its key frame, clip, voice, music and cast | everything above | `Playable · 11:31` |
+
+  Each step's head says what the step is for and opens **How this step is made**: what it is made from (the earlier
+  steps and the files, each a link), the model, what it makes, the records that keep the exact requests, and the
+  steps that use it. A step's items are cards of one shape: the take in use, a plain status (OK, Needs fix, Retake
+  requested, New take ready), **Use another take** (this version's takes and every earlier one from the takes index),
+  **Retake…** (one dialog: the model, the prompt or delivery, a price) and **Details** (prompts as sent, ratings,
+  model, cost, notes). A shot that has no key frame or clip in the version shows that in its row.
+
+  - **06 Watch**, in more detail: ← → one frame, Shift ± one second, space plays, `[` `]` the shot before or after,
+    with the timecode, the film's frame number, the shot on screen and the frame within it. Below is a strip of the cut
+    (acts, shots coloured by verdict, frame marks, the playhead), zoomable to 16×; beside it, the shot on screen. `M`
+    marks the frame; on a marked frame, paused, a note can be **drawn on the picture** (the same on a shot's clip).
+    **Compare** puts a second picture beside it, or under a wipe: another render of this version or the same render of
+    another version. **Animatic** plays each shot's key frame for the shot's length with the dialogue, the music and
+    the titles. **Review** steps through the shots that need a fix or wait on a retake, those with a new take to judge,
+    or those with notes. **Tracks** opens the strip into an editor's timeline and **Export** writes the cut as an EDL
+    (CMX 3600, picture only) or an OpenTimelineIO file.
+  - **A shot's page** (from any shot): its key frames (prompt as sent and as written, model, cost, references), the
+    takes set aside, the clip stepped frame by frame, its **colour grade**, the voice parts heard in it and the shot on
+    paper. The grade is an ASC CDL (slope, offset, power per channel; saturation) behind six plain sliders (exposure,
     warmth, tint, midtones, blacks, saturation), previewed on the key frame (hold for before) with an RGB parade;
     **Match to shot** sets the slopes so the frame's average colour meets another shot's of the act. It is kept in the
-    draft and applied to the shot's clip when the runner rebuilds the film (production.json `grade`, studio.edit: the
-    same arithmetic); the grades download as a `.ccc` collection from Cast & Look.
-  - **Cast & Look** (art department): each character's sheet, the key frames drawn from it, the shots tagged to use
-    it, its lines; and the film's look: the style blocks every prompt is built from, and the **colour script** (each
-    shot's key frame as one colour, as wide as the shot is long, so a drift in palette shows at a glance).
-  - **Sound** (dialogue, music, mix, subtitles): every line, heard alone, with the transcription's verdict on each
-    take; every cue on a lane of the cut, played **with the picture** at its fades and level (the level is set while
-    it plays), with the dialogue under it, and the **cue sheet** as CSV (in, out, duration, use, take, model); the
-    **subtitles**, each title checked for reading speed (Chinese 9, English 20 characters a second), time on screen
-    (0.83–7 s) and line length (16 Chinese characters, two English lines of 42), with a jump to its moment and an
-    `.srt` download whose long English lines are broken in two.
-  - **Queue** (render queue, budget, delivery): the retakes and picks waiting to run, each with its model and price,
-    the budget, and the run (see "Running asks and picks"). Below: **Spend**, what the version's requests cost by
-    department (key frames, cast sheets, animation, dialogue, music), by model and by shot, against the budgets in
-    production.json (from the price list where the provider gave no bill), and
-    **Delivery**: the deliverables (the master, subtitles, cue sheet, EDL and OTIO, colour grades, script breakdown),
-    each with the place it is made or downloaded, and each render's loudness measured in the browser (BS.1770 integrated loudness, loudness range,
-    highest sample) against web (−16 LUFS), EBU R128 (−23) and Netflix (−27, a guide: theirs is dialogue-gated), and
-    its format. The colour script, the grade preview and the delivery check read media in the browser, so on Vercel
-    the bucket must let the site read it (CORS, which `scripts/setup_site.sh` sets).
-  - **Records**: the version's records as text (screenplay, shot list, timeline, prompts, the journal of model
-    requests, CHANGES.md), its note pictures and its renders.
+    draft and applied to the shot's clip when the runner rebuilds the film (production.json `grade`, studio.edit).
+  - **Queue** (not a step): the retakes and picks waiting to run, each with its model and price, the budget, and the
+    run (see "Running asks and picks"). Below: **Spend**, what the version's requests cost by department, by model and
+    by shot, against the budgets in production.json, and **Delivery**: the deliverables (the master, subtitles, cue
+    sheet, EDL and OTIO, colour grades, script breakdown), each with the step it is made or downloaded in, and each
+    render's loudness measured in the browser (BS.1770) against web (−16 LUFS), EBU R128 (−23) and Netflix (−27, a
+    guide). The colour script, the grade preview and the delivery check read media in the browser, so on Vercel the
+    bucket must let the site read it (CORS, which `scripts/setup_site.sh` sets).
+  - **Files** (not a step): what each of the version's files is for. First, how the files feed each other (the table
+    below); then every file grouped by what it is (the source, written by hand; copies of it to read; what the models
+    made; the ledger of requests; notes; the site's own record), each saying what it holds, which step writes it and
+    which step reads it, with the text beside; then the note pictures and the renders.
 
   A version that reused another's lines or score (an experiment that kept the sound) has no takes of its own there:
   its cards show the take chosen in the version that made them, named as such, or, where that version chose none,
   its first take, "which chose none".
+
+### How the files feed each other
+
+`film/film.py` is the only file written by hand: the poem, how each line is read, the dialogue, the shots (each
+shot's picture text, motion text, camera and grade), the music cues, the credits and the look texts. Every other text
+file is made from it, or by a model, or records what was sent:
+
+| file | what it is | written by | read by |
+|---|---|---|---|
+| `film/film.py` | the source | a person | every step |
+| `film/screenplay.md`, `film/shots.json`, `film/subtitles.srt` | copies of film.py to read (`studio.cli export`); no step reads them back (the site shows `shots.json`'s prompts "as written") | 01, 05 | people |
+| `production.json` | the overlay a person sets: the model of each step and shot, deliveries, cast added, levels, grades, budgets | the site's runs, a person | 02–05 |
+| `voice/voice.json` | the takes in use, cut into the parts of the film | 05 | 05, 06 |
+| `timeline.json` | the cut: each shot's start and length, from the voice; the cues' spans | 05 | 04 (a clip's length), 06 |
+| `score/score.json` | the music takes, rated by a listening model | 05 | 05 |
+| `journal/attempts.json`, `accepted.json`, `spend.json` | the ledger: every request as sent, what was kept, what it cost | 02–05 | Queue (Spend), Details |
+| `notes/prompts.json`, `notes/clip_prompts.json`, `stills/prompts.json` | the exact key-frame and clip prompts of an experiment's rounds | 03, 04 | Details |
+| `notes/*` (others) | an experiment's notes and logs (`CHANGES.md`, `credits.json`, `speaking_shots.json`) | the experiment | people |
+| `site/edits.json` | the site's notes, picks and asks | the site | the runner, the site |
+
+What is sent to the models: a key frame's prompt is the key-frame lead (`LEAD`, then `REF_LEAD` in shots drawn from a
+sheet), the shot's picture text, its grade's words (`GRADES`) and the tail (`TAIL`) (`studio/stills.py`); a clip's is
+film.py's `STYLE_VIDEO`, the motion text, the camera and the sound (`studio.cli.video_prompt`). film.py's
+`STYLE_STILL`, `LIBAI_FAR` and `NEGATIVE` are kept as descriptions; no step sends them, and 02 Cast & Look says so.
+This table is also in the site (Files, and each step's **How this step is made**: `studio/ui/src/work/files.ts`).
+
+### The Google Cloud panel (Paperwing's storage interface)
+
+| Paperwing Studio | here |
+|---|---|
+| the sidebar's **Google Cloud** panel: the folder (`Cloud Storage / Paperwing / films / <id>`), **Sync** and **Browse**, "Version 3 · 03:37 PM" | the same, at the foot of the rail (a bar on a narrow screen): the film's folder, a link to it in the Cloud console, who is signed in, **Sync** (red while there are unsynced edits; greyed, with the reason, when the version is locked, not the newest, or the role cannot write), **Browse** (the Library), "Version N · time" (opens History), "Discard unsynced edits". |
+| Sync's dialog, **Confirm & Sync to Google Cloud**, with an optional version name | the same: it lists the edits, names the new version's object (`films/<id>/versions/000015.json`) and the one file that changes (`site/edits.json`: everything else is the same objects, nothing uploaded) |
+| **Google Cloud Library**: "Saved Productions (N)", Refresh, Sign out, a card per production with **Open in Google Cloud**, **History**, the lock and **Load from Google Cloud** | the same (above) |
+
+Without a bucket (the local studio), the panel says "Saved versions" and the folder is the local store's.
+`GET /api/cards` gives each card's counts (`Desk.cards`: the latest version's view counted, kept in memory by the
+version's object and generation, so a card is counted once per version; a version that cannot be counted gives
+`{error}` on its card alone). `GET /api/library` and `GET /api/me` carry `store`: `{name, bucket, url}`, `url` the
+bucket's page in the Cloud console when the store is the configured Google Cloud bucket.
 
 What a version holds is in `docs/STORAGE.md`. The film view is built in `studio/webapp/films.py`; prompts come from
 `notes/prompts.json`, `notes/clip_prompts.json`, `notes/takes.json` and `stills/prompts.json`. A version saved before
@@ -147,10 +188,10 @@ The code is `studio/webapp/desk.py`:
 | Paperwing Studio | here |
 |---|---|
 | a change is kept in the film's draft a moment after it is made | the same: `renders/drafts/<area>/<film>.json`. Each write replaces only the generation the page read, so a second window cannot overwrite the first unseen (409, "reload"). |
-| Save Version (with an optional name) | the draft becomes the next version: the version it started from, with the new `site/edits.json`, a `label`, `parent` = the version before. Its files and renders are the same objects: nothing is copied. Its records are also written as plain files beside it, as every save does. |
-| a version saved since the draft started | the save is refused until you choose. "Save on version N" (`rebase`) puts the draft's changes on the newest version, merged with the notes saved there meanwhile: each note, verdict, prompt, pick, level, tag and frame mark on its own, each ask by its id (added on one side: kept; removed on one side and left alone on the other: removed), and refused (naming them, "ask a1b2c3") where both changed the same one differently. "Save on version M as it was" (`force`, recorded as `basedOn`) saves the content they started from, with the draft's notes. |
-| Discard | the draft is marked discarded; the latest version is what the film is again. |
-| Continue from version N | a draft holding version N's content and notes, on top of the latest. Save Version makes it the newest (`restoredFrom`). |
+| Sync (Save Version; with an optional name) | the draft becomes the next version: the version it started from, with the new `site/edits.json`, a `label`, `parent` = the version before. Its files and renders are the same objects: nothing is copied. Its records are also written as plain files beside it, as every save does. |
+| a version saved since the draft started | the sync is refused until you choose. "Sync onto version N" (`rebase`) puts the draft's changes on the newest version, merged with the notes saved there meanwhile: each note, verdict, prompt, pick, level, tag and frame mark on its own, each ask by its id (added on one side: kept; removed on one side and left alone on the other: removed), and refused (naming them, "ask a1b2c3") where both changed the same one differently. "Sync on version M as it was" (`force`, recorded as `basedOn`) saves the content they started from, with the draft's notes. |
+| Discard unsynced edits | the draft is marked discarded; the latest version is what the film is again. |
+| Continue from version N | a draft holding version N's content and notes, on top of the latest. Sync makes it the newest (`restoredFrom`). |
 | Restore | version N, notes and all, saved again as the newest at once. |
 | Promote an experiment | its version becomes the next version of the film it started from, with the experiment's version as `parent`. Refused if that version is already in the film. |
 | Lock as Golden Master | `renders/locks/<area>/<film>.json`. While a film is locked, no version comes from the site. The site fails closed: if it cannot read the lock, it does not save. |
@@ -235,7 +276,7 @@ studio:
    - Nothing sent, picked, levelled or tagged (every ask skipped or on a route it does not send): no version is
      saved, "nothing to save" (exit code 0).
    - A version saved on the site while the run went on: if it changed only notes, they are merged with the run's
-     (each note, ask, pick on its own, as "Save on version N" does), so nothing saved meanwhile is lost; if it changed
+     (each note, ask, pick on its own, as "Sync onto version N" does), so nothing saved meanwhile is lost; if it changed
      the film's files or other records, the run is not saved (exit code 1) and its folder is kept.
    - `--report FILE` writes what happened as JSON; the exit code is 0 for done (saved, nothing to save, or a dry
      run), 1 for sent but not ended well, 2 for refused (nothing spent).

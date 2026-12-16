@@ -1,5 +1,5 @@
 // The notes being written on a film, kept in its draft on the bucket a moment after each change (POST /api/save/...),
-// the way Paperwing Studio keeps a story's edits: no version is made until Save Version. The record is format 2: the
+// the way Paperwing Studio keeps a story's edits: no version is made until Sync. The record is format 2: the
 // shots' notes, picks (takes to use) for shots, lines, cues and sheets, the cues' levels, and the retake requests (asks).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';

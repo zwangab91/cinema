@@ -723,7 +723,11 @@ def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> di
                                                                          "at": p.get("line_at")},
             "caption": p.get("caption"), "camera": p.get("camera"), "spoken": p.get("spoken_on_camera"),
             "atmosphere": p.get("atmosphere") or [], "ambience": p.get("ambience") or [],
-            "effects": p.get("effects") or [], "stills": stills, "takes": set_aside, "clip": clip, "voice": voice})
+            "effects": p.get("effects") or [], "stills": stills, "takes": set_aside, "clip": clip, "voice": voice,
+            # the shot's prompts as the film writes them (film/shots.json), whether or not this version made the frame
+            # or the clip: what step 03 sends to an image model and step 04 to a video model
+            "prompts": {k: v for k, v in (("still", p.get("still_prompt")), ("video", p.get("video_prompt")),
+                                          ("reuses", reuse)) if isinstance(v, str) and v}})
 
     renders = []
     for key, e in sorted((rec.get("renders") or {}).items()):

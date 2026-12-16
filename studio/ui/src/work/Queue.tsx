@@ -369,7 +369,7 @@ function RunOutcome({ run }: { run: RunState }) {
       )}
       {notRun.length > 0 && (
         <p className="text-ink-muted">
-          Not run here: {notRun.join(', ')} (the studio machine's own models make these; see Records for the steps).
+          Not run here: {notRun.join(', ')} (the studio machine's own models make these; see Files for the steps).
         </p>
       )}
     </div>

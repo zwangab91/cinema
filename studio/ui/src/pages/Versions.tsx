@@ -129,7 +129,7 @@ export function Versions({ me, area, film, go }: { me: Me; area: Area; film: str
             <div className="rounded-lg border border-dashed border-amber/60 bg-amber/5 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <CircleDot size={14} className="text-amber" />
-                <span className="font-semibold">Unsaved notes</span>
+                <span className="font-semibold">Unsynced edits</span>
                 <span className="text-[12px] text-ink-muted">on version {v.draft.base}{v.draft.from ? `, from version ${v.draft.from}` : ''} · {when(v.draft.saved)}</span>
                 {v.draft.stale && <span className="rounded-full bg-amber/20 px-2 py-0.5 text-[11px] text-amber">a newer version was saved since</span>}
                 <button type="button" onClick={() => open(null)} className="ml-auto text-[12px] font-semibold underline">Open</button>
@@ -235,7 +235,7 @@ function Row({ r, here, latest, me, busy, onOpen, onContinue, onRestore, onParen
             </button>
             {me.canEdit && r.version !== latest && (
               <>
-                <button type="button" disabled={busy} onClick={onContinue} title="A draft holding this version: change notes, then Save Version"
+                <button type="button" disabled={busy} onClick={onContinue} title="A draft holding this version: change notes, then Sync"
                   className="inline-flex items-center gap-1 rounded-md border border-hairline px-2.5 py-1 text-[12px] font-semibold hover:bg-muted disabled:opacity-50">
                   <GitBranch size={12} /> Continue from
                 </button>

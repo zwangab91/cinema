@@ -34,11 +34,12 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from .. import store as S
-from ..gcs import NotFound, PreconditionFailed, StoreError
+from ..gcs import NotFound, PreconditionFailed, StoreError, load_config
 from . import films as F
 from . import stages
 
@@ -82,6 +83,24 @@ def draft_object(area: str, film: str) -> str:
 def lock_object(area: str, film: str) -> str:
     S.check_id(area, film)
     return f"{LOCKS}/{area}/{film}.json"
+
+
+STORE_NAME = "Cinema"   # the site's name for its bucket, as Paperwing's panel says "Cloud Storage / Paperwing"
+CONSOLE_BROWSER = "https://console.cloud.google.com/storage/browser/"
+_CARDS: dict = {}       # (bucket, version object, generation) -> the Library card's counts (Desk.cards)
+
+
+def card(view: dict) -> dict:
+    """A version's counts for its Library card, from its view (films.build)."""
+    shots = view.get("shots") or []
+    langs = [name for name, k in (("ZH", "zh"), ("EN", "en")) if any((s.get("line") or {}).get(k) for s in shots)]
+    cast = view.get("cast") or []
+    return {"title": view.get("title") or {}, "shots": len(shots),
+            "frames": sum(1 for s in shots if s.get("stills")), "clips": sum(1 for s in shots if s.get("clip")),
+            "cast": len(cast), "sheets": sum(1 for c in cast if c.get("sheet")),
+            "lines": len(view.get("voice") or []), "cues": len(view.get("cues") or []), "languages": langs,
+            "seconds": view.get("duration") or None,
+            "films": sum(1 for r in view.get("renders") or [] if r.get("kind") == "video")}
 
 
 def _int(v, default=None):
@@ -364,6 +383,53 @@ class Desk:
                                        if d.get("state") == "open" else None)})
             rows.sort(key=lambda r: r["latest"].get("saved") or "", reverse=True)
             out[area] = rows
+        out["store"] = self.store_info()
+        return out
+
+    def store_info(self) -> dict:
+        """Where the films are kept, as the Google Cloud panel names it: the bucket, and its page in the Google Cloud
+        console (only for the bucket studio/store.json or CINEMA_STORE names: a test's or a local fake has none)."""
+        b = self.st.b
+        cfg = load_config() or {}
+        url = None
+        if cfg.get("bucket") == b.name and urllib.parse.urlsplit(getattr(b, "base", "")).netloc == "storage.googleapis.com":
+            url = CONSOLE_BROWSER + urllib.parse.quote(b.name) + (
+                f"?project={urllib.parse.quote(cfg['project'])}" if cfg.get("project") else "")
+        return {"name": STORE_NAME, "bucket": b.name, "url": url}
+
+    def cards(self) -> dict:
+        """Each listed film's and experiment's latest version counted as the Library's cards show it: shots, key
+        frames, clips, cast sheets, lines, cues, the languages of its lines, its length. Reading a version means
+        reading its record and building its view (films.build), so each count is kept in this process by the version
+        object and its generation: a saved version never changes. A version that cannot be counted says why."""
+        jobs = [(a, n) for a in S.AREAS for n in self.st.films(a) if self.listed(a, n)]
+        bucket = (getattr(self.st.b, "base", ""), self.st.b.name)
+
+        def one(job):
+            area, n = job
+            try:
+                h = self.st.history(area, n)
+                if not h:
+                    return None
+                top = h[-1]
+                key = (bucket, top.get("object"), top.get("generation"))
+                with _CACHE_LOCK:
+                    got = _CARDS.get(key)
+                if got is None:
+                    rec = self.st.record(area, n, top["version"])
+                    if rec is None:
+                        return None
+                    got = card(F.build(rec, top["version"]))
+                    with _CACHE_LOCK:
+                        _CARDS[key] = got
+                return {**got, "version": top["version"], "saved": top.get("saved")}
+            except Exception as e:  # noqa: BLE001 -- one production that cannot be counted does not empty the Library
+                return {"error": f"{type(e).__name__}: {e}"[:300]}
+        out: dict = {a: {} for a in S.AREAS}
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for (area, n), c in zip(jobs, ex.map(one, jobs)):
+                if c is not None:
+                    out[area][n] = c
         return out
 
     def versions(self, area: str, film: str) -> dict:

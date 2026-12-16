@@ -114,14 +114,14 @@ function Deliverables({ view, openStage }: { view: FilmView; openStage: (stage: 
   const master = view.renders.find((r) => r.kind === 'video' || /\.(mp4|mov|webm)$/i.test(r.key));
   const rows: { what: string; file: string; note: string; go: () => void; where: string; href?: string }[] = [
     { what: 'Picture and sound master', file: master ? master.name || master.key : '—', note: master?.bytes ? bytes(master.bytes) : 'no render in this version',
-      go: () => openStage('screening'), where: 'Watch', href: master ? media(master.url) : undefined },
+      go: () => openStage('screening'), where: '06 Watch', href: master ? media(master.url) : undefined },
     { what: 'Subtitles', file: '.srt', note: 'checked against reading speed and line length, lines broken to fit',
-      go: () => openStage('subtitles'), where: 'Sound › Subtitles' },
+      go: () => openStage('subtitles'), where: '05 Sound › Subtitles' },
     { what: 'Music cue sheet', file: '.csv', note: `${view.cues.length} cue${view.cues.length === 1 ? '' : 's'}, with the model and the terms of each`,
-      go: () => openStage('score'), where: 'Sound › Score' },
-    { what: 'Edit decision list', file: '.edl, .otio', note: 'the cut for an editor\'s tools', go: () => openStage('screening'), where: 'Watch › Tracks › Export' },
-    { what: 'Colour grades', file: '.ccc', note: 'ASC CDL, one per graded shot', go: () => openStage('cast'), where: 'Cast & Look › The look' },
-    { what: 'Script breakdown', file: '.csv', note: 'shot by shot: cast, lines, cues, sound', go: () => openStage('script'), where: 'Shots › Script' },
+      go: () => openStage('score'), where: '05 Sound › Music' },
+    { what: 'Edit decision list', file: '.edl, .otio', note: 'the cut for an editor\'s tools', go: () => openStage('screening'), where: '06 Watch › Tracks › Export' },
+    { what: 'Colour grades', file: '.ccc', note: 'ASC CDL, one per graded shot', go: () => openStage('cast'), where: '02 Cast & Look › The look' },
+    { what: 'Script breakdown', file: '.csv', note: 'shot by shot: cast, lines, cues, sound', go: () => openStage('script'), where: '01 Story › Screenplay' },
   ];
   return (
     <div>

@@ -145,10 +145,11 @@ python -m unittest discover -s tests                # every test, offline (the s
 
 ## Studio site
 
-A web app to look at any saved version scene by scene and frame by frame (Screening Room, scenes, every key frame and
-its prompt as sent, the clips, the records), to note what to change on single frames, and to keep those notes as
-versions: a draft saved as you go, Save Version, Continue from, Restore, Promote, Lock. It is Paperwing Studio's site
-and checkpoint model on this repository's store; `docs/SITE.md` says how it works, how to run it here, and how to put
+A web app laid out as the film is made, in six steps (01 Story, 02 Cast & Look, 03 Key frames, 04 Clips, 05 Sound,
+06 Watch), each saying what it is made from and what it feeds; a Files page says what each file is for. It shows any
+saved version scene by scene and frame by frame, keeps notes on single frames, and keeps them as versions in Google
+Cloud: edits kept as you go, Sync, Continue from, Restore, Promote, Lock, and the Library of saved productions. It is
+Paperwing Studio's site and checkpoint model on this repository's store; `docs/SITE.md` says how it works, how to run it here, and how to put
 it on Vercel.
 
 ```bash

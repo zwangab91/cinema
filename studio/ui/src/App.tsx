@@ -21,11 +21,11 @@ export function App() {
     { label: 'Library', on: route.page === 'library', go: () => go({ page: 'library' }) },
     ...(film
       ? [
-          { label: 'Versions', on: route.page === 'versions', go: () => go({ page: 'versions', area: film.area, film: film.film }) },
+          { label: 'History', on: route.page === 'versions', go: () => go({ page: 'versions', area: film.area, film: film.film }) },
           {
-            label: 'Workspace',
+            label: 'Pipeline',
             on: route.page === 'film',
-            go: () => go({ page: 'film', area: film.area, film: film.film, version: null, stage: 'screening', shot: null, t: null }),
+            go: () => go({ page: 'film', area: film.area, film: film.film, version: null, stage: 'story', shot: null, t: null }),
           },
         ]
       : []),
@@ -68,7 +68,7 @@ export function App() {
       </header>
       {err && <p className="p-10 text-center text-cinnabar">{err}</p>}
       {me && !me.canRead && <SignIn me={me} onIn={setMe} />}
-      {me?.canRead && route.page === 'library' && <Library go={go} />}
+      {me?.canRead && route.page === 'library' && <Library me={me} go={go} />}
       {me?.canRead && route.page === 'versions' && <Versions me={me} area={route.area} film={route.film} go={go} />}
       {me?.canRead && route.page === 'film' && (
         <Workspace key={`${route.area}/${route.film}/${route.version ?? 'edit'}`} me={me} area={route.area} film={route.film}

@@ -1,12 +1,15 @@
-// Shots › Key frames: every key frame of the version as one contact sheet, to compare the look across shots, with one
-// filter (by verdict).
+// 03 Key frames › Contact sheet: every key frame of the version on one sheet, to compare the look across shots, with
+// one filter (by verdict), its own or the step's.
 import { useState } from 'react';
 import { media } from '../api';
 import type { Edits, FilmView, Verdict } from '../types';
 import { cx, VERDICT_STYLE } from '../util';
 
-export function Frames({ view, edits, onOpenShot }: { view: FilmView; edits: Edits; onOpenShot: (id: string) => void }) {
-  const [only, setOnly] = useState<'all' | Verdict | 'noted'>('all');
+export function Frames({ view, edits, onOpenShot, only: given }: {
+  view: FilmView; edits: Edits; onOpenShot: (id: string) => void; only?: 'all' | Verdict | 'noted';
+}) {
+  const [own, setOnly] = useState<'all' | Verdict | 'noted'>('all');
+  const only = given ?? own;
   const items = view.shots.flatMap((s) => s.stills.map((st) => ({ s, st })));
   const shown = items.filter(({ s }) => {
     const e = edits.shots[s.id];
@@ -16,14 +19,14 @@ export function Frames({ view, edits, onOpenShot }: { view: FilmView; edits: Edi
   });
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+      {!given && <div className="flex flex-wrap items-center gap-2 text-[12px]">
         {(['all', 'noted', 'keep', 'fix', 'retake'] as const).map((k) => (
           <button key={k} type="button" onClick={() => setOnly(k)}
             className={cx('rounded-full border px-2.5 py-1', only === k ? 'border-ink bg-ink text-white' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
             {k === 'all' ? `All (${items.length})` : k === 'noted' ? 'With notes' : VERDICT_STYLE[k].label}
           </button>
         ))}
-      </div>
+      </div>}
       <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
         {shown.map(({ s, st }) => {
           const v = edits.shots[s.id]?.verdict;

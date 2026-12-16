@@ -1,14 +1,14 @@
 // The preview build (VITE_DEMO=1): the same pages over a static copy of some versions (data/demo.json, the film views
 // in data/v/, the records in data/r/, small media in media/), with the checkpoints played out in this browser: drafts,
-// Save Version, Continue from, Restore and Lock are kept in localStorage, never sent anywhere. The real site does the
+// Sync, Continue from, Restore and Lock are kept in localStorage, never sent anywhere. The real site does the
 // same on the bucket (studio/webapp/desk.py). The production stages read what the static views hold (an older view has
 // no lines, cues or cast: those pages show their empty states); the takes index is data/takes/<area>__<film>.json when
 // the preview has one; picks and retake requests stay in the draft like every note; the Queue cannot run here and
 // shows the command instead (the 501 a hosted studio answers).
 import { ApiError } from './api';
 import type { Backend } from './api';
-import type { Area, Ask, CueEdits, DraftInfo, Edits, EditsV1, FilmView, ItemEdits, Library, LibraryRow, Me, TakesIndex, VersionRow, Versions } from './types';
-import { upgradeEdits } from './util';
+import type { Area, Ask, Cards, CueEdits, DraftInfo, Edits, EditsV1, FilmView, ItemEdits, Library, LibraryRow, Me, TakesIndex, VersionRow, Versions } from './types';
+import { cardOf, upgradeEdits } from './util';
 
 interface DemoFilm {
   area: Area;
@@ -186,7 +186,7 @@ export async function demoBackend(): Promise<Backend> {
       fail(409, "This film's unsaved changes were changed in another window; reload to see them.", { conflict: true });
   };
   const newVersion = (f: DemoFilm, source: number, edits: Edits | null, what: string, extra: Partial<VersionRow>) => {
-    if (st.locks[key(f)]) fail(409, `${key(f)} is locked as Golden Master: unlock it on its Versions page first.`, { locked: true });
+    if (st.locks[key(f)]) fail(409, `${key(f)} is locked as Golden Master: unlock it in the Library first.`, { locked: true });
     const n = latest(f) + 1;
     const base = rows(f).find((r) => r.version === source)!;
     const row: VersionRow = { ...base, version: n, saved: now(), by: 'you (preview)', what, note: null,
@@ -210,7 +210,20 @@ export async function demoBackend(): Promise<Backend> {
         lib[f.area].push({ area: f.area, film: f.film, versions: r.length, latest: r[r.length - 1], origin: f.origin,
           locked: !!st.locks[key(f)], draft: draftInfo(f) });
       }
-      return lib;
+      return { ...lib, store: { name: 'Cinema', bucket: null, url: null } };
+    }
+    if (parts[0] === 'cards') {
+      const out: Cards = { films: {}, experiments: {} };
+      for (const f of data.films) {
+        const L = latest(f);
+        const saved = rows(f)[rows(f).length - 1].saved;
+        try {
+          out[f.area][f.film] = { ...cardOf(stages(f, await viewOf(f, L))), version: L, saved };
+        } catch {
+          out[f.area][f.film] = { version: L, saved, error: 'this version is not in the preview' };
+        }
+      }
+      return out;
     }
     const f = film(parts[1], parts[2]);
     if (parts[0] === 'takes') return takesOf(f);

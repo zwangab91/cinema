@@ -109,6 +109,18 @@ class FilmViewTest(unittest.TestCase):
             self.assertEqual([r["name"] for r in v["renders"]], ["demo.mp4"])
         self.assertIn("notes/CHANGES.md", [n["key"] for n in v["notes"]])
 
+    def test_each_shot_carries_its_prompts_as_written(self):
+        # step 01 shows them for every shot, whether or not the version made its key frame or clip
+        v = F.build(shared_store().record("films", "demo"), 2)
+        a01 = v["shots"][0]
+        self.assertEqual(a01["prompts"], {"still": "A painted scene for Seafarers speak of Yingzhou,",
+                                          "video": "The camera pans slowly to the right."})
+        rec = shared_store().record("films", "demo")
+        rec["files"] = {k: e for k, e in rec["files"].items() if "stills/" not in k and "clips/" not in k}
+        bare = F.build(rec, 2)["shots"][0]
+        self.assertEqual((bare["stills"], bare["clip"], bare["prompts"]["still"]),
+                         ([], None, "A painted scene for Seafarers speak of Yingzhou,"))
+
     def test_edits_are_cleaned(self):
         e = F.clean_edits({"shots": {"A01": {"note": "x" * 30000, "verdict": "maybe", "marks": [
             {"frame": 3, "where": "clip", "note": "a"}, {"frame": -1}, {"frame": "2"}, {"frame": 1, "where": "?"}]},
@@ -405,6 +417,51 @@ class ApiTest(unittest.TestCase):
         self.assertFalse(old["editing"])
         self.assertEqual(old["edits"]["shots"], {})
 
+    def test_the_library_cards_count_each_latest_version_once(self):
+        # Paperwing's card line ("49 scenes · 49/49 art · 49/49 clips · 7/7 cast · ZH · date"): counted from the latest
+        # version's view, kept by its object and generation (a saved version never changes), one failure said on its card
+        from unittest import mock
+
+        from studio.webapp import desk as D
+        D._CARDS.clear()
+        s = self.site(local_edit=True)
+        code, cards = s.get("/api/cards")
+        self.assertEqual(code, 200)
+        c = cards["films"]["demo"]
+        self.assertEqual({k: c[k] for k in ("version", "shots", "frames", "cast", "sheets", "cues", "languages", "title")},
+                         {"version": 2, "shots": 4, "frames": 4, "cast": 0, "sheets": 0, "cues": 1, "languages": ["ZH", "EN"],
+                          "title": {"zh": "试片", "en": "Test Reel"}})
+        self.assertIn("demo_alt", cards["experiments"])
+        with mock.patch.object(F, "build", side_effect=AssertionError("read again")):
+            self.assertEqual(s.get("/api/cards")[1]["films"]["demo"]["shots"], 4)      # from the cache
+        # a new version is counted afresh; a version that cannot be counted says why, and the others still are
+        _, v = s.get("/api/film/films/demo")
+        r = s.post("/api/save/films/demo", {"edits": {"shots": {"B01": {"verdict": "fix"}}}, "draftGen": v["draftGen"],
+                                            "base": v["version"]})
+        self.assertEqual(s.post("/api/commit/films/demo", {"draftGen": r[1]["draftGen"]})[0], 200)
+        with mock.patch.object(F, "build", side_effect=ValueError("no shots")):
+            code, cards = s.get("/api/cards")
+        self.assertEqual(code, 200)
+        self.assertEqual(cards["films"]["demo"], {"error": "ValueError: no shots"})
+        self.assertEqual(cards["experiments"]["demo_alt"]["shots"], 4)
+        self.assertEqual(s.get("/api/cards")[1]["films"]["demo"]["version"], 3)
+        # where the films are kept: the bucket, and its console page only for the bucket the site is configured with
+        self.assertEqual(s.get("/api/library")[1]["store"], {"name": "Cinema", "bucket": self.st.b.name, "url": None})
+        self.assertEqual(s.get("/api/me")[1]["store"]["name"], "Cinema")
+
+    def test_the_bucket_page_in_the_console(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        gcs = SimpleNamespace(b=SimpleNamespace(name="films-bucket", base="https://storage.googleapis.com"))
+        cfg = json.dumps({"bucket": "films-bucket", "project": "proj-1"})
+        with mock.patch.dict(os.environ, {"CINEMA_STORE": cfg}):
+            self.assertEqual(Desk(gcs).store_info()["url"],
+                             "https://console.cloud.google.com/storage/browser/films-bucket?project=proj-1")
+            other = SimpleNamespace(b=SimpleNamespace(name="another", base="https://storage.googleapis.com"))
+            self.assertIsNone(Desk(other).store_info()["url"])
+            fake = SimpleNamespace(b=SimpleNamespace(name="films-bucket", base="http://127.0.0.1:9"))
+            self.assertIsNone(Desk(fake).store_info()["url"])
+
     def test_passwords_cookies_and_the_read_token(self):
         env = {"STUDIO_PASSWORD": "edit-pw", "STUDIO_VIEW_PASSWORD": "view-pw", "STUDIO_READ_TOKEN": "tok-123"}
         s = self.site(env=env)
@@ -584,7 +641,7 @@ class AuthTest(unittest.TestCase):
         self.assertIsNone(a.check("x"))
         tok = a.token("edit")
         self.assertEqual(a.role(f"{COOKIE}={tok}"), "edit")
-        self.assertIsNone(a.role(f"{COOKIE}={tok[:-1]}0"))
+        self.assertIsNone(a.role(f"{COOKIE}={tok[:-1]}{'1' if tok.endswith('0') else '0'}"))  # one character changed
         self.assertIsNone(a.role(f"{COOKIE}={a.token('view', now=1)}"))  # expired
         other = Auth(Settings(env={"STUDIO_PASSWORD": "changed", "STUDIO_VIEW_PASSWORD": "v"}))
         self.assertIsNone(other.role(f"{COOKIE}={tok}"))  # a new password signs everyone out
@@ -801,6 +858,10 @@ class StagesTest(unittest.TestCase):
         self.assertEqual(style["STYLE_VIDEO"]["source"], "film")
         self.assertEqual(style["LEAD"]["source"], "code")
         self.assertIn("neutral", style["GRADES"]["text"])
+        # in the order a key-frame prompt is put together, each saying which prompt it goes into (or none)
+        self.assertEqual([b["id"] for b in v["style"]][:4], ["LEAD", "REF_LEAD", "GRADES", "TAIL"])
+        self.assertEqual(style["STYLE_VIDEO"]["use"], "Starts every clip prompt (04)")
+        self.assertTrue(all(b.get("use") for b in v["style"] if b["source"] != "note"))
         routes = {r["id"]: r for r in v["routes"]}
         self.assertEqual(len(routes), 20)
         # runnable: what the site's runner sends itself (execution "api"); local and agent routes are listed, not run

@@ -1,8 +1,9 @@
-// Sound (dialogue, music, mix, subtitles): the spoken lines, the score's cues and the subtitles, one tab each.
+// Step 05 · Sound (dialogue, music, subtitles): the spoken lines, the score's cues and the subtitles, one tab each.
 import { Dialogue } from './Dialogue';
 import { Tabs } from './kit';
 import { Music } from './Music';
 import type { StageProps } from './stage';
+import { StepHead } from './Step';
 import { Subtitles } from './Subtitles';
 
 const TABS = [
@@ -21,13 +22,10 @@ export function Sound(p: StageProps) {
   const on = p.stage === 'score' || p.stage === 'subtitles' ? p.stage : 'voice';
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <h2 className="font-display text-2xl font-semibold tracking-tight">Sound</h2>
-          <p className="mt-0.5 text-[13px] text-ink-muted">{HINT[on]}</p>
-        </div>
+      <StepHead step="sound" p={p}>
         <Tabs label="Sound" items={TABS} on={on} onPick={(id) => p.openStage(id)} />
-      </div>
+      </StepHead>
+      <p className="text-[13px] text-ink-muted">{HINT[on]}</p>
       {on === 'voice' ? <Dialogue {...p} /> : on === 'score' ? <Music {...p} /> : <Subtitles {...p} />}
     </div>
   );

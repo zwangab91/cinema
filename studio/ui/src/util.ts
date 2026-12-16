@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Area, Ask, AskKind, Cue, Edits, EditsV1, FilmView, ItemEdits, RouteInfo, Shot, ShotEdits } from './types';
+import type { Area, Ask, AskKind, Card, Cue, Edits, EditsV1, FilmView, ItemEdits, RouteInfo, Shot, ShotEdits } from './types';
 
 // ---------------------------------------------------------------- routes (in the hash, so any path serves the app)
-// The five places (work/stages.tsx) and their views: Watch 'screening'; Shots 'shots' (views 'scenes' list, 'frames'
-// key frames, 'clips', 'status' tracker, 'script' screenplay and breakdown); Cast & Look 'cast'; Sound 'sound' (tabs
-// 'voice' dialogue, 'score' music, 'subtitles'); Queue 'queue' (also 'runs'). Then 'records' and one shot's page,
-// 'shot'. The view ids are kept in links (?stage=frames opens Shots there).
+// The pipeline's steps (work/stages.tsx): 01 Story 'story' (tabs: the storyboard; 'script' the screenplay and
+// breakdown); 02 Cast & Look 'cast'; 03 Key frames 'frames'; 04 Clips 'clips'; 05 Sound 'sound' (tabs 'voice',
+// 'score', 'subtitles'); 06 Watch 'screening' (tab 'reel', the scene reel). Then Queue 'queue' (also 'runs'), Files
+// 'files' and one shot's page, 'shot'. Earlier ids still open their place: 'shots' and 'scenes' (Story), 'status'
+// (the scene reel), 'records' (Files).
 export type Stage =
-  | 'screening' | 'shots' | 'scenes' | 'frames' | 'clips' | 'status' | 'script' | 'cast' | 'sound' | 'voice' | 'score'
-  | 'subtitles' | 'queue' | 'runs' | 'records' | 'shot';
+  | 'story' | 'script' | 'cast' | 'frames' | 'clips' | 'sound' | 'voice' | 'score' | 'subtitles' | 'screening' | 'reel'
+  | 'queue' | 'runs' | 'files' | 'shot' | 'shots' | 'scenes' | 'status' | 'records';
 export const STAGE_IDS: Stage[] = [
-  'screening', 'shots', 'scenes', 'frames', 'clips', 'status', 'script', 'cast', 'sound', 'voice', 'score', 'subtitles', 'queue',
-  'runs', 'records', 'shot',
+  'story', 'script', 'cast', 'frames', 'clips', 'sound', 'voice', 'score', 'subtitles', 'screening', 'reel', 'queue', 'runs',
+  'files', 'shot', 'shots', 'scenes', 'status', 'records',
 ];
 export type Route =
   | { page: 'library' }
@@ -257,4 +258,25 @@ export const VERDICT_STYLE: Record<string, { label: string; dot: string; chip: s
 
 export function cx(...xs: (string | false | null | undefined)[]): string {
   return xs.filter(Boolean).join(' ');
+}
+
+// ---------------------------------------------------------------- the Library's card (as studio/webapp/desk.card counts it)
+export function cardOf(v: FilmView): Card {
+  return {
+    title: v.title, shots: v.shots.length, frames: v.shots.filter((s) => s.stills.length).length,
+    clips: v.shots.filter((s) => s.clip).length, cast: v.cast.length, sheets: v.cast.filter((c) => c.sheet).length,
+    lines: v.voice.length, cues: v.cues.length,
+    languages: [['ZH', 'zh'], ['EN', 'en']].filter(([, k]) => v.shots.some((s) => s.line[k as 'zh' | 'en'])).map(([n]) => n),
+    seconds: v.duration || null, films: v.renders.filter((r) => r.kind === 'video').length,
+  };
+}
+
+/** "Dec 15, 03:37 PM" (Paperwing's card and panel), the date left out when it is today's. */
+export function stamp(iso: string | null | undefined, always = false): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(+d)) return iso;
+  const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  const today = new Date().toDateString() === d.toDateString();
+  return today && !always ? time : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
 }
