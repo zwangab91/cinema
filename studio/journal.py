@@ -825,22 +825,31 @@ class Journal:
 
     def _retouched(self, request: AssetRequest, record: dict, sha: str) -> bool:
         """The file in place is the accepted correction of the recorded one: a still corrected with
-        studio.stills accept, or a clip given back the frame its provider dropped once a second (studio.mend)."""
+        studio.stills accept, or a clip given back the frame its provider dropped once a second (studio.mend), its
+        detail restored (studio.restore), or both, in that order."""
         if request.capability == "image":
             from . import stills
-            note, step = stills.accepted(self.plan.film).get(request.name), "retouch"
+            steps = [(stills.accepted(self.plan.film).get(request.name), "retouch", "studio.stills accept")]
         elif request.capability == "video":
-            from . import mend
-            note, step = mend.notes(self.work).get(request.name), "mend"
+            from . import mend, restore
+            steps = [(mend.notes(self.work).get(request.name), "mend", "studio.mend"),
+                     (restore.notes(self.work).get(request.name), "restore", "studio.restore")]
         else:
             return False
-        if not note or note.get("sha256") != sha or note.get("replaced_sha256") != record["sha256"]:
+        chain, have = [], record["sha256"]
+        for note, step, tool in steps:
+            if note and note.get("replaced_sha256") == have and note.get("sha256"):
+                chain.append((note, step, tool))
+                have = note["sha256"]
+        if not chain or have != sha:
             return False
-        detail = {"retouch": note.get("retouch")} if step == "retouch" else {"gaps": len(note.get("gaps") or [])}
-        record.setdefault("processing", []).append(
-            {"operation": step, "tool": "studio.stills accept" if step == "retouch" else "studio.mend",
-             "input_path": note["replaced"], "input_sha256": record["sha256"], "output_path": record["path"],
-             "output_sha256": sha, **detail})
+        for note, step, tool in chain:
+            detail = {"retouch": note.get("retouch")} if step == "retouch" else \
+                {"gaps": len(note.get("gaps") or [])} if step == "mend" else \
+                {k: note.get(k) for k in ("endpoint", "model", "request_id", "price_usd")}
+            record.setdefault("processing", []).append(
+                {"operation": step, "tool": tool, "input_path": note["replaced"], "input_sha256": note["replaced_sha256"],
+                 "output_path": record["path"], "output_sha256": note["sha256"], **detail})
         record.update(sha256=sha, media=probe(self.work / record["path"], request.capability))
         return True
 

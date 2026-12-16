@@ -87,6 +87,8 @@ def build(film):
                     fade=list(FADE_FROM[trans]) if trans in FADE_FROM else None, out_fade=None)
         if s.get("clip_in"):  # the clip starts this many frames in (studio.edit); absent, from its first frame
             shot["clip_in"] = int(s["clip_in"])
+        if s.get("flip"):  # the clip mirrored left to right (studio.edit), for the screen direction of the scene
+            shot["flip"] = True
         if tl["shots"] and x:
             tl["shots"][-1]["tail"] = x / 2
         if tl["shots"] and trans in DIP_OUT and not tl["shots"][-1]["out_fade"]:

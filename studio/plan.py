@@ -556,6 +556,10 @@ def build(film) -> Plan:
             prompt = wrap(cast["libai"]["prompt"])      # who he is: the sheet's prompt is built around it
         refs = () if shot is None else (f"image:{shot['edit_of']}",) if shot.get("edit_of") else \
             (f"image:{stills.sheet_of(shot)}",) if shot.get("libai") else ()
+        if name.endswith("_fix") and shot.get("fix_sheet"):
+            # a correction of his face: the frame, then the sheet his face is taken from (fix_sheet: a look, or true)
+            look = shot["fix_sheet"]
+            refs += (f"image:{stills.sheet_of({'sheet': look if isinstance(look, str) else None})}",)
         if name == "REF_libai" and getattr(film, "LIBAI_PICTURE", None):
             # made from a picture the maker gives (a portrait to follow), kept in the work folder: no request makes it
             sources["image:PICTURE_libai"] = film.LIBAI_PICTURE

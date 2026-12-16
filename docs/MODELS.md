@@ -370,6 +370,23 @@ has now, a file already taken for an earlier form of its request). `--force --on
 writes what spoke against it into the record (`taken_despite`). A correction taken over with `studio.stills accept`
 is the same request's frame with its correction on record. The end credits name the models the film chose.
 
+Two steps work on a clip after it is written into `clips/`, each keeping the clip it replaces in `clips/old/` and
+writing a note the journal follows (the clip's processing in `accepted.json`):
+
+- `studio.mend` fills the frames a provider dropped (notes in `clips/mended.json`).
+- `studio.restore` sends the clip, after any mend, to a detail-restoring upscaler (fal's Topaz "Starlight Precise
+  2.5" at factor 1, about $0.02 a second) and takes the result only if it has the same frames at the same rate
+  (notes in `clips/restored.json`). Clips come back from the clip routes at 1280x720; restored, they keep the
+  picture and the motion with the detail of the key frame. `--dry-run` lists what it would send.
+
+```bash
+python -m studio.restore films/tianmu --only A07 C04
+```
+
+A shot can also carry `flip` (its clip mirrored left to right in the edit, to keep the screen direction of the
+scene) and `fix_sheet` (its retouch is a correction of his face: the request carries his reference sheet after the
+frame, a look's name or `true` for the default one).
+
 ## Money
 
 Budgets are kept per unit and never added across units: `gemini_usd`, `fal_usd`, `runway_credits`

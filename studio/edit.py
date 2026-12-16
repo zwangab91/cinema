@@ -10,7 +10,8 @@ Each shot is a clip in work/<slug>/clips/<id>.mp4 (from studio.motion, or any
 1920x1080 clip with the same name — e.g. footage from a video model). A shot with a grade in production.json
 ("grade": {shot: ASC CDL}, set from the studio site) has it applied to its clip's frames as they are read. A shot
 with clip_in (in the film, a whole number of frames) starts its clip that many frames in: an image-to-video model's
-first frame is the key frame itself, and some models step from it to their own first picture.
+first frame is the key frame itself, and some models step from it to their own first picture. A shot with flip has its
+clip mirrored left to right (to keep the screen direction of the shots around it).
 
 The full film is conformed in parts of 30 s, several at a time, and the parts
 are joined without re-encoding. A part is kept until the cut, the titles, the export
@@ -60,10 +61,11 @@ def apply_cdl(frame, tables, sat):
 
 
 class Clip:
-    def __init__(self, path, grade=None, skip=0):
+    def __init__(self, path, grade=None, skip=0, flip=False):
         self.path = path
         self.grade = (cdl_tables(grade), float(grade.get("sat", 1.0))) if grade else None
-        self.p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vf", f"scale={W}:{H}", "-f", "rawvideo",
+        vf = ("hflip," if flip else "") + f"scale={W}:{H}"
+        self.p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vf", vf, "-f", "rawvideo",
                                    "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.last = np.zeros((H, W, 3), np.uint8)
         self.short = 0
@@ -174,7 +176,7 @@ def conform(film, out, t_range=None, crf=19, preset="medium", grain=1.5, scale=1
             if not p.exists():
                 missing.append(shots[nxt]["id"])
             elif shots[nxt]["f1"] > n0:
-                active[nxt] = Clip(p, shots[nxt].get("grade"), shots[nxt].get("clip_in", 0))
+                active[nxt] = Clip(p, shots[nxt].get("grade"), shots[nxt].get("clip_in", 0), shots[nxt].get("flip", False))
             nxt += 1
         while cur + 1 < len(shots) and shots[cur + 1]["fc"] <= n:
             cur += 1
