@@ -11,11 +11,9 @@ interface Props {
   update: (fn: (e: Edits) => Edits) => void;
   onOpenShot: (id: string) => void;
   onFilmAt: (t: number) => void;
-  /** only these shots (a version that holds some of the film's shots); null: every shot */
-  only?: Set<string> | null;
 }
 
-export function Scenes({ view, edits, editable, update, onOpenShot, onFilmAt, only = null }: Props) {
+export function Scenes({ view, edits, editable, update, onOpenShot, onFilmAt }: Props) {
   const byId = new Map(view.shots.map((s) => [s.id, s]));
   return (
     <div className="space-y-6">
@@ -26,8 +24,7 @@ export function Scenes({ view, edits, editable, update, onOpenShot, onFilmAt, on
           onChange={(e) => update((x) => ({ ...x, film: e.target.value ? { note: e.target.value } : {} }))}
           className="w-full rounded-md border border-hairline px-2.5 py-2 text-[13px] outline-none focus:border-ink-muted disabled:bg-muted/50" />
       </section>
-      {view.acts.map((act) => ({ ...act, shots: only ? act.shots.filter((id) => only.has(id)) : act.shots }))
-        .filter((a) => a.shots.length).map((a) => (
+      {view.acts.map((a) => (
         <section key={a.id}>
           <div className="mb-2 flex items-baseline gap-3">
             <h3 className="font-display text-xl font-semibold">{a.zh || a.en}</h3>
