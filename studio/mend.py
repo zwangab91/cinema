@@ -29,6 +29,9 @@ W, H = 192, 108          # the size the change is measured at
 LIFT = 1.18              # the frames on the beat change at least this much more than the frames around them ...
 STANDOUT = 0.12          # ... and clearly more than on any other beat of the second (a clip's own rhythm, a
                          # wave or a wingbeat, is not tied to one frame in 24)
+SEARCH = 5               # frames either side of the expected place that each gap is looked for in (see follow)
+HIT = 1.3                # a plain jump: where the skip is followed from second to second, enough of them make a beat
+STEP = 1.45              # a lone double step (see steps)
 
 
 def change(path) -> np.ndarray:
@@ -52,9 +55,45 @@ def beat(d, fps=FPS):
     r = d / np.maximum(near, 1e-3)
     meds = np.array([np.median(r[np.arange(ph, len(d), fps)]) for ph in range(fps)])
     ph, second = int(np.argmax(meds)), float(np.sort(meds)[-2])
-    if meds[ph] < LIFT or meds[ph] - second < STANDOUT:
-        return []
-    return [int(k) for k in range(ph, len(d), fps)]
+    # a frame is put back only where the jump is seen: one put where nothing was lost makes the motion hesitate
+    if meds[ph] >= LIFT and meds[ph] - second >= STANDOUT:
+        return [k for k, seen in follow(r, ph, fps) if seen]
+    # no one place stands out over the whole clip: the skip may have moved part way through. Follow it from each
+    # place in the first second and keep the run that meets a plain jump in most seconds.
+    best, hits = None, 0
+    for ph in range(fps):
+        run = follow(r, ph, fps)
+        n = sum(r[k] >= HIT for k, _ in run)
+        if n > hits:
+            best, hits = run, n
+    if best and hits >= max(4, 0.6 * len(best)):
+        return [k for k, seen in best if seen]
+    return []
+
+
+def steps(d):
+    """Single frames where the picture moves about twice as far as on the frames either side, away from the clip's
+    ends: a lone dropped frame (or a seam that pops) outside any once-a-second beat."""
+    d = np.asarray(d, np.float32)
+    near = np.convolve(d, np.ones(9) / 9, mode="same")
+    r = d / np.maximum(near, 1e-3)
+    return [int(k) for k in range(2, len(d) - 2) if r[k] >= STEP and r[k - 1] < LIFT and r[k + 1] < LIFT]
+
+
+def follow(r, start, fps=FPS):
+    """The skip followed from second to second: [(frame, seen)]. The skip does not keep one place in the second for
+    the whole clip (in several clips it moves by 2-4 frames part way through, and the spacing can run 20-28), so each
+    one is looked for within SEARCH frames of where the last one says it should be, and taken where the jump stands
+    out (seen). Where none stands out the expected place is kept (not seen), and the search goes on from there."""
+    out, pos = [], int(start)
+    while pos < len(r) - 1:
+        lo, hi = max(1, pos - SEARCH), min(len(r) - 1, pos + SEARCH + 1)
+        k = lo + int(np.argmax(r[lo:hi])) if hi > lo else pos
+        seen = bool(r[k] >= LIFT)
+        pos = k if seen else pos
+        out.append((int(pos), seen))
+        pos += fps
+    return out
 
 
 def between(a, b):
@@ -126,8 +165,12 @@ def notes(work) -> dict:
     return json.loads(p.read_text()) if p.exists() else {}
 
 
-def run(film, only=None, dry_run=False, log=print) -> dict:
-    """Find and mend every clip of the film with a once-a-second skip. Returns {shot id: note} of what it mended."""
+def run(film, only=None, dry_run=False, log=print, redo=False, lone=False) -> dict:
+    """Find and mend every clip of the film with a once-a-second skip. Returns {shot id: note} of what it mended.
+
+    redo: mend again, from the kept original, every clip mended before whose gaps are now found elsewhere (the clip
+    as mended is kept in clips/old too). lone: in a clip with no once-a-second beat, mend its lone double steps
+    (steps); use it with `only`, on clips looked at, as a flash or a cut inside a clip is a double step too."""
     wd = work_dir(film.SLUG)
     clips, done = wd / "clips", notes(wd)
     mended = {}
@@ -136,7 +179,18 @@ def run(film, only=None, dry_run=False, log=print) -> dict:
         p = clips / f"{sid}.mp4"
         if (only and sid not in only) or not p.exists():
             continue
-        gaps = beat(change(p))
+        src, earlier = p, None
+        if redo and sid in done and (wd / done[sid]["replaced"]).exists() and _sha(p) == done[sid]["sha256"]:
+            src, earlier = wd / done[sid]["replaced"], done[sid]
+            d = change(src)
+            gaps = beat(d) or (steps(d) if lone else [])
+            if gaps == earlier["gaps"]:
+                continue
+            log(f"{sid}: mended before at {len(earlier['gaps'])} gaps, {sum(g not in gaps for g in earlier['gaps'])} "
+                f"of them off the skip; mending again from {earlier['replaced']}")
+        else:
+            d = change(p)
+            gaps = beat(d) or (steps(d) if lone else [])
         if not gaps:
             continue
         log(f"{sid}: a frame missing after frames {gaps[0]}, {gaps[1] if len(gaps) > 1 else ''}... ({len(gaps)} gaps)")
@@ -149,12 +203,17 @@ def run(film, only=None, dry_run=False, log=print) -> dict:
             k += 1
         old = clips / "old" / f"{sid}.{k}.mp4"
         tmp = clips / f".{sid}.mend.mp4"
-        frames = mend(p, tmp, gaps)
+        frames = mend(src, tmp, gaps)
         before = _sha(p)
         p.rename(old)
         tmp.rename(p)
         note = {"replaced": f"clips/old/{old.name}", "replaced_sha256": before, "sha256": _sha(p), "gaps": gaps,
                 "frames": frames}
+        if earlier:   # mended again from the original: the original stays the source, the first mend is kept
+            note.update(replaced=earlier["replaced"], replaced_sha256=earlier["replaced_sha256"],
+                        superseded=dict(earlier, kept_as=f"clips/old/{old.name}", kept_sha256=before))
+        elif sid in done:   # a mend of an earlier clip of this shot (the clip has been retaken since)
+            note["earlier_clip"] = done[sid]
         done[sid] = mended[sid] = note
         (clips / "mended.json").write_text(json.dumps(done, indent=1) + "\n")
         log(f"{sid}: mended, {frames} frames (was kept as {note['replaced']})")
@@ -166,8 +225,12 @@ def main(argv=None):
     ap.add_argument("film")
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--dry-run", action="store_true", help="say what it would mend; change nothing")
+    ap.add_argument("--redo", action="store_true",
+                    help="mend again from the kept original any clip whose gaps are now found elsewhere")
+    ap.add_argument("--lone", action="store_true",
+                    help="in clips with no beat, mend lone double steps too (with --only, on clips looked at)")
     a = ap.parse_args(argv)
-    run(load_film(a.film), a.only, a.dry_run)
+    run(load_film(a.film), a.only, a.dry_run, redo=a.redo, lone=a.lone)
 
 
 if __name__ == "__main__":
