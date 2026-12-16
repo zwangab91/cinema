@@ -141,6 +141,28 @@ class FilmViewTest(unittest.TestCase):
         self.assertEqual((still["prompt"], still["route"], still["references"], still["asked"], still["made"]),
                          ("a lake at night", "fal:m", ["REF"], "1970-01-01T00:00:00Z", "then retouched: no statues"))
 
+    def test_prompts_kept_as_a_list_of_attempts(self):
+        # The comparison experiments kept notes/prompts.json as the attempts they bought: the view once failed on them
+        rec = {"area": "experiments", "film": "x", "version": 1, "records": {
+            "timeline.json": json.dumps({"fps": 24, "shots": [{"id": "A01", "start": 0, "dur": 2},
+                                                              {"id": "A02", "start": 2, "dur": 2}]}),
+            "notes/prompts.json": json.dumps([
+                {"request": "image:A01", "attempt_id": "f1", "route": "gemini:nb", "state": "succeeded",
+                 "cost_usd": 0.045, "references": ["image:A02"], "prompt": "a lake at night"},
+                {"request": "image:A02", "state": "failed", "prompt": "never made"}, "not an attempt"]),
+            "journal/accepted.json": json.dumps({"image:A01": {"attempt_id": "f1"}}),
+            "journal/attempts.json": json.dumps({"f1": {"created_at": 0, "request": {"prompt": "older words"}}})},
+            "files": {f"media/stills/{s}.png": {"object": f"experiments/x/media/stills/{s}.png", "bytes": 1}
+                      for s in ("A01", "A02")}}
+        v = F.build(rec)
+        a01, a02 = (s["stills"][0] for s in v["shots"])
+        self.assertEqual((a01["prompt"], a01["route"], a01["cost"], a01["references"], a01["asked"]),
+                         ("a lake at night", "gemini:nb", 0.045, ["A02"], "1970-01-01T00:00:00Z"))
+        self.assertNotIn("prompt", a02)
+        for odd in ("[1, 2]", '"text"', "null"):
+            rec["records"]["notes/prompts.json"] = odd
+            self.assertEqual(len(F.build(rec)["shots"]), 2)
+
     def test_notes_for_a_terminal(self):
         from studio.webapp.__main__ import print_notes
         lines: list[str] = []
@@ -490,6 +512,23 @@ class HardeningTest(unittest.TestCase):
     def setUp(self):
         self.s = Site(shared_store(), env={"STUDIO_PASSWORD": "p"})
         self.addCleanup(self.s.stop)
+
+    def test_a_bug_is_named_not_dropped(self):
+        # A failure the server did not expect once closed the connection; on Vercel the platform then answered with
+        # {"error": {...}}, which the page showed as "[object Object]". It is now a JSON error that names it.
+        from unittest import mock
+        s = Site(shared_store(), env={}, local_edit=True)
+        self.addCleanup(s.stop)
+        import contextlib
+        import io
+        with mock.patch.object(F, "build", side_effect=AttributeError("'list' object has no attribute 'get'")), \
+                contextlib.redirect_stderr(io.StringIO()) as log:
+            code, body = s.get("/api/film/films/demo?version=1")
+        self.assertIn("Traceback", log.getvalue())   # and the log has the whole story
+        self.assertEqual(code, 500)
+        self.assertIsInstance(body["error"], str)
+        self.assertIn("AttributeError: 'list' object has no attribute 'get'", body["error"])
+        self.assertEqual(s.get("/api/film/films/demo?version=1")[0], 200)   # and the server carries on
 
     def raw(self, request: bytes, wait: float = 3.0) -> bytes:
         import socket

@@ -6,10 +6,22 @@ export class ApiError extends Error {
   status: number;
   body: Record<string, unknown>;
   constructor(status: number, body: Record<string, unknown>) {
-    super(String(body.error || `request failed (${status})`));
+    super(errorText(status, body));
     this.status = status;
     this.body = body;
   }
+}
+
+/** The studio's own errors are {error: "text"}. When the function itself fails, Vercel answers instead with
+ *  {error: {code, message}} (or a page that is not JSON): say what happened rather than "[object Object]". */
+function errorText(status: number, body: Record<string, unknown>): string {
+  const e = body.error;
+  if (typeof e === 'string' && e) return e;
+  const platform = e && typeof e === 'object' ? (e as { code?: unknown; message?: unknown }) : null;
+  const detail = platform ? String(platform.message || platform.code || '').split('\n').filter(Boolean)[0] : '';
+  if (status === 504) return 'The studio\'s server took too long to answer. Try again; if it keeps happening, please report it.';
+  if (status >= 500) return `The studio's server failed on this request (${status}${detail ? `: ${detail}` : ''}). Please report it.`;
+  return detail || `request failed (${status})`;
 }
 
 /** A 501 from the run endpoints: runs are not made here; the body names the command to run instead. */

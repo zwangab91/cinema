@@ -36,6 +36,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -413,6 +414,12 @@ class HostedHandler(BaseHTTPRequestHandler):
             return self._error(e.status if e.status in (400, 401, 403, 404, 409) else 502, e.message)
         except (BrokenPipeError, ConnectionResetError):
             return None
+        except Exception as e:  # noqa: BLE001 -- a bug: name it on the page and in the log, not drop the request
+            traceback.print_exc(file=sys.stderr)
+            tb = traceback.extract_tb(e.__traceback__)
+            at = next((f"{Path(f.filename).name}:{f.lineno}" for f in reversed(tb) if "/studio/" in f.filename), "")
+            return self._error(500, f"The studio's server failed on this request: {type(e).__name__}: {e}"
+                                    + (f" ({at})" if at else "") + ". Please report it.")
 
     # ------------------------------------------------------------------ GET
     def do_HEAD(self):

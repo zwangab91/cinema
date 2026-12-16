@@ -602,6 +602,28 @@ def _journal_prompts(rec: dict) -> dict:
     return out
 
 
+def _sent_prompts(notes, journal: dict) -> dict:
+    """notes/prompts.json by key frame: {frame: {prompt, route, cost_usd, references, ...}}.
+
+    The film's own runs keep it in that form. The comparison experiments kept a list of the attempts they bought, each
+    {"request": "image:D02", "prompt", "route", "cost_usd", "references": ["image:D06"], "state", ...}: those become
+    the same form, with what the journal knows (when it was asked) filled in. Anything else reads as no notes."""
+    if isinstance(notes, dict):
+        return notes
+    out: dict = {}
+    for a in notes if isinstance(notes, list) else []:
+        req = a.get("request") if isinstance(a, dict) else None
+        if not (isinstance(req, str) and req.startswith("image:")) or a.get("state", "succeeded") != "succeeded":
+            continue
+        fid = req[len("image:"):]
+        out[fid] = {**(journal.get(fid) or {}),
+                    **{k: v for k, v in {"prompt": a.get("prompt"), "route": a.get("route"),
+                                         "cost_usd": a.get("cost_usd"),
+                                         "references": [r.removeprefix("image:") for r in a.get("references") or []
+                                                        if isinstance(r, str)]}.items() if v not in (None, [])}}
+    return out
+
+
 def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> dict:
     """The film view of one version (see the module notes)."""
     from . import stages    # it reads this module's helpers
@@ -618,9 +640,9 @@ def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> di
     files = rec.get("files") or {}
 
     # the prompts as they were sent
-    sent = rj(rec, "notes/prompts.json") or {}
-    still_prompts = rj(rec, "stills/prompts.json") or {}
     journal_sent = _journal_prompts(rec)
+    sent = _sent_prompts(rj(rec, "notes/prompts.json"), journal_sent)
+    still_prompts = rj(rec, "stills/prompts.json") or {}
     clip_sent: dict = {}
     for c in rj(rec, "notes/clip_prompts.json") or []:
         if isinstance(c, dict) and c.get("shot"):
