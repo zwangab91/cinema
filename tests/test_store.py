@@ -259,6 +259,19 @@ class StoreTest(Base):
     def names(self, prefix=""):
         return sorted(n for n in self.fake.objects if n.startswith(prefix))
 
+    def test_a_film_saved_under_another_id_keeps_its_cut(self):
+        # the edit names the cut after the film's SLUG; the save looked for out/<bucket id>.mp4 and left it out
+        write(self.film_dir, "film.py", "TITLE = '梦'\nSLUG = 'demo'\n")
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out):
+            self.assertEqual(S.main(["save", "experiments/demo_full_model-x", "--what", "a cut", "--film-dir",
+                                     self.film_dir, "--work", self.work], store=self.st), 0)
+        rec = self.st.record("experiments", "demo_full_model-x")
+        self.assertEqual(sorted(rec["renders"]), ["mix/mix.wav", "mix/vo.wav", "out/demo.mp4"])
+        self.assertIn("not saved: out/Demo_1080p.mp4", out.getvalue())  # said, not left out unseen
+        self.assertNotIn("demo_picture", out.getvalue())
+        self.assertEqual(S.film_slug(self.tmp.name, "fallback"), "fallback")  # no film.py: the id
+
     def test_plan_sorts_the_work_folder(self):
         p = self.plan()
         self.assertEqual(sorted(p.records), ["film/film.py", "film/screenplay.md", "film/shots.json",

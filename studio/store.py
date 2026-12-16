@@ -44,6 +44,7 @@ CLI (python -m studio.store):
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
 import concurrent.futures as cf
 import contextlib
@@ -800,12 +801,26 @@ def _mb(n: int) -> str:
     return f"{n / 1e6:,.1f} MB"
 
 
+def film_slug(film_dir: str, default: str) -> str:
+    """The film's own name, SLUG in its film.py (read, not run): the edit writes the cut as out/<SLUG>.mp4, whatever
+    id the film is saved under in the bucket (experiments/tianmu_full_gpt-image-2.6 is the film tianmu)."""
+    text = _text(os.path.join(film_dir, "film.py"))
+    try:
+        for node in ast.parse(text or "").body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SLUG" for t in node.targets) \
+                    and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str) and node.value.value:
+                return node.value.value
+    except (SyntaxError, ValueError):
+        pass
+    return default
+
+
 def _plan_of(a, film: str) -> tuple[Plan, str]:
     if a.folder:
         return collect_folder(a.folder), a.folder
     film_dir = a.film_dir or str(ROOT / "films" / film)
     work = a.work or str(work_dir(film))
-    return collect(film_dir, work, film, a.render or ()), work
+    return collect(film_dir, work, film_slug(film_dir, film), a.render or ()), work
 
 
 def _print_plan(plan: Plan, where: str, area: str, film: str, manifest: str | None, log=print):
@@ -920,6 +935,10 @@ def main(argv=None, store: Store | None = None) -> int:
         area, film, version = parse_ref(a.ref)
         if a.cmd == "save":
             plan, _ = _plan_of(a, film)
+            for rel, _size in plan.scratch:  # a film in out/ that is not the cut: said, so it is never left out unseen
+                if rel.startswith("out/") and rel.count("/") == 1 and rel.lower().endswith((".mp4", ".mov", ".webm")) \
+                        and not rel.endswith("_picture.mp4"):
+                    print(f"[store] not saved: {rel} (not the film's cut; --render {rel} keeps it)", file=sys.stderr)
             start = None
             if a.start:
                 sa, sf, sv = parse_ref(a.start)

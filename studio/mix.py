@@ -221,9 +221,15 @@ def render(film, target=-16.0):
         amb *= cut
         sfx *= cut
 
+    stems = {}
     for name, bus in (("vo", vo), ("music", music), ("amb", amb), ("sfx", sfx)):
         sf.write(out / f"{name}.wav", np.clip(bus, -1, 1), SR, subtype="PCM_16")
+        live = np.abs(bus).max(1) > 1e-4
+        stems[name] = round(float(rms_db(bus[live])), 1) if live.any() else -120.0
     total = vo + music + amb + sfx
+    # the buses are written: let them go before the master is made (each is ~270 MB for a 12-minute film, and the
+    # stems, the premaster and the master are written to the same memory-backed folder meanwhile)
+    del vo, music, amb, sfx, bus, gate
     total *= ramps(len(total), 0.0, 2.0)
     tmp = out / "premaster.wav"
     sf.write(tmp, limiter(total, -1.0), SR, subtype="FLOAT")
@@ -232,9 +238,7 @@ def render(film, target=-16.0):
     sf.write(out / "mix.wav", total, SR, subtype="PCM_24")
     tmp.unlink()
     i2, lra2, pk2 = lufs(out / "mix.wav")
-    report = dict(integrated_lufs=i2, loudness_range=lra2, peak_dbfs=pk2, missing=missing,
-                  stems={k: round(float(rms_db(b[np.abs(b).max(1) > 1e-4])) if (np.abs(b) > 1e-4).any() else -120.0, 1)
-                         for k, b in (("vo", vo), ("music", music), ("amb", amb), ("sfx", sfx))})
+    report = dict(integrated_lufs=i2, loudness_range=lra2, peak_dbfs=pk2, missing=missing, stems=stems)
     (out / "mix.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report))
     return report
