@@ -314,6 +314,12 @@ Production deploys from `main`, so these steps start once this work is merged th
 1. **Create the Vercel project.** In the Vercel team that should own it (Paperwing's is `ztw`), choose Add New →
    Project → import `zwangab91/cinema`. Name it `cinema-studio` and leave the framework as Other: `vercel.json` sets
    the build.
+
+   If `cinema` is not in the Import Git Repository list, the Vercel GitHub App was given only some repositories. Do
+   not paste the repository's address instead: that opens a "Cloning from GitHub" page, which makes a new copy of the
+   repository (and refuses the name `cinema`, which is taken). Click Adjust GitHub App Permissions under the list (or
+   GitHub → Settings → Applications → Vercel → Configure). Under Repository access, add `zwangab91/cinema` and click
+   Save. Then go back to Add New → Project, where `cinema` now has an Import button.
 2. **Set the environment variables** (Settings → Environment Variables, Production):
    - `STUDIO_PASSWORD`
    - `STUDIO_SESSION_SECRET`: the output of `openssl rand -hex 32`
