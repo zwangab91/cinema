@@ -53,3 +53,49 @@ class RideTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PiecewiseTest(unittest.TestCase):
+    """The mixer works a minute at a time to keep memory down: the results must be those of the whole-array forms."""
+
+    def setUp(self):
+        rng = np.random.default_rng(7)
+        self.n = mix.SR * 125 + 777                     # more than two pieces, and a ragged end
+        self.buses = [(rng.standard_normal((self.n, 2)) * 0.3).astype(np.float32) for _ in range(3)]
+
+    def test_blocks_rms_of_a_sum_is_that_of_the_summed_bus(self):
+        k = mix.SR // mix.RATE
+        x = self.buses[0] + self.buses[1] + self.buses[2]
+        m = len(x) // k
+        whole = np.zeros(m + 1)
+        whole[:m] = np.mean(np.square(x[: m * k], dtype=np.float64), axis=1).reshape(m, k).mean(1)
+        np.testing.assert_array_equal(mix.blocks_rms(*self.buses), whole)
+
+    def test_spread_matches_one_interpolation(self):
+        k = mix.SR // mix.RATE
+        blocks = np.random.default_rng(8).random(self.n // k + 1)
+        whole = np.interp(np.arange(self.n, dtype=np.float64), np.arange(len(blocks)) * k + k / 2, blocks).astype(np.float32)
+        np.testing.assert_array_equal(mix.spread(blocks, self.n), whole)
+
+    def test_stem_and_its_level(self):
+        import os
+        import tempfile
+
+        import soundfile as sf
+        x = self.buses[0] * 4                            # goes past full scale: clipped in the file
+        x[1000:60000] = 0
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "a.wav"), os.path.join(d, "b.wav")
+            sf.write(a, np.clip(x, -1, 1), mix.SR, subtype="PCM_16")
+            mix.write_stem(b, x)
+            self.assertEqual(open(a, "rb").read(), open(b, "rb").read())
+        live = np.abs(x).max(1) > 1e-4
+        self.assertEqual(mix.live_rms_db(x), round(float(mix.rms_db(x[live])), 1))
+        self.assertEqual(mix.live_rms_db(np.zeros((1000, 2), np.float32)), -120.0)
+
+    def test_limiter_gain_applied_in_place_is_the_limiter(self):
+        x = self.buses[0] * 3
+        y = x.copy()
+        y *= mix.limiter_gain(y, -2.5)[:, None]
+        np.testing.assert_array_equal(mix.limiter(x, -2.5), y)
+        self.assertLessEqual(float(np.abs(y).max()), mix.db(-2.5) + 1e-6)

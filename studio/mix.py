@@ -83,12 +83,36 @@ def with_room(mono, kind, wet_db):
     return out + wet * k * 0.7071
 
 
-def limiter(x, ceiling_db=-1.5, look=0.005):
-    pk = np.abs(x).max(1)
+def limiter_gain(x, ceiling_db=-1.5, look=0.005):
+    """The limiter's gain for each sample of a stereo bus (apply it as x * g[:, None])."""
+    pk = np.maximum(np.abs(x[:, 0]), np.abs(x[:, 1]))
     n = int(look * SR) | 1
     env = uniform_filter1d(maximum_filter1d(pk, 2 * n + 1), n)
-    g = np.minimum(1.0, db(ceiling_db) / (env + 1e-9)).astype(np.float32)
-    return x * g[:, None]
+    del pk
+    return np.minimum(1.0, db(ceiling_db) / (env + 1e-9)).astype(np.float32)
+
+
+def limiter(x, ceiling_db=-1.5, look=0.005):
+    return x * limiter_gain(x, ceiling_db, look)[:, None]
+
+
+def write_stem(path, bus):
+    """A bus as 16-bit PCM, clipped at full scale, a minute at a time (no clipped copy of the whole bus)."""
+    step = 60 * SR
+    with sf.SoundFile(path, "w", SR, bus.shape[1], "PCM_16") as f:
+        for a in range(0, len(bus), step):
+            f.write(np.clip(bus[a:a + step], -1, 1))
+
+
+def live_rms_db(bus, floor=1e-4):
+    """RMS (dB) of the samples where the bus is not silent, a minute at a time; -120 if it is silent throughout."""
+    step, total, count = 60 * SR, 0.0, 0
+    for a in range(0, len(bus), step):
+        x = bus[a:a + step]
+        x = x[np.abs(x).max(1) > floor]
+        total += float(np.sum(np.square(x, dtype=np.float64)))
+        count += x.size
+    return round(float(10 * np.log10(total / count + 1e-12)), 1) if count else -120.0
 
 
 def lufs(path):
@@ -111,12 +135,19 @@ def voiced_blocks(vo, floor=0.004):
     return out
 
 
-def blocks_rms(x):
-    """Mean square of each 1/RATE s block of a stereo bus."""
+def blocks_rms(*buses):
+    """Mean square of each 1/RATE s block of a stereo bus, or of the sum of several (a minute at a time: the whole
+    bus squared in float64 would need about 500 MB for a 12-minute film, and each sum another 270 MB)."""
     k = SR // RATE
-    m = len(x) // k
+    m = len(buses[0]) // k
     ms = np.zeros(m + 1)
-    ms[:m] = np.mean(np.square(x[: m * k], dtype=np.float64), axis=1).reshape(m, k).mean(1)
+    step = 60 * RATE
+    for a in range(0, m, step):
+        b = min(m, a + step)
+        x = buses[0][a * k:b * k]
+        for other in buses[1:]:
+            x = x + other[a * k:b * k]
+        ms[a:b] = np.mean(np.square(x, dtype=np.float64), axis=1).reshape(b - a, k).mean(1)
     return ms
 
 
@@ -152,9 +183,16 @@ def margin_ride(bed_ms, level, rode):
 
 
 def spread(blocks, n):
-    """Per-block values -> per-sample values (n samples), in straight lines between block centres."""
+    """Per-block values -> per-sample values (n samples), in straight lines between block centres (a minute at a time,
+    to keep memory down)."""
     k = SR // RATE
-    return np.interp(np.arange(n, dtype=np.float64), np.arange(len(blocks)) * k + k / 2, blocks).astype(np.float32)
+    xp = np.arange(len(blocks)) * k + k / 2
+    out = np.empty(n, np.float32)
+    step = 60 * SR
+    for a in range(0, n, step):
+        b = min(n, a + step)
+        out[a:b] = np.interp(np.arange(a, b, dtype=np.float64), xp, blocks)
+    return out
 
 
 def render(film, target=-16.0):
@@ -216,27 +254,41 @@ def render(film, target=-16.0):
         w = 3 * RATE
         near = uniform_filter1d(blocks_rms(vo) * vb, w) / np.maximum(uniform_filter1d(vb.astype(float), w), 1e-3)
         local = np.where(uniform_filter1d(vb.astype(float), w) > 0.05, np.sqrt(near), level)
-        cut = spread(margin_ride(blocks_rms(music + amb + sfx), np.minimum(local, level), ride(vb)), n)[:, None]
+        cut = spread(margin_ride(blocks_rms(music, amb, sfx), np.minimum(local, level), ride(vb)), n)[:, None]
         music *= cut
         amb *= cut
         sfx *= cut
+        del cut
 
-    stems = {}
-    for name, bus in (("vo", vo), ("music", music), ("amb", amb), ("sfx", sfx)):
-        sf.write(out / f"{name}.wav", np.clip(bus, -1, 1), SR, subtype="PCM_16")
-        live = np.abs(bus).max(1) > 1e-4
-        stems[name] = round(float(rms_db(bus[live])), 1) if live.any() else -120.0
-    total = vo + music + amb + sfx
-    # the buses are written: let them go before the master is made (each is ~270 MB for a 12-minute film, and the
-    # stems, the premaster and the master are written to the same memory-backed folder meanwhile)
-    del vo, music, amb, sfx, bus, gate
+    # each bus is written as a stem, then added into the master and let go: the master is summed in place in the
+    # voice bus (the same order as vo + music + amb + sfx), so at most the four buses are held at once (each is ~270 MB
+    # for a 12-minute film, and the stems, the premaster and the master are written to the same memory-backed folder)
+    buses = {"vo": vo, "music": music, "amb": amb, "sfx": sfx}
+    del vo, music, amb, sfx, gate
+    stems, total = {}, None
+    for name in ("vo", "music", "amb", "sfx"):
+        bus = buses.pop(name)
+        write_stem(out / f"{name}.wav", bus)
+        stems[name] = live_rms_db(bus)
+        if total is None:
+            total = bus
+        else:
+            total += bus
+        del bus
     total *= ramps(len(total), 0.0, 2.0)
-    tmp = out / "premaster.wav"
-    sf.write(tmp, limiter(total, -1.0), SR, subtype="FLOAT")
+    # the premaster (to measure the loudness) is limited as it is written, a minute at a time, and the master is
+    # scaled and limited in place: no second or third copy of the mix is held
+    tmp, step = out / "premaster.wav", 60 * SR
+    g = limiter_gain(total, -1.0)
+    with sf.SoundFile(tmp, "w", SR, 2, "FLOAT") as f:
+        for a in range(0, len(total), step):
+            f.write(total[a:a + step] * g[a:a + step, None])
+    del g
     i, lra, pk = lufs(tmp)
-    total = limiter(total * db(target - i), -2.5)     # sample peak; leaves about 1 dB for inter-sample peaks
-    sf.write(out / "mix.wav", total, SR, subtype="PCM_24")
     tmp.unlink()
+    total *= db(target - i)
+    total *= limiter_gain(total, -2.5)[:, None]     # sample peak; leaves about 1 dB for inter-sample peaks
+    sf.write(out / "mix.wav", total, SR, subtype="PCM_24")
     i2, lra2, pk2 = lufs(out / "mix.wav")
     report = dict(integrated_lufs=i2, loudness_range=lra2, peak_dbfs=pk2, missing=missing, stems=stems)
     (out / "mix.json").write_text(json.dumps(report, indent=1))

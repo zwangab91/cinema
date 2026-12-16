@@ -12,10 +12,12 @@ The clip it replaced is kept as clips/old/<id>.<n>.mp4 and the step is noted in 
 fal's request id, seconds and price), which the journal reads to take the restored clip as the accepted one
 (studio.journal). A clip whose note says it is the file in place is left alone; a clip retaken since is restored
 again. The fal key is FAL_KEY. Price: $0.02 a second of output up to 1080p (fal's Topaz video upscale, by its page).
+Runs on different shots may go side by side: each note is added under a lock to the notes as they stand.
 """
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import subprocess
@@ -109,10 +111,16 @@ def run(film, only=None, model=MODEL, dry_run=False, log=print, fal=None) -> dic
         note = {"replaced": f"clips/old/{old.name}", "replaced_sha256": sha_before, "sha256": _sha(p),
                 "endpoint": ENDPOINT, "model": model, "upscale_factor": 1, **job, "frames": after["frames"],
                 "seconds": round(before["seconds"], 3), "price_usd": round(before["seconds"] * PRICE_PER_SECOND, 4)}
-        if sid in done:   # a restore of an earlier clip of this shot (the clip has been retaken since)
-            note["earlier_clip"] = done[sid]
-        done[sid] = restored[sid] = note
-        (clips / "restored.json").write_text(json.dumps(done, indent=1) + "\n")
+        # read the notes again under a lock before adding this one: another run may have restored other clips since
+        with open(clips / ".restored.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            done = notes(wd)
+            if sid in done:   # a restore of an earlier clip of this shot (the clip has been retaken since)
+                note["earlier_clip"] = done[sid]
+            done[sid] = restored[sid] = note
+            tmp_notes = clips / ".restored.json.tmp"
+            tmp_notes.write_text(json.dumps(done, indent=1) + "\n")
+            tmp_notes.replace(clips / "restored.json")
         log(f"{sid}: restored ({after['width']}x{after['height']}, {after['frames']} frames; was kept as {note['replaced']})")
     return restored
 
