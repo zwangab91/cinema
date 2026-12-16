@@ -46,18 +46,18 @@ place in Google Cloud is always in view.
   model, cost, notes). A shot that has no key frame or clip in the version shows that in its row.
 
   - **06 Watch**, in more detail: ← → one frame, Shift ± one second, space plays, `[` `]` the shot before or after,
-    with the timecode, the film's frame number, the shot on screen and the frame within it. Right under it is a strip of the cut,
-    zoomable to 16×: the acts, then every shot's key frame end to end on one band like a handscroll, faded a little but
-    for the shot on screen and the one under the pointer (a bar under each for its verdict, a dot for a note), the frame
-    marks and the playhead. Hovering shows the shot under the pointer larger, with its place
-    in the film and its line; a click goes to it, a double-click opens it. The strip's header steps through the shots to
-    fix (or waiting on a retake), those with a new take to judge, or those with notes. Beside the picture (under the strip
+    with the timecode, the film's frame number, the shot on screen and the frame within it. Right under it is the film as one bar, in the format of the classic studio's
+    Screen page: each shot's key frame over its act's colour, a white line between shots, a card for the end, a bar under a
+    shot for its verdict and a dot for a note, the frame marks and the playhead; under the bar, the film's start, its shots
+    and acts, and its length. Hovering shows the shot under the pointer larger, with its act, its place in the film and its
+    line; a click goes to it, a double-click opens it. The row under it steps through the shots to fix (or waiting on a
+    retake), those with a new take to judge, or those with notes. Beside the picture (under the bar
     on a screen narrower than 1280 px) is the shot on screen: its name (which opens the shot), its line, verdict, note and
     frame marks. **Mark frame** in the marks (or `M`) marks the frame on screen; on a marked frame, paused, a note can be
     **drawn on the picture** (the same on a shot's clip).
     **Compare** puts a second picture beside it, or under a wipe: another render of this version or the same render of
     another version. **Animatic** plays each shot's key frame for the shot's length with the dialogue, the music and
-    the titles. **Tracks** opens the strip into an editor's timeline and **Export** writes the cut as an EDL
+    the titles. **Tracks** opens the bar into an editor's timeline (a ruler and the acts above it, zoomable to 16×) and **Export** writes the cut as an EDL
     (CMX 3600, picture only) or an OpenTimelineIO file.
   - **A shot's page** (from any shot): its key frames (prompt as sent and as written, model, cost, references), its
     verdict, note and marks beside them (under the key frame on a narrower screen), the takes set aside, the clip stepped frame by frame, its **colour grade**, the voice parts heard in it and the shot on
