@@ -44,7 +44,7 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
 export function Chip({ children, tone, title }: { children: ReactNode; tone?: 'amber' | 'leaf' | 'red' | 'ink'; title?: string }) {
   return (
     <span title={title}
-      className={cx('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px]',
+      className={cx('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px]',
         !tone && 'border-hairline bg-canvas text-ink-muted',
         tone === 'amber' && 'border-amber/30 bg-amber/10 text-amber',
         tone === 'leaf' && 'border-leaf/30 bg-leaf/10 text-leaf',
@@ -147,6 +147,53 @@ export function Prompt({ label, text, clamp = 4 }: { label: string; text?: strin
           {open ? 'less' : 'all of it'}
         </button>
       )}
+    </div>
+  );
+}
+
+/** Where `part` sits in `whole`, case aside: [before, part as sent, after]; null when it is not in it. */
+export function splitAround(whole: string, part: string): [string, string, string] | null {
+  const p = part.trim().replace(/[.\s]+$/, '');
+  const low = whole.toLowerCase();
+  if (!p || low.length !== whole.length) return null;
+  const i = low.indexOf(p.toLowerCase());
+  return i < 0 ? null : [whole.slice(0, i), whole.slice(i, i + p.length), whole.slice(i + p.length)];
+}
+
+/**
+ * The prompt a model was sent, once: the shot's own text (written in 01 Story) in full ink, the look it was wrapped in
+ * (02 Cast & Look) folded away until opened, then greyed. Not sent yet: the text as written, marked so.
+ */
+export function SentPrompt({ sent, story, what, rewritten, empty }: {
+  sent?: string | null; story?: string | null; what: string; rewritten?: boolean; empty: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const parts = sent && story ? splitAround(sent, story) : null;
+  const folded = !!parts && !!(parts[0].trim() || parts[2].replace(/^[.\s]+/, ''));
+  const more = sent && (folded || (!parts && sent.length > 240));
+  const look = 'The look, from 02 Cast & Look';
+  return (
+    <div className="text-[12.5px] leading-relaxed">
+      <div className="mb-0.5 flex items-baseline gap-2 text-[11.5px]">
+        <span className="font-semibold text-ink-muted">{sent ? 'Prompt sent' : `${what} · not sent yet`}</span>
+        {more && (
+          <button type="button" onClick={() => setOpen(!open)} className="text-[11px] text-ink-faint underline hover:text-ink">
+            {open ? 'fold the look' : 'whole prompt'}
+          </button>
+        )}
+      </div>
+      {!sent && (story ? <p className="line-clamp-3 text-ink" title={story}>{story}</p> : <p className="text-ink-faint">{empty}</p>)}
+      {sent && parts && (
+        <p className={cx(!open && 'line-clamp-3')}>
+          {open ? <span className="text-ink-faint" title={look}>{parts[0]}</span>
+            : parts[0].trim() && <span className="text-ink-faint" title={look}>… </span>}
+          <span className="text-ink" title={`The ${what.toLowerCase()}, written in 01 Story`}>{parts[1]}</span>
+          {open ? <span className="text-ink-faint" title={look}>{parts[2]}</span>
+            : parts[2].replace(/^[.\s]+/, '') && <span className="text-ink-faint" title={look}> …</span>}
+        </p>
+      )}
+      {sent && !parts && <p className={cx('text-ink', !open && 'line-clamp-3')}>{sent}</p>}
+      {rewritten && <p className="text-[11px] text-amber">Rewritten since: the next retake sends the new text (01 Story)</p>}
     </div>
   );
 }

@@ -32,9 +32,11 @@ export function ShotNotes({ shot, edits, fps, editable, update, onJump, prompts,
         <div className="flex gap-1.5">
           {(['keep', 'fix', 'retake'] as Verdict[]).map((v) => (
             <button key={v} type="button" disabled={!editable} onClick={() => verdict(v)}
-              className={cx('flex-1 rounded-md border px-2 py-1.5 text-[12px] font-semibold transition-colors',
-                e.verdict === v ? VERDICT_STYLE[v].chip : 'border-hairline text-ink-muted hover:bg-muted',
+              aria-pressed={e.verdict === v}
+              className={cx('inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-[12px] font-semibold transition-colors',
+                e.verdict === v ? VERDICT_STYLE[v].chip : 'border-hairline text-ink-muted hover:bg-muted hover:text-ink',
                 !editable && 'opacity-60')}>
+              <span className={cx('h-1.5 w-1.5 rounded-full', VERDICT_STYLE[v].dot)} aria-hidden />
               {VERDICT_STYLE[v].label}
             </button>
           ))}
@@ -56,7 +58,7 @@ export function ShotNotes({ shot, edits, fps, editable, update, onJump, prompts,
           {marks.map((m, i) => (
             <li key={`${m.where}-${m.frame}-${i}`} className="flex items-start gap-1.5">
               <button type="button" onClick={() => onJump?.(m)} title="Go to this frame"
-                className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded border border-hairline bg-canvas px-1.5 py-1 font-mono text-[10px] text-ink-muted hover:border-cinnabar hover:text-cinnabar">
+                className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded border border-hairline bg-canvas px-1.5 py-1 font-mono text-[11px] text-ink-muted hover:border-cinnabar hover:text-cinnabar">
                 <MapPin size={10} /> {m.where === 'film' ? 'film' : 'clip'} {timecode(m.frame / fps, fps)}
                 {m.draw?.length ? <PenLine size={10} className="text-cinnabar" aria-label="drawn on" /> : null}
               </button>
@@ -112,7 +114,7 @@ function PromptBox({ label, value, sent, editable, onChange }: {
           </button>
         )}
       </div>
-      <textarea className={area + ' font-mono text-[12px]'} rows={6} disabled={!editable} value={value || ''}
+      <textarea className={area + ' font-code text-[12px]'} rows={6} disabled={!editable} value={value || ''}
         placeholder="The prompt to send next time" onChange={(ev) => onChange(ev.target.value)} />
     </div>
   );

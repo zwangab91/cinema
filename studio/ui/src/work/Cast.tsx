@@ -120,7 +120,7 @@ function CharacterCard({ c, p, onZoom }: { c: Character; p: StageProps; onZoom: 
                 <button key={still.key} type="button" onClick={() => openShot(shot)} title={`Open shot ${shot}`}
                   className="overflow-hidden rounded border border-hairline bg-black text-left hover:border-ink-muted">
                   <img src={media(still.url)} alt={still.id} loading="lazy" className="aspect-video w-full object-cover" />
-                  <span className="block bg-surface px-1 font-mono text-[10px] text-ink-muted">{still.id}</span>
+                  <span className="block bg-surface px-1 font-mono text-[11px] text-ink-muted">{still.id}</span>
                 </button>
               ))}
             </div>
@@ -219,12 +219,12 @@ function TagShots({ view, uses, fixed, tagged, editable, onChange }: {
       </p>
       {view.acts.map((a) => (
         <div key={a.id}>
-          <div className="text-[10px] text-ink-faint">{a.zh || a.en}</div>
+          <div className="text-[11px] text-ink-faint">{a.zh || a.en}</div>
           <div className="flex flex-wrap gap-1">
             {a.shots.map((id) => (
               <button key={id} type="button" disabled={!editable || using.has(id) || pinned.has(id)} aria-pressed={on.has(id) || using.has(id)} onClick={() => flip(id)}
                 title={pinned.has(id) ? 'Tagged by the film itself' : undefined}
-                className={cx('rounded px-1.5 py-0.5 font-mono text-[10.5px]',
+                className={cx('rounded px-1.5 py-0.5 font-mono text-[11px]',
                   using.has(id) ? 'bg-ink text-canvas' : on.has(id) ? 'bg-amber text-canvas' : 'bg-muted text-ink-muted hover:text-ink')}>
                 {id}
               </button>
@@ -244,7 +244,7 @@ function StyleCard({ s }: { s: StyleBlock }) {
     <div className="rounded-lg border border-hairline bg-surface p-3">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-[13px] font-semibold">{s.label}</span>
-        <span className="font-mono text-[10.5px] text-ink-faint">{s.source === 'code' ? `studio/stills.py ${s.id}` : s.source === 'film' ? `film.py ${s.id}` : s.id}</span>
+        <span className="font-mono text-[11px] text-ink-faint">{s.source === 'code' ? `studio/stills.py ${s.id}` : s.source === 'film' ? `film.py ${s.id}` : s.id}</span>
       </div>
       {s.use && <p className={cx('mb-1 text-[12px]', unsent(s) ? 'text-ink-faint' : 'text-leaf')}>{s.use}</p>}
       <Prompt label="As written" text={s.text} clamp={2} />

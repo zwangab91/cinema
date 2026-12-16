@@ -100,15 +100,12 @@ export function CloudPanel({ me, view, dirty, state, warn, busy, synced, onSync,
       </div>
       <a href={url || undefined} target="_blank" rel="noreferrer" title={url ? 'Open in Google Cloud' : undefined}
         className={cx('mt-1.5 block rounded-md border border-hairline bg-surface px-2 py-1.5', url && 'hover:border-ink-muted')}>
-        <span className="block text-[10.5px] text-ink-faint">{rootName(me, me.store)} /</span>
+        <span className="block text-[11px] text-ink-faint">{rootName(me, me.store)} /</span>
         <span className="flex items-center gap-1 font-mono text-[12px] font-semibold">
           <span className="truncate">{view.area} / {view.film}</span>
           {url && <ExternalLink size={11} className="shrink-0 text-ink-faint" />}
         </span>
       </a>
-      <div className="mt-1 text-[11px] text-ink-faint">
-        {me.canEdit ? 'Signed in · can edit' : me.canRead ? 'Signed in · view only' : 'Signed out'}
-      </div>
       {buttons}
       <div className="mt-2 flex items-center gap-2 text-[11px]">
         <button type="button" onClick={onHistory} title={`Version ${view.version} of ${view.area}/${view.film}, saved by ${view.meta.by || '?'}${view.meta.what ? `: ${view.meta.what}` : ''}. Open the history.`}
@@ -122,7 +119,7 @@ export function CloudPanel({ me, view, dirty, state, warn, busy, synced, onSync,
           Synced as version {synced}{url && <> · <a href={url} target="_blank" rel="noreferrer" className="underline">Open</a></>}
         </div>
       )}
-      {!old && me.canEdit && (
+      {!old && me.canEdit && (dirty || warn) && (
         <div className={cx('mt-1 text-[11px]', warn ? 'text-cinnabar' : 'text-ink-faint')}>{state}</div>
       )}
       {dirty && !old && me.canEdit && (

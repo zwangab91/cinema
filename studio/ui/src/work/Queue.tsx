@@ -283,7 +283,7 @@ function Command({ command, remote }: { command: string; remote: boolean }) {
       </p>
       <div className="flex items-start gap-2 rounded-md border border-hairline bg-[#141414] p-2.5">
         <Terminal size={14} className="mt-0.5 shrink-0 text-white/60" />
-        <code className="min-w-0 flex-1 select-all whitespace-pre-wrap break-all font-mono text-[12px] text-white">{command}</code>
+        <code className="min-w-0 flex-1 select-all whitespace-pre-wrap break-all font-code text-[12px] text-white">{command}</code>
         <button type="button" aria-label="Copy the command"
           onClick={() => navigator.clipboard?.writeText(command).then(() => {
             setCopied(true);
@@ -332,7 +332,7 @@ function RunPanel({ run, onOpen }: { run: RunState; onOpen: () => void }) {
       </div>
       {!running(run) && state !== 'idle' && <RunOutcome run={run} />}
       {log && (
-        <pre className={cx('max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-[#141416] p-2.5 font-mono text-[11px] leading-relaxed text-white/85')}
+        <pre className={cx('max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-[#141416] p-2.5 font-code text-[11px] leading-relaxed text-white/85')}
           aria-label="The end of the run's log" aria-live="polite">
           {log}
         </pre>

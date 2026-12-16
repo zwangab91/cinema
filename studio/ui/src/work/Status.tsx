@@ -102,7 +102,7 @@ function ShotRow({ r, edits, onOpen }: { r: Row; edits: Edits; onOpen: () => voi
           </span>
           <span>
             <span className="block font-mono text-[12px] font-semibold">{r.s.id}</span>
-            <span className="block font-mono text-[10px] text-ink-faint">{clock(r.s.start)}</span>
+            <span className="block font-mono text-[11px] text-ink-faint">{clock(r.s.start)}</span>
           </span>
         </button>
       </td>
@@ -112,7 +112,7 @@ function ShotRow({ r, edits, onOpen }: { r: Row; edits: Edits; onOpen: () => voi
             <button type="button" onClick={c.open} title={c.items.map((x) => `${x.id}: ${LABEL[x.status]}`).join('\n')}
               aria-label={`${COLUMNS[i]} of ${r.s.id}: ${LABEL[c.status]}`} className="inline-flex items-center gap-1 rounded-full hover:opacity-80">
               <StatusChip status={c.status} />
-              {c.items.length > 1 && <span className="font-mono text-[10px] text-ink-faint">×{c.items.length}</span>}
+              {c.items.length > 1 && <span className="font-mono text-[11px] text-ink-faint">×{c.items.length}</span>}
             </button>
           ) : (
             <span className="pl-2 text-ink-faint" title="None in this shot">—</span>

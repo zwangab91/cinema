@@ -1,6 +1,7 @@
-// Step 03 · Key frames, and Step 04 · Clips: one row per shot, its inputs on the left (the text from 01 Story, the
-// pictures it was sent with, the model) and what came back on the right; the prompt as it was sent under it. Or every
-// key frame on one contact sheet, every clip in one grid. A picture opens the shot, where a take is picked or retaken.
+// Step 03 · Key frames, and Step 04 · Clips: one row per shot, what was sent on the left (the prompt, once: the shot's own
+// text from 01 Story inside the look from 02 Cast & Look; the pictures sent with it; the model) and what came back on the
+// right. Or every key frame on one contact sheet, every clip in one grid. A picture opens the shot, where a take is
+// picked or retaken.
 import { ArrowRight, Film } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { media } from '../api';
@@ -8,11 +9,11 @@ import type { Edits, FilmView, Shot, Still, Verdict } from '../types';
 import { clock, cx, usd, VERDICT_STYLE } from '../util';
 import { Clips } from './Clips';
 import { Frames } from './Frames';
-import { Chip, Prompt, Tabs } from './kit';
+import { Chip, SentPrompt, Tabs } from './kit';
 import { shotLinks } from './Script';
 import type { StageProps } from './stage';
 import { StepHead } from './Step';
-import { motionText } from './Story';
+import { motionOf, motionText, pictureOf } from './Story';
 
 type Mode = 'rows' | 'grid';
 const MODE = 'cinema.step.mode';
@@ -73,6 +74,7 @@ export function KeyFrames(p: StageProps) {
     <div className="space-y-4">
       <StepHead step="frames" p={p} />
       <Toolbar mode={mode} setMode={setMode} only={only} setOnly={setOnly} n={view.shots.length} what="Contact sheet" />
+      {mode === 'rows' && <Legend />}
       {mode === 'grid' ? <Frames view={view} edits={edits} onOpenShot={openShot} only={only} /> : (
         <div className="overflow-hidden rounded-lg border border-hairline bg-surface">
           {shots.map((s, i) => <FrameRow key={s.id} s={s} first={i === 0} p={p} cast={links[s.id]?.cast || []} />)}
@@ -87,7 +89,7 @@ function FrameRow({ s, first, p, cast }: { s: Shot; first: boolean; p: StageProp
   const { view, edits, openShot, openStage } = p;
   const e = edits.shots[s.id];
   const main = s.stills[0];
-  const written = e?.still_prompt || s.prompts?.still || main?.written;
+  const written = pictureOf(s, e);
   // the pictures the frame was sent with: as recorded, else the sheets of the cast tagged in the shot
   const refs = main?.references?.length ? main.references : cast.map((c) => `REF_${c.id}`);
   const recorded = !!main?.references?.length;
@@ -95,8 +97,9 @@ function FrameRow({ s, first, p, cast }: { s: Shot; first: boolean; p: StageProp
     <Row first={first} s={s} verdict={e?.verdict} onOpen={() => openShot(s.id)}
       inputs={(
         <>
-          <Text label="Picture text" from="01 Story" text={written} edited={!!e?.still_prompt}
-            empty={s.prompts?.reuses ? `Uses the key frame of ${s.prompts.reuses}` : 'Not written'} />
+          <SentPrompt sent={main?.prompt} story={main?.written || written} what="Picture text"
+            rewritten={!!main?.prompt && !!e?.still_prompt && e.still_prompt !== main.written}
+            empty={s.prompts?.reuses ? `Uses the key frame of ${s.prompts.reuses}` : 'Not written in 01 Story'} />
           {refs.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-faint">
               <span>{recorded ? 'Sent with' : 'Sheets of the cast in it'}</span>
@@ -116,13 +119,12 @@ function FrameRow({ s, first, p, cast }: { s: Shot; first: boolean; p: StageProp
               {s.stills.slice(1).map((x) => (
                 <img key={x.key} src={media(x.url)} alt={x.id} title={`${x.id}: a second pose`} loading="lazy" className="aspect-video w-16 rounded object-cover" />
               ))}
-              <span className="self-center text-[10.5px] text-ink-faint">second pose</span>
+              <span className="self-center text-[11px] text-ink-faint">second pose</span>
             </div>
           )}
           {main.reused && <p className="text-[11px] text-ink-faint">the key frame of {main.reused}</p>}
         </div>
       ) : <Missing what="No key frame in this version" />}
-      sent={main?.prompt && main.prompt !== written ? <Prompt label="Sent to the model, whole" text={main.prompt} clamp={2} /> : null}
     />
   );
 }
@@ -136,6 +138,7 @@ export function ClipsStep(p: StageProps) {
     <div className="space-y-4">
       <StepHead step="clips" p={p} />
       <Toolbar mode={mode} setMode={setMode} only={only} setOnly={setOnly} n={view.shots.length} what="Grid" />
+      {mode === 'rows' && <Legend />}
       {mode === 'grid' ? <Clips view={view} edits={edits} onOpenShot={openShot} only={(s) => keep(only, edits, s)} /> : (
         <div className="overflow-hidden rounded-lg border border-hairline bg-surface">
           {shots.map((s, i) => <ClipRow key={s.id} s={s} first={i === 0} p={p} />)}
@@ -147,29 +150,23 @@ export function ClipsStep(p: StageProps) {
 }
 
 function ClipRow({ s, first, p }: { s: Shot; first: boolean; p: StageProps }) {
-  const { view, edits, openShot, openStage } = p;
+  const { view, edits, openShot } = p;
   const e = edits.shots[s.id];
   const c = s.clip;
   const start = (c?.startFrame && s.stills.find((x) => x.id === c.startFrame)) || s.stills[0];
-  const written = e?.video_prompt || motionText(view, s.prompts?.video || c?.written);
+  const written = motionOf(view, s, e);
   const [play, setPlay] = useState(false);
   return (
     <Row first={first} s={s} verdict={e?.verdict} onOpen={() => openShot(s.id)}
       inputs={(
         <>
-          <div className="flex items-start gap-2">
-            {start ? (
-              <button type="button" onClick={() => openStage('frames')} title="03 Key frames" className="shrink-0">
-                <img src={media(start.url)} alt={start.id} loading="lazy" className="aspect-video w-24 rounded object-cover" />
-              </button>
-            ) : <span className="flex aspect-video w-24 shrink-0 items-center justify-center rounded bg-muted text-[10px] text-ink-faint">no key frame</span>}
-            <div className="min-w-0 text-[11px] text-ink-faint">
-              First frame{start ? `: ${start.id}` : ''} <span className="whitespace-nowrap">(03 Key frames)</span>
-              <div>Length {c?.seconds ? `${c.seconds} s asked, ` : ''}{s.dur.toFixed(1)} s in the cut <span className="whitespace-nowrap">(05 Sound)</span></div>
-            </div>
+          <div className="text-[11px] text-ink-faint">
+            First frame{start ? `: ${start.id}` : ': none yet'} <span className="whitespace-nowrap">(03 Key frames)</span>
+            <span className="mx-1.5">·</span>
+            Length {c?.seconds ? `${c.seconds} s asked, ` : ''}{s.dur.toFixed(1)} s in the cut <span className="whitespace-nowrap">(05 Sound)</span>
           </div>
-          <Text label="Motion text" from="01 Story" text={written} edited={!!e?.video_prompt} empty="Not written" />
-          {s.camera && <div className="text-[11px] text-ink-faint">Camera: <span className="text-ink-muted">{s.camera}</span></div>}
+          <SentPrompt sent={c?.prompt} story={c?.written ? motionText(view, c.written) : written} what="Motion text"
+            rewritten={!!c?.prompt && !!e?.video_prompt && e.video_prompt !== motionText(view, c.written)} empty="Not written in 01 Story" />
           <Model view={view} still={c} />
         </>
       )}
@@ -188,13 +185,12 @@ function ClipRow({ s, first, p }: { s: Shot; first: boolean; p: StageProps }) {
             )}
         </div>
       ) : <Missing what="No clip in this version" />}
-      sent={c?.prompt && c.prompt !== c.written ? <Prompt label="Sent to the model, whole" text={c.prompt} clamp={2} /> : null}
     />
   );
 }
 
-function Row({ s, first, verdict, onOpen, inputs, output, sent }: {
-  s: Shot; first: boolean; verdict?: Verdict; onOpen: () => void; inputs: React.ReactNode; output: React.ReactNode; sent: React.ReactNode;
+function Row({ s, first, verdict, onOpen, inputs, output }: {
+  s: Shot; first: boolean; verdict?: Verdict; onOpen: () => void; inputs: React.ReactNode; output: React.ReactNode;
 }) {
   const v = verdict ? VERDICT_STYLE[verdict] : null;
   return (
@@ -210,17 +206,6 @@ function Row({ s, first, verdict, onOpen, inputs, output, sent }: {
         <ArrowRight size={16} className="mt-10 hidden text-ink-faint md:block" />
         <div>{output}</div>
       </div>
-      {sent && <div className="mt-2 rounded-md bg-canvas p-2">{sent}</div>}
-    </div>
-  );
-}
-
-function Text({ label, from, text, edited, empty }: { label: string; from: string; text?: string | null; edited: boolean; empty: string }) {
-  return (
-    <div className="text-[12.5px]">
-      <div className="text-[11.5px] font-semibold text-ink-muted">{label} <span className="font-normal normal-case">· {from}</span></div>
-      {text ? <p className="line-clamp-3 text-ink" title={text}>{text}</p> : <p className="text-ink-faint">{empty}</p>}
-      {edited && <span className="text-[11px] text-amber">rewritten here: used by the next retake</span>}
     </div>
   );
 }
@@ -256,6 +241,16 @@ function RefThumb({ id, view, onOpen }: { id: string; view: FilmView; onOpen: (c
       </span>
     );
   return <Chip>{id}</Chip>;
+}
+
+/** How to read the prompts below, once for the page. */
+function Legend() {
+  return (
+    <p className="text-[12px] text-ink-faint">
+      Each prompt as it was sent: <span className="text-ink">the shot’s own text, written in 01 Story</span>, inside the look
+      from 02 Cast & Look (… folded; open the whole prompt to see it greyed).
+    </p>
+  );
 }
 
 function Missing({ what }: { what: string }) {

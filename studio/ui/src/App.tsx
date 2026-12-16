@@ -16,6 +16,10 @@ export function App() {
     api.me().then(setMe).catch((e) => setErr(e.message));
   }, []);
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route.page]);
+
   const film = route.page !== 'library' ? route : null;
   const nav = [
     { label: 'Library', on: route.page === 'library', go: () => go({ page: 'library' }) },

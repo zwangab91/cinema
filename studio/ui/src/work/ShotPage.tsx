@@ -127,8 +127,9 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
         </div>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-4">
+      {/* wide: the pictures on the left, the verdict and notes beside them; narrower: the notes right under the key frame */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
           {(shot.line.zh || shot.line.en || shot.caption) && (
             <section className="rounded-lg border border-hairline bg-surface p-4">
               {shot.line.zh && <p className="font-display text-xl">{shot.line.zh}</p>}
@@ -141,6 +142,16 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
           {shot.stills.map((s) => (
             <FrameCard key={s.key} s={s} shot={shot} p={{ view, edits, editable, update, takes }} onZoom={setZoom} />
           ))}
+        </div>
+
+        <aside className="space-y-3 xl:sticky xl:top-[112px] xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          <div className="rounded-lg border border-hairline bg-surface p-3">
+            <ShotNotes shot={shot} edits={edits} fps={view.fps} editable={editable} update={update} onJump={jump}
+              prompts={!!(se.still_prompt || se.video_prompt)} />
+          </div>
+        </aside>
+
+        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-2">
 
           <ItemCard edits={edits} layout="stack" view={view} editable={editable} update={update}
             title={<span className="text-[13px] font-semibold">Clip</span>}
@@ -161,8 +172,9 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
                   </p>
                 ) : (
                   <button type="button" onClick={mark}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-canvas hover:bg-black">
-                    <Flag size={13} /> Mark frame {c.frame}
+                    title="Mark the frame on screen (M), then draw on it"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-hairline px-3 py-1.5 text-[12px] font-semibold hover:bg-muted">
+                    <Flag size={13} className="text-cinnabar" /> Mark frame {c.frame}
                   </button>
                 ))}
               </div>
@@ -226,13 +238,6 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
             </details>
           )}
         </div>
-
-        <aside className="space-y-3 xl:sticky xl:top-[112px] xl:self-start">
-          <div className="rounded-lg border border-hairline bg-surface p-3">
-            <ShotNotes shot={shot} edits={edits} fps={view.fps} editable={editable} update={update} onJump={jump}
-              prompts={!!(se.still_prompt || se.video_prompt)} />
-          </div>
-        </aside>
       </div>
 
       {zoom && (

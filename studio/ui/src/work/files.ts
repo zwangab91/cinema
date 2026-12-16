@@ -157,6 +157,8 @@ export interface StepFiles {
   step: StepId;
   reads: { what: string; file?: string; from?: StepId }[];
   model: string;
+  does: string; // the model, in two or three words, for the one-line strip
+  gives: string; // what it makes, the same way
   makes: { what: string; file?: string }[];
   sent: string[]; // where the exact requests are kept
   feeds: StepId[];
@@ -167,6 +169,8 @@ export const PIPELINE: StepFiles[] = [
     step: 'story',
     reads: [{ what: 'The poem and the shot list, written by hand', file: 'film/film.py' }],
     model: 'No model: the shots are written by hand',
+    does: 'Written by hand',
+    gives: 'the screenplay and the shot list',
     makes: [{ what: 'The screenplay, to read', file: 'film/screenplay.md' }, { what: 'The shot list as data', file: 'film/shots.json' }],
     sent: [],
     feeds: ['cast', 'frames', 'clips', 'sound'],
@@ -178,6 +182,8 @@ export const PIPELINE: StepFiles[] = [
       { what: 'Characters added on the site, and the shots tagged with them', file: 'production.json' },
     ],
     model: 'Image model (one sheet per character)',
+    does: 'image model',
+    gives: 'a sheet per character',
     makes: [{ what: 'Reference sheet', file: 'stills/REF_<character>.png' }],
     sent: ['journal/attempts.json'],
     feeds: ['frames', 'clips'],
@@ -191,6 +197,8 @@ export const PIPELINE: StepFiles[] = [
       { what: 'The model for each frame', file: 'production.json' },
     ],
     model: 'Image model (one key frame per shot; a second pose for some)',
+    does: 'image model',
+    gives: 'a key frame per shot',
     makes: [{ what: 'Key frame', file: 'stills/<shot>.png' }],
     sent: ['journal/attempts.json', 'notes/prompts.json', 'stills/prompts.json'],
     feeds: ['clips', 'screening'],
@@ -204,6 +212,8 @@ export const PIPELINE: StepFiles[] = [
       { what: 'Sheets and the line’s recording (reference routes only)', from: 'cast' },
     ],
     model: 'Video model (one clip per shot, no sound)',
+    does: 'video model',
+    gives: 'a clip per shot',
     makes: [{ what: 'Clip', file: 'clips/<shot>.mp4' }],
     sent: ['journal/attempts.json', 'notes/clip_prompts.json'],
     feeds: ['screening'],
@@ -215,6 +225,8 @@ export const PIPELINE: StepFiles[] = [
       { what: 'The voice and music models, deliveries, levels', file: 'production.json' },
     ],
     model: 'Speech model → checked by ear; music model → ranked against the cue',
+    does: 'speech and music models',
+    gives: 'the lines, the score, subtitles, the timing',
     makes: [
       { what: 'The lines in use, split into parts', file: 'voice/voice.json' },
       { what: 'The cut, timed to the lines', file: 'timeline.json' },
@@ -232,6 +244,8 @@ export const PIPELINE: StepFiles[] = [
       { what: 'Voice, music, effects', from: 'sound' },
     ],
     model: 'No model: mixed and edited on the studio’s machine',
+    does: 'edited and mixed, no model',
+    gives: 'the film',
     makes: [{ what: 'The film', file: 'renders/' }, { what: 'Loudness report', file: 'mix/mix.json' }],
     sent: [],
     feeds: [],

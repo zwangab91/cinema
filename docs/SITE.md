@@ -31,31 +31,33 @@ place in Google Cloud is always in view.
 
   | step | what it holds | made from | count (experiments/tianmu_full_gpt-image-2.6, version 14) |
   |---|---|---|---|
-  | **01 Story** | **Storyboard**: the acts and their shots, each with its key frame, line (Chinese and English), cast, verdict, the picture text (sent to 03) and the motion text (sent to 04); a note on the film. **Screenplay**: the screenplay, each shot's heading opening its lines, cues and cast, or the **breakdown** (one row per shot: cast, line, atmosphere, ambience, effects, music; as CSV). | `film/film.py`, written by hand | `62 shots · 8 acts` |
+  | **01 Story** | **Storyboard**: the acts and their shots, each with its key frame, line (Chinese and English), cast, verdict, the picture text (sent to 03), the motion text and camera (sent to 04); a note on the whole film at the end. This is the one place the shot's text is shown as written: where the shot list has none, the text the key frame or clip was made from. **Screenplay**: the screenplay, each shot's heading opening its lines, cues and cast, or the **breakdown** (one row per shot: cast, line, atmosphere, ambience, effects, music; as CSV). | `film/film.py`, written by hand | `62 shots · 8 acts` |
   | **02 Cast & Look** | each character's reference sheet, the key frames drawn from it, the shots tagged to use it, its lines; the texts every prompt is wrapped in, each saying which prompt it goes into (or that nothing sends it); the **colour script**; the grades as a `.ccc` collection | 01's character texts | `1/3 sheets` |
-  | **03 Key frames** | one row per shot: the picture text, what was sent with it (sheets, an edited frame), the model and cost → the key frame (and second poses); or a contact sheet | 01's picture text, 02's look and sheets | `62/62 frames` |
-  | **04 Clips** | one row per shot: the key frame as first frame, the length (from 05), the motion text and camera, the model → the clip; or a grid | 03's frame, 01's motion text, 05's length | `62/62 clips` |
+  | **03 Key frames** | one row per shot: the prompt sent, once (the shot's own text from 01 in full, the look from 02 folded until opened, then greyed), what was sent with it (sheets, an edited frame), the model and cost → the key frame (and second poses); or a contact sheet | 01's picture text, 02's look and sheets | `62/62 frames` |
+  | **04 Clips** | one row per shot: the key frame as first frame, the length (from 05), the prompt sent (as in 03: the motion text and camera from 01, the look from 02), the model → the clip; or a grid | 03's frame, 01's motion text, 05's length | `62/62 clips` |
   | **05 Sound** | **Voice**, **Music**, **Subtitles**: every line heard alone with the transcription's verdict on each take; every cue on a lane of the cut, played with the picture at its fades and level, and the **cue sheet** as CSV; the subtitles checked for reading speed (Chinese 9, English 20 characters a second), time on screen (0.83–7 s) and line length, with an `.srt` download | 01's lines and cues | `25/25 lines · 11 cues` |
   | **06 Watch** | **The film**: a render, stepped frame by frame, with the strip of the cut, Compare, Animatic, Review, Tracks and Export (below). **Scene reel**: the shot tracker, one row per shot with the state of its key frame, clip, voice, music and cast | everything above | `Playable · 11:31` |
 
-  Each step's head says what the step is for and opens **How this step is made**: what it is made from (the earlier
-  steps and the files, each a link), the model, what it makes, the records that keep the exact requests, and the
-  steps that use it. A step's items are cards of one shape: the take in use, a plain status (OK, Needs fix, Retake
+  Each step's head says what the step is for, then one line: the steps it is made from, the model, what it makes and
+  the steps that use it. **Files and requests** opens it (folded at first; remembered per step in the browser): each
+  input's file, the files made, and the records that keep the exact requests, each a link. A step's items are cards of one shape: the take in use, a plain status (OK, Needs fix, Retake
   requested, New take ready), **Use another take** (this version's takes and every earlier one from the takes index),
   **Retake…** (one dialog: the model, the prompt or delivery, a price) and **Details** (prompts as sent, ratings,
   model, cost, notes). A shot that has no key frame or clip in the version shows that in its row.
 
   - **06 Watch**, in more detail: ← → one frame, Shift ± one second, space plays, `[` `]` the shot before or after,
     with the timecode, the film's frame number, the shot on screen and the frame within it. Below is a strip of the cut
-    (acts, shots coloured by verdict, frame marks, the playhead), zoomable to 16×; beside it, the shot on screen. `M`
+    (acts, shots coloured by verdict, frame marks, the playhead), zoomable to 16×. Beside the picture (under it on a
+    screen narrower than 1280 px, before the strip) is the shot on screen: its line, **Mark frame**, its verdict, note
+    and marks. `M`
     marks the frame; on a marked frame, paused, a note can be **drawn on the picture** (the same on a shot's clip).
     **Compare** puts a second picture beside it, or under a wipe: another render of this version or the same render of
     another version. **Animatic** plays each shot's key frame for the shot's length with the dialogue, the music and
     the titles. **Review** steps through the shots that need a fix or wait on a retake, those with a new take to judge,
     or those with notes. **Tracks** opens the strip into an editor's timeline and **Export** writes the cut as an EDL
     (CMX 3600, picture only) or an OpenTimelineIO file.
-  - **A shot's page** (from any shot): its key frames (prompt as sent and as written, model, cost, references), the
-    takes set aside, the clip stepped frame by frame, its **colour grade**, the voice parts heard in it and the shot on
+  - **A shot's page** (from any shot): its key frames (prompt as sent and as written, model, cost, references), its
+    verdict, note and marks beside them (under the key frame on a narrower screen), the takes set aside, the clip stepped frame by frame, its **colour grade**, the voice parts heard in it and the shot on
     paper. The grade is an ASC CDL (slope, offset, power per channel; saturation) behind six plain sliders (exposure,
     warmth, tint, midtones, blacks, saturation), previewed on the key frame (hold for before) with an RGB parade;
     **Match to shot** sets the slopes so the frame's average colour meets another shot's of the act. It is kept in the

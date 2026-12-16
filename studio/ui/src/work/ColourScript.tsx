@@ -97,7 +97,7 @@ export function ColourScript({ view, edits, onShot }: { view: FilmView; edits: E
           </div>
           <div className="relative h-4">
             {view.acts.map((a) => (
-              <span key={a.id} className="absolute truncate border-l border-hairline pl-1 text-[10px] text-ink-faint"
+              <span key={a.id} className="absolute truncate border-l border-hairline pl-1 text-[11px] text-ink-faint"
                 style={{ left: `${(a.start / D) * 100}%`, width: `${((a.end - a.start) / D) * 100}%` }}>
                 {a.zh || a.en}
               </span>

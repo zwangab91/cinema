@@ -58,7 +58,7 @@ export function Files(p: StageProps) {
     : <span key={k} className="font-mono text-[11px] text-ink-faint">{k}</span>);
   const stepChip = (id: StepId) => (
     <button key={id} type="button" onClick={() => openStage(id)}
-      className="rounded-full border border-hairline px-1.5 py-px text-[10.5px] text-ink-muted hover:border-ink-muted hover:text-ink">
+      className="rounded-full border border-hairline px-1.5 py-px text-[11px] text-ink-muted hover:border-ink-muted hover:text-ink">
       {STEP_NUMBER[id]} {STEP_NAME[id]}
     </button>
   );
@@ -158,7 +158,7 @@ export function Files(p: StageProps) {
           </div>
           {err && <p className="p-3 text-[12px] text-cinnabar">{err}</p>}
           {key && !err && (
-            <pre className="max-h-[62vh] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-[11.5px] leading-relaxed">{text}</pre>
+            <pre className="max-h-[62vh] overflow-auto whitespace-pre-wrap break-words p-3 font-code text-[11.5px] leading-relaxed">{text}</pre>
           )}
         </div>
       </div>
@@ -186,7 +186,7 @@ export function Files(p: StageProps) {
               <a key={n.key} href={media(n.url || '')} target="_blank" rel="noreferrer"
                 className="overflow-hidden rounded-md border border-hairline bg-surface">
                 <img src={media(n.url || '')} alt={n.key} loading="lazy" className="aspect-video w-full object-cover" />
-                <div className="flex items-center gap-1 truncate px-2 py-1 font-mono text-[10px] text-ink-muted">
+                <div className="flex items-center gap-1 truncate px-2 py-1 font-mono text-[11px] text-ink-muted">
                   <ImageIcon size={10} /> {n.key}
                 </div>
               </a>

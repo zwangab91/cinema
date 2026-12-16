@@ -4,7 +4,7 @@
 import { MapPin, StickyNote } from 'lucide-react';
 import { useMemo } from 'react';
 import { media } from '../api';
-import type { FilmView, Shot } from '../types';
+import type { FilmView, Shot, ShotEdits } from '../types';
 import { clock, cx, VERDICT_STYLE } from '../util';
 import { Tabs } from './kit';
 import { Script, shotLinks } from './Script';
@@ -37,19 +37,19 @@ export function motionText(view: FilmView, prompt?: string | null): string | nul
   return prompt;
 }
 
+/** A shot's picture text as it stands: rewritten on the site, else as the film writes it, else as its key frame recorded it. */
+export const pictureOf = (s: Shot, e?: ShotEdits) => e?.still_prompt || s.prompts?.still || s.stills[0]?.written || null;
+
+/** A shot's motion text (its clip prompt without the look), the same way. */
+export const motionOf = (view: FilmView, s: Shot, e?: ShotEdits) =>
+  e?.video_prompt || motionText(view, s.prompts?.video || s.clip?.written);
+
 function Storyboard(p: StageProps) {
   const { view, edits, editable, update, openShot, filmAt, openStage } = p;
   const byId = useMemo(() => new Map(view.shots.map((s) => [s.id, s])), [view.shots]);
   const links = useMemo(() => shotLinks(view), [view]);
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-hairline bg-surface p-4">
-        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Notes on the whole film</div>
-        <textarea rows={2} disabled={!editable} value={edits.film.note || ''}
-          placeholder={editable ? 'Pacing, the score, the look across shots…' : 'No note'}
-          onChange={(e) => update((x) => ({ ...x, film: e.target.value ? { note: e.target.value } : {} }))}
-          className="w-full rounded-md border border-hairline px-2.5 py-2 text-[13px] outline-none focus:border-ink-muted disabled:bg-muted/50" />
-      </section>
       {view.acts.map((a) => (
         <section key={a.id}>
           <div className="mb-2 flex items-baseline gap-3">
@@ -67,6 +67,13 @@ function Storyboard(p: StageProps) {
           </div>
         </section>
       ))}
+      <section className="rounded-lg border border-hairline bg-surface p-4">
+        <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Notes on the whole film</div>
+        <textarea rows={2} disabled={!editable} value={edits.film.note || ''}
+          placeholder={editable ? 'Pacing, the score, the look across shots…' : 'No note'}
+          onChange={(e) => update((x) => ({ ...x, film: e.target.value ? { note: e.target.value } : {} }))}
+          className="w-full rounded-md border border-hairline px-2.5 py-2 text-[13px] outline-none focus:border-ink-muted disabled:bg-muted/50" />
+      </section>
     </div>
   );
 }
@@ -76,14 +83,14 @@ function Board({ s, first, p, cast, onCast, onOpen }: {
 }) {
   const e = p.edits.shots[s.id];
   const v = e?.verdict ? VERDICT_STYLE[e.verdict] : null;
-  const picture = e?.still_prompt || s.prompts?.still;
-  const motion = e?.video_prompt || motionText(p.view, s.prompts?.video);
+  const picture = pictureOf(s, e);
+  const motion = motionOf(p.view, s, e);
   return (
     <div className={cx('grid grid-cols-[120px_minmax(0,1fr)] gap-3 p-2.5 sm:grid-cols-[150px_minmax(0,1fr)]', !first && 'border-t border-hairline')}>
       <button type="button" onClick={onOpen} className="block text-left" title={`Open shot ${s.id}`}>
         <div className="relative aspect-video overflow-hidden rounded bg-muted">
           {s.stills[0] && <img src={media(s.stills[0].url)} alt={s.id} loading="lazy" className="h-full w-full object-cover" />}
-          {!s.stills[0] && <span className="absolute inset-0 flex items-center justify-center text-[10px] text-ink-faint">no key frame</span>}
+          {!s.stills[0] && <span className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-faint">no key frame</span>}
         </div>
         <div className="mt-1 flex items-baseline gap-1.5 font-mono text-[11px] text-ink-muted">
           <span className="text-[12.5px] font-semibold text-ink hover:text-cinnabar">{s.id}</span>
@@ -116,6 +123,7 @@ function Board({ s, first, p, cast, onCast, onOpen }: {
         <Field label="Picture" to="03 Key frames" text={picture} edited={!!e?.still_prompt}
           more={s.prompts?.reuses ? `Uses the key frame of ${s.prompts.reuses}` : undefined} />
         <Field label="Motion" to="04 Clips" text={motion} edited={!!e?.video_prompt} />
+        {s.camera && <Field label="Camera" to="04 Clips" text={s.camera.replace(/_/g, ' ')} edited={false} />}
         {e?.note && (
           <div className="flex items-start gap-1 text-[12px] text-amber">
             <StickyNote size={12} className="mt-0.5 shrink-0" /> <span className="line-clamp-2">{e.note}</span>

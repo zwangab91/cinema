@@ -7,7 +7,7 @@ import type { ReactNode, RefObject } from 'react';
 import { media } from '../api';
 import type { Edits, FilmView, Mark, Shot } from '../types';
 import type { Stage } from '../util';
-import { bytes, clock, cx, setShot, shotAt, timecode } from '../util';
+import { bytes, clock, cx, setShot, shotAt } from '../util';
 import { AnimaticStage } from './Animatic';
 import { DrawOver } from './DrawOver';
 import { ReviewBar } from './Review';
@@ -163,20 +163,22 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
   const label = shot ? `${shot.id} · +${inShot.toFixed(2)} s · shot frame ${frameOf(inShot, view.fps)}` : undefined;
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="min-w-0 space-y-3">
+    // wide: the picture and the cut on the left, the shot on screen and its notes beside them; narrower: the shot and
+    // its notes come right under the picture, before the cut
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+      <div className="min-w-0 space-y-2 xl:col-start-1 xl:row-start-1">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           {render && boards && <Tabs label="Picture" items={PICTURES} on={animatic ? 'animatic' : 'render'} onPick={choose} />}
           {render && !animatic && (
             <>
               {!boards && <span className="text-ink-faint">Render</span>}
-              {videos.map((r) => (
+              {videos.length > 1 ? videos.map((r) => (
                 <button key={r.key} type="button" onClick={() => setPick(r.key)} title={`${r.key} · ${bytes(r.bytes)}`}
-                  className={cx('rounded-full border px-2.5 py-1 font-mono text-[11px]',
-                    r.key === render.key ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
+                  className={cx('max-w-[260px] truncate rounded-full border px-2.5 py-1 font-code text-[11px]',
+                    r.key === render.key ? 'border-ink-muted bg-muted text-ink' : 'border-hairline bg-surface text-ink-muted hover:bg-muted')}>
                   {r.name}
                 </button>
-              ))}
+              )) : <span className="max-w-[360px] truncate font-code text-[11px] text-ink-faint" title={`${render.key} · ${bytes(render.bytes)}`}>{render.name}</span>}
               <span className="ml-auto">{compare.toggle}</span>
             </>
           )}
@@ -188,13 +190,49 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
           )}
         </div>
         {!animatic && compare.bar}
-        <ReviewBar view={view} edits={edits} takes={takes} current={shot}
-          onGo={(t) => { master.current?.pause(); seek(t); }} />
         {animatic ? (
           <AnimaticStage view={view} edits={edits} takes={takes} head={head} clock={c} onStep={step} label={label} />
         ) : (
           <VideoStage src={src} fps={view.fps} videoRef={ref} clock={c} onStep={step} label={label} picture={picture} />
         )}
+      </div>
+      {shot && (
+        <aside className="space-y-3 rounded-lg border border-hairline bg-surface p-3 xl:sticky xl:top-[60px] xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <button type="button" className="font-display text-lg font-semibold hover:text-cinnabar" onClick={() => onOpenShot(shot.id)}
+              title={`Open shot ${shot.id}`}>
+              {shot.id}
+            </button>
+            <span className="font-mono text-[11px] text-ink-muted">
+              {clock(shot.start)}–{clock(shot.start + shot.dur)} · {shot.dur.toFixed(2)} s
+            </span>
+          </div>
+          {(shot.line.zh || shot.line.en) && (
+            <p className="text-[13px] leading-snug">
+              <span className="font-display">{shot.line.zh}</span>
+              {shot.line.en && <span className="block text-ink-muted">{shot.line.en}</span>}
+            </p>
+          )}
+          {shot.caption && <p className="text-[12px] text-ink-faint">{shot.caption}</p>}
+          <div className="flex gap-2">
+            <button type="button" disabled={!editable} onClick={() => addMark()} title="Mark the frame on screen (M), then draw on it"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-hairline px-3 py-1.5 text-[12px] font-semibold hover:bg-muted disabled:opacity-40">
+              <Flag size={13} className="text-cinnabar" /> Mark frame {c.frame}
+            </button>
+            <button type="button" onClick={() => onOpenShot(shot.id)}
+              className="rounded-md border border-hairline px-3 py-1.5 text-[12px] font-semibold hover:bg-muted">
+              Open shot
+            </button>
+          </div>
+          <div className="border-t border-hairline pt-3">
+            <ShotNotes shot={shot} edits={edits} fps={view.fps} editable={editable} update={update} compact
+              onJump={(m) => (m.where === 'film' ? seek((m.frame + 0.25) / view.fps) : onOpenShot(shot.id))} />
+          </div>
+        </aside>
+      )}
+      <div className="min-w-0 space-y-3 xl:col-start-1 xl:row-start-2">
+        <ReviewBar view={view} edits={edits} takes={takes} current={shot}
+          onGo={(t) => { master.current?.pause(); seek(t); }} />
         <Timeline view={view} edits={edits} t={c.t} current={shot?.id || null} onSeek={seek} takes={takes}
           onOpenShot={onOpenShot} onOpenItem={onOpenItem} />
         {audios.length > 0 && (
@@ -203,7 +241,7 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
             <div className="grid gap-2 sm:grid-cols-2">
               {audios.map((a) => (
                 <div key={a.key}>
-                  <div className="mb-1 font-mono text-[11px] text-ink-muted">{a.name} · {bytes(a.bytes)}</div>
+                  <div className="mb-1 font-code text-[11px] text-ink-muted">{a.name} · {bytes(a.bytes)}</div>
                   <audio controls preload="none" src={media(a.url)} className="w-full" />
                 </div>
               ))}
@@ -211,52 +249,6 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
           </div>
         )}
       </div>
-      {shot && (
-        <aside className="space-y-4">
-          <div className="rounded-lg border border-hairline bg-surface p-3">
-            <div className="mb-2 flex items-baseline justify-between">
-              <button type="button" className="font-display text-lg font-semibold hover:text-cinnabar" onClick={() => onOpenShot(shot.id)}>
-                {shot.id}
-              </button>
-              <span className="font-mono text-[11px] text-ink-muted">
-                {clock(shot.start)}–{clock(shot.start + shot.dur)} · {shot.dur.toFixed(2)} s
-              </span>
-            </div>
-            {shot.stills[0] && (
-              <button type="button" onClick={() => onOpenShot(shot.id)} className="block w-full">
-                <img src={media(shot.stills[0].url)} alt={`${shot.id} key frame`} loading="lazy"
-                  className="aspect-video w-full rounded border border-hairline object-cover" />
-              </button>
-            )}
-            {(shot.line.zh || shot.line.en) && (
-              <p className="mt-2 text-[13px] leading-snug">
-                <span className="font-display">{shot.line.zh}</span>
-                {shot.line.en && <span className="block text-ink-muted">{shot.line.en}</span>}
-              </p>
-            )}
-            {shot.caption && <p className="mt-1 text-[12px] text-ink-faint">{shot.caption}</p>}
-            <div className="mt-3 flex gap-2">
-              <button type="button" disabled={!editable} onClick={() => addMark()}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-[12px] font-semibold text-canvas hover:bg-white disabled:opacity-40">
-                <Flag size={13} /> Mark frame {c.frame}
-              </button>
-              <button type="button" onClick={() => onOpenShot(shot.id)}
-                className="rounded-md border border-hairline px-3 py-1.5 text-[12px] font-semibold hover:bg-muted">
-                Open shot
-              </button>
-            </div>
-            {filmMarks.length > 0 && (
-              <p className="mt-2 text-[11px] text-ink-faint">
-                {filmMarks.length} mark{filmMarks.length > 1 ? 's' : ''} in this shot: {filmMarks.map((m) => timecode(m.frame / view.fps, view.fps)).join(', ')}
-              </p>
-            )}
-          </div>
-          <div className="rounded-lg border border-hairline bg-surface p-3">
-            <ShotNotes shot={shot} edits={edits} fps={view.fps} editable={editable} update={update} compact
-              onJump={(m) => (m.where === 'film' ? seek((m.frame + 0.25) / view.fps) : onOpenShot(shot.id))} />
-          </div>
-        </aside>
-      )}
     </div>
   );
 }

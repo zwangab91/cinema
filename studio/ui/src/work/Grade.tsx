@@ -166,7 +166,7 @@ export function Grade({ view, shot, edits, editable, update }: {
                 )}
               </div>
             )}
-            <p className="pt-1 font-mono text-[10px] leading-snug text-ink-faint">
+            <p className="pt-1 font-mono text-[11px] leading-snug text-ink-faint">
               CDL slope {g.slope.map((x) => x.toFixed(3)).join(' ')} · offset {g.offset.map((x) => x.toFixed(3)).join(' ')} · power{' '}
               {g.power.map((x) => x.toFixed(3)).join(' ')} · sat {g.sat.toFixed(3)}
             </p>

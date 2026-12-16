@@ -123,8 +123,8 @@ export function Timeline({ view, edits, t, current, onSeek, takes, onOpenShot, o
             <div className="relative h-6 border-b border-hairline">
               {view.acts.map((a, i) => (
                 <button key={a.id} type="button" onClick={() => onSeek(a.start)}
-                  className={cx('absolute top-0 h-full overflow-hidden truncate border-r border-white px-1.5 text-left text-[10px] leading-6',
-                    i % 2 ? 'bg-muted text-ink-muted' : 'bg-[#E9E5DC] text-ink')}
+                  className={cx('absolute top-0 h-full overflow-hidden truncate border-r border-white px-1.5 text-left text-[11px] leading-6',
+                    i % 2 ? 'bg-muted text-ink-muted' : 'bg-lane text-ink')}
                   style={{ left: pct(a.start), width: pct(a.end - a.start) }} title={`${a.zh} ${a.en}`}>
                   {a.zh || a.en}
                 </button>
@@ -230,7 +230,7 @@ function Lanes({ view, edits, heard, music, musicH, pct, onSeek, onOpenItem }: {
           <button key={`${x.t0}-${i}`} type="button" onClick={() => onSeek(x.t0)}
             title={`${x.kind} · ${clock(x.t0)}–${clock(x.t1)}${x.text.length ? ` · ${x.text.join(' / ')}` : ''}`}
             className={cx('absolute top-0.5 bottom-0.5 overflow-hidden whitespace-nowrap rounded-[2px] px-0.5 text-left text-[9px] leading-4',
-              x.kind === 'sub' ? 'bg-muted text-ink-muted' : 'bg-[#E9E5DC] text-ink')}
+              x.kind === 'sub' ? 'bg-muted text-ink-muted' : 'bg-lane text-ink')}
             style={{ left: pct(x.t0), width: `calc(${pct(x.t1 - x.t0)} - 1px)` }}>
             {x.text[0] || x.kind}
           </button>

@@ -112,7 +112,7 @@ export function useCompare(view: FilmView, render: Render | undefined, master: R
 
   const tagA = `A · ${view.draft && view.editing ? 'this draft' : `v${view.version}`}`;
   const tag = (text: string, right = false) => (
-    <span className={cx('pointer-events-none absolute bottom-2 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[10px] text-white/90', right ? 'right-2' : 'left-2')}>
+    <span className={cx('pointer-events-none absolute bottom-2 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/90', right ? 'right-2' : 'left-2')}>
       {text}
     </span>
   );

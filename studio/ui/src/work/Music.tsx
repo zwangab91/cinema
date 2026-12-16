@@ -167,7 +167,7 @@ function CueLane({ view, spans, parts, edits, sel, head, onCue, onSeek }: {
         <div className="relative h-6 border-b border-hairline">
           {view.acts.map((a, i) => (
             <div key={a.id} title={`${a.zh} ${a.en}`}
-              className={cx('absolute top-0 h-full truncate border-r border-canvas px-1.5 text-[10px] leading-6', i % 2 ? 'bg-muted text-ink-muted' : 'bg-lane text-ink')}
+              className={cx('absolute top-0 h-full truncate border-r border-canvas px-1.5 text-[11px] leading-6', i % 2 ? 'bg-muted text-ink-muted' : 'bg-lane text-ink')}
               style={{ left: pct(a.start), width: pct(a.end - a.start) }}>
               {a.zh || a.en}
             </div>
@@ -184,7 +184,7 @@ function CueLane({ view, spans, parts, edits, sel, head, onCue, onSeek }: {
             return (
               <button key={s.id} type="button" onClick={() => onCue(s.id)} aria-pressed={on}
                 title={`${s.id} · ${clock(s.t0)}–${clock(s.t1)}${s.fin ? ` · fade in ${fmt(s.fin)} s` : ''}${s.fout ? ` · fade out ${fmt(s.fout)} s` : ''}`}
-                className={cx('absolute h-[24px] overflow-hidden rounded-[3px] border text-left text-[10px] font-semibold',
+                className={cx('absolute h-[24px] overflow-hidden rounded-[3px] border text-left text-[11px] font-semibold',
                   on ? 'border-ink text-canvas' : 'border-amber/40 text-ink')}
                 style={{
                   left: pct(s.t0), width: `calc(${pct(w)} - 1px)`, top: i % 2 ? 30 : 4,

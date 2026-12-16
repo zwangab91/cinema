@@ -3,7 +3,7 @@
 // one, a newer version saved since, a locked film). On narrow screens the rail is a row of tabs above the page and the
 // panel is one row.
 import { Check, GitBranch, LoaderCircle, Lock, TriangleAlert, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import type { Area, FilmView, Me } from '../types';
 import type { Route, Stage } from '../util';
@@ -47,6 +47,13 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
       alive = false;
     };
   }, [area, film, version, tick]);
+
+  // a new page opens at its top (one that opens on an item, a cast card or a cue, scrolls to it itself)
+  const onItem = useRef(item);
+  onItem.current = item;
+  useEffect(() => {
+    if (!onItem.current) window.scrollTo(0, 0);
+  }, [area, film, version, stage, shot]);
 
   const editable = !!view && view.editing && me.canEdit;
   const d = useDraft(view, editable);
@@ -176,7 +183,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
                     className={cx('relative flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left',
                       on ? 'bg-muted text-ink' : 'text-ink-muted hover:bg-muted/60 hover:text-ink')}>
                     {on && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-ink" aria-hidden />}
-                    <span className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border font-mono text-[10.5px] font-semibold tabular-nums',
+                    <span className={cx('flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border font-mono text-[11px] font-semibold tabular-nums',
                       on ? 'border-ink bg-ink text-canvas' : m?.done ? 'border-leaf/50 text-leaf' : 'border-hairline text-ink-muted')}>
                       {m?.done && !on ? <Check size={11} strokeWidth={3} /> : x.step?.n}
                     </span>
@@ -200,18 +207,18 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
                   className={cx('inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[12px]',
                     place?.id === x.id ? 'bg-muted font-semibold text-ink' : 'text-ink-muted hover:bg-muted/60 hover:text-ink')}>
                   <x.icon size={12} /> {x.label}
-                  {m && x.id === 'queue' && <span className="rounded-full bg-amber/15 px-1.5 text-[10px] text-amber">{m.text.split(' ')[0]}</span>}
+                  {m && x.id === 'queue' && <span className="rounded-full bg-amber/15 px-1.5 text-[11px] text-amber">{m.text.split(' ')[0]}</span>}
                 </button>
               );
             })}
           </div>
         </nav>
+        {/* Google Cloud right under the steps, as Paperwing has it, then every shot; the rail scrolls as one */}
+        <CloudPanel {...panel} />
         <div className="border-t border-hairline px-3 pb-1 pt-2 text-[11.5px] font-semibold text-ink-muted">
           Shots
         </div>
-        {/* the shots scroll on their own; when the window is too short for them all, the rail scrolls instead, so the
-            Google Cloud panel is never cut off */}
-        <div className="min-h-[88px] flex-1 overflow-y-auto px-2 pb-3">
+        <div className="px-2 pb-3">
           {view.acts.map((a) => (
             <div key={a.id} className="mb-1.5">
               <div className="truncate px-1.5 py-1 text-[11px] text-ink-faint">{a.zh || a.en}</div>
@@ -220,7 +227,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
                   const e = d.edits.shots[id];
                   return (
                     <button key={id} type="button" onClick={() => openShot(id)} title={e?.note || id}
-                      className={cx('relative rounded px-1.5 py-0.5 font-mono text-[10.5px]',
+                      className={cx('relative rounded px-1.5 py-0.5 font-mono text-[11px]',
                         shot === id && stage === 'shot' ? 'bg-ink text-canvas' : 'bg-muted text-ink-muted hover:bg-hairline hover:text-ink')}>
                       {id}
                       {e?.verdict && <span className={cx('absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full', VERDICT_STYLE[e.verdict].dot)} />}
@@ -232,7 +239,6 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
             </div>
           ))}
         </div>
-        <CloudPanel {...panel} />
       </aside>
 
       <main className="min-w-0 flex-1 space-y-4">
@@ -243,7 +249,7 @@ export function Workspace({ me, area, film, version, stage, shot, t, item = null
               className={cx('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium',
                 place?.id === x.id ? 'border-ink bg-ink text-canvas' : 'border-hairline bg-surface text-ink-muted hover:bg-muted',
                 x.minor && x.id === 'queue' && 'ml-auto')}>
-              {x.step ? <span className="font-mono text-[10.5px] opacity-70">{x.step.n}</span> : <x.icon size={12} />} {x.label}
+              {x.step ? <span className="font-mono text-[11px] opacity-70">{x.step.n}</span> : <x.icon size={12} />} {x.label}
             </button>
           ))}
         </nav>
@@ -344,14 +350,10 @@ function Slate({ view, area, film, draft, old, dirty, warnings, onHistory }: {
   const cell = 'min-w-0 border-l border-hairline px-3 py-2';
   const label = 'block text-[11.5px] text-ink-faint';
   return (
-    <div className="flex flex-wrap items-stretch overflow-hidden rounded-lg border border-hairline bg-surface">
+    <div className="flex flex-wrap items-stretch overflow-hidden rounded-lg border border-hairline bg-surface" title={`${area}/${film}`}>
       <div className="min-w-0 flex-1 basis-64 px-3 py-2">
         <h1 className="font-poem truncate text-[22px] font-semibold leading-tight">{view.title.zh || view.film}</h1>
         {view.title.en && <div className="truncate text-[13px] text-ink-muted">{view.title.en}</div>}
-      </div>
-      <div className={cx(cell, 'max-w-[22rem]')}>
-        <span className={label}>Folder</span>
-        <span className="block truncate font-mono text-[12px]" title={`${area}/${film}`}>{area}/{film}</span>
       </div>
       <button type="button" onClick={onHistory} title="Open the history of versions" className={cx(cell, 'text-left hover:bg-muted')}>
         <span className={label}>Version</span>
@@ -359,12 +361,12 @@ function Slate({ view, area, film, draft, old, dirty, warnings, onHistory }: {
           {draft ? <>{draft.base}<span className="text-ink-faint"> + edits</span></> : <>{view.version}<span className="text-ink-faint"> of {view.latest}</span></>}
         </span>
       </button>
-      <div className={cx(cell, 'hidden sm:block')}>
-        <span className={label}>{draft?.from ? `From version ${draft.from}` : 'Saved'}</span>
-        <span className="block max-w-[16rem] truncate whitespace-nowrap text-[13px]" title={view.meta.label || undefined}>
-          {view.meta.label ? `«${view.meta.label}»` : when(view.meta.saved) || '—'}
-        </span>
-      </div>
+      {view.meta.label && (
+        <div className={cx(cell, 'hidden sm:block')}>
+          <span className={label}>Name</span>
+          <span className="block max-w-[16rem] truncate whitespace-nowrap text-[13px]" title={view.meta.label}>«{view.meta.label}»</span>
+        </div>
+      )}
       <div className={cx(cell, 'flex items-center gap-2 pr-4')}>
         <span className={cx('h-2.5 w-2.5 shrink-0 rounded-full', tally.tone)} aria-hidden />
         <span className="whitespace-nowrap text-[13px] font-semibold">{tally.text}</span>
