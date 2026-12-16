@@ -25,11 +25,16 @@ AMB_TRIM = {"default": -10, "rain_heavy": -5, "rain_light": -9, "wind_strong": -
             "forest_roar": -6, "rumble_bed": -5, "water_heavy": -7, "sea_swell": -7, "air_celestial": -9,
             "room_hall": -15, "room_warm": -16, "room_cold": -16, "night_insects": -13, "wind_flight": -7}
 SFX_TRIM = -6.0
-MUSIC_RMS = -24.0      # dBFS, per cue before its own gain
-# under a spoken line the beds are pulled down like a mixer riding the faders: the recitation is the film
-DUCK_MUSIC, DUCK_AMB, DUCK_SFX = -12.0, -7.0, -12.0
-# ... and however loud the scene, everything else together stays at least this far under a spoken line
-VOICE_MARGIN, MARGIN_MAX_CUT = 7.0, -9.0
+MUSIC_RMS = -30.0      # dBFS, per cue before its own gain: about 2 dB under the recitation, so that riding
+                       # it under a line takes a few dB, not 12
+# under a spoken line the beds are ridden down the way a mixer rides a fader: a few dB, slowly, starting ahead of the
+# first word and held through the short pauses inside a passage. A deep, quick duck (it was 12 dB in about half a second)
+# makes the score pump up and down with every line.
+DUCK_MUSIC, DUCK_AMB, DUCK_SFX = -4.0, -5.0, -10.0
+RIDE_LEAD, RIDE_DOWN, RIDE_UP, RIDE_HOLD = 1.0, 1.2, 3.0, 4.5   # seconds: ahead of a line, down, back up, pauses bridged
+# ... and however loud the scene, everything else together stays at least this far under a spoken line, as a slow ride too
+VOICE_MARGIN, MARGIN_MAX_CUT, MARGIN_SMOOTH = 7.0, -8.0, 1.5
+RATE = 100   # Hz: the fader rides are worked out at this rate and spread over the samples
 VERB = {"default": ("hall", -15.0), "eunuch": ("hall", -9.0), "friend": ("room", -11.0), "libai_intro": ("room", -11.0)}
 
 
@@ -93,6 +98,62 @@ def lufs(path):
     return float(i.group(1)), float(lra.group(1)) if lra else None, float(pk.group(1)) if pk else None
 
 
+def voiced_blocks(vo, floor=0.004):
+    """Whether anyone speaks in each 1/RATE s block of the voice bus."""
+    a = np.abs(vo).max(1)
+    k = SR // RATE
+    m = len(a) // k
+    out = np.zeros(m + 1, bool)
+    out[:m] = a[: m * k].reshape(m, k).max(1) > floor
+    return out
+
+
+def blocks_rms(x):
+    """Mean square of each 1/RATE s block of a stereo bus."""
+    k = SR // RATE
+    m = len(x) // k
+    ms = np.zeros(m + 1)
+    ms[:m] = np.mean(np.square(x[: m * k], dtype=np.float64), axis=1).reshape(m, k).mean(1)
+    return ms
+
+
+def ride(voiced, lead=RIDE_LEAD, down=RIDE_DOWN, up=RIDE_UP, hold=RIDE_HOLD):
+    """A fader ride (0 = open, 1 = fully down) from blocks where someone speaks: pauses shorter than `hold` are bridged,
+    the ride starts `lead` s ahead of the first word, goes down in `down` s and comes back in `up` s, in straight lines
+    (in dB, as the gain is db(depth * ride))."""
+    v = voiced.astype(np.uint8)
+    k = int(hold * RATE)
+    if k > 1:   # close the gaps: grow every voiced run by hold/2 each side, then shrink it back
+        v = 1 - maximum_filter1d(1 - maximum_filter1d(v, k, mode="constant", cval=0), k, mode="constant", cval=1)
+    want = v.astype(bool)
+    lead_n = int(lead * RATE)
+    if lead_n:
+        ahead = np.zeros_like(want)
+        ahead[:-lead_n] = want[lead_n:]
+        want = want | ahead
+    out = np.empty(len(want), np.float32)
+    y, step_down, step_up = 0.0, 1.0 / max(1.0, down * RATE), 1.0 / max(1.0, up * RATE)
+    for i, w in enumerate(want):
+        y = min(1.0, y + step_down) if w else max(0.0, y - step_up)
+        out[i] = y
+    return out
+
+
+def margin_ride(bed_ms, level, rode):
+    """Gain over the beds that keeps them VOICE_MARGIN dB under a voice at `level` (RMS, one number or one per block)
+    while someone speaks."""
+    w = int(MARGIN_SMOOTH * RATE)
+    env = np.sqrt(maximum_filter1d(uniform_filter1d(bed_ms, w), w) + 1e-12)
+    cut_db = 20 * np.log10(np.clip(level * db(-VOICE_MARGIN) / env, db(MARGIN_MAX_CUT), 1.0))
+    return db(uniform_filter1d(cut_db * rode[: len(cut_db)], w)).astype(np.float32)
+
+
+def spread(blocks, n):
+    """Per-block values -> per-sample values (n samples), in straight lines between block centres."""
+    k = SR // RATE
+    return np.interp(np.arange(n, dtype=np.float64), np.arange(len(blocks)) * k + k / 2, blocks).astype(np.float32)
+
+
 def render(film, target=-16.0):
     wd = work_dir(film.SLUG)
     tl = json.loads((wd / "timeline.json").read_text())
@@ -109,11 +170,8 @@ def render(film, target=-16.0):
         kind, wet = VERB.get(v["id"], VERB["default"])
         place(vo, with_room(load(wd / v["file"], mono=True), kind, wet), v["t"])
 
-    # where someone speaks: slow ramps that start ahead of the first word, like a mixer riding the faders
-    gate = (maximum_filter1d(np.abs(vo).max(1), int(0.5 * SR)) > 0.004).astype(np.float32)
-    gate = uniform_filter1d(uniform_filter1d(gate, int(0.9 * SR)), int(0.5 * SR))
-    lead = int(0.45 * SR)
-    gate = np.concatenate([gate[lead:], np.zeros(lead, np.float32)])
+    # where someone speaks: a slow fader ride that starts ahead of the first word and holds through short pauses
+    gate = spread(ride(voiced_blocks(vo)), n)
 
     for c in tl["music"]:
         p = wd / "score" / f"{c['id']}.wav"
@@ -128,7 +186,7 @@ def render(film, target=-16.0):
         x = x * db(MUSIC_RMS + gain - rms_db(body)) * ramps(len(x), c["fin"], c["fout"])
         i = max(0, int(c["t0"] * SR))
         g = gate[i:i + len(x)]
-        x[:len(g)] *= db((DUCK_MUSIC - max(0.0, gain)) * g)[:, None]     # a louder cue is pulled down further under a line
+        x[:len(g)] *= db((DUCK_MUSIC - 0.5 * max(0.0, gain)) * g)[:, None]     # a louder cue is ridden a little further down
         place(music, x, c["t0"])
 
     for k, a in enumerate(tl["amb"]):
@@ -144,21 +202,21 @@ def render(film, target=-16.0):
     for bus, depth in ((amb, DUCK_AMB), (sfx, DUCK_SFX)):
         bus *= db(depth * gate)[:, None]
 
-    # a ceiling over the beds while someone speaks (storm, drums, thunder): 0.4 s level of music + ambience + effects
-    # against the level of the voice itself, turned down only by what is missing from the margin
-    bed = music + amb + sfx
-    env = np.sqrt(uniform_filter1d(np.mean(np.square(bed, dtype=np.float64), axis=1), int(0.4 * SR)) + 1e-12)
-    env = maximum_filter1d(env, int(0.25 * SR))
+    # a ceiling over the beds while someone speaks (storm, drums, thunder): the level of music + ambience + effects
+    # against the level of the voice itself, turned down only by what is missing from the margin, and ridden slowly
+    # (a 1.5 s level, smoothed over 1.5 s) so that it follows the scene, not each drum hit
     voiced = np.abs(vo).max(1) > 0.004
     if voiced.any():
         level = np.sqrt(np.mean(np.square(vo[voiced], dtype=np.float64)))
-        cut = np.minimum(1.0, level * db(-VOICE_MARGIN) / env)
-        cut = 1 - np.clip(gate * 1.5, 0, 1) * (1 - np.maximum(cut, db(MARGIN_MAX_CUT)))
-        cut = uniform_filter1d(cut, int(0.3 * SR)).astype(np.float32)[:, None]
+        vb = voiced_blocks(vo)
+        # the level of the line being spoken (over about 3 s), so that a softly spoken line is kept clear as well
+        w = 3 * RATE
+        near = uniform_filter1d(blocks_rms(vo) * vb, w) / np.maximum(uniform_filter1d(vb.astype(float), w), 1e-3)
+        local = np.where(uniform_filter1d(vb.astype(float), w) > 0.05, np.sqrt(near), level)
+        cut = spread(margin_ride(blocks_rms(music + amb + sfx), np.minimum(local, level), ride(vb)), n)[:, None]
         music *= cut
         amb *= cut
         sfx *= cut
-    del bed, env
 
     for name, bus in (("vo", vo), ("music", music), ("amb", amb), ("sfx", sfx)):
         sf.write(out / f"{name}.wav", np.clip(bus, -1, 1), SR, subtype="PCM_16")
