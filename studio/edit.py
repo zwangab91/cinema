@@ -97,9 +97,17 @@ class Titles:
     def build(self, e):
         k, a = e["kind"], e["args"]
         if k == "sub":
-            return [(titles.subtitle(*a), 0.0)]
+            lay = titles.subtitle(*a, top=bool(e.get("top")))
+            if e.get("top"):  # a line at the top stands clear of a gloss on screen at the same time (top left)
+                for o in self.events:
+                    if o["kind"] == "gloss" and o["t0"] < e["t1"] and o["t1"] > e["t0"]:
+                        g = titles.gloss(*o["args"])
+                        lay["x"] = min(max(lay["x"], g["x"] + g["a"].shape[1]), W - lay["a"].shape[1])
+            return [(lay, 0.0)]
         if k == "card":
             return [(titles.card(*a), 0.0)]
+        if k == "slate":
+            return [(titles.slate(*a), 0.0)]
         if k == "gloss":
             return [(titles.gloss(*a), 0.0)]
         if k == "act":

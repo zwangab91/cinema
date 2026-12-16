@@ -7,12 +7,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio import load_film, timeline
+from studio import load_film, timeline, titles
 
 HERE = Path(__file__).resolve().parent
 
 
-class BlackCard(unittest.TestCase):
+class DemoFilm(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -27,6 +27,8 @@ class BlackCard(unittest.TestCase):
     def shots(self, tl):
         return {s["id"]: s for s in tl["shots"]}
 
+
+class BlackCard(DemoFilm):
     def test_black_before_a_shot_with_its_card(self):
         before = timeline.build(self.film)
         a05 = next(s for s in self.film.SHOTS["act1"] if s["id"] == "A05")
@@ -37,8 +39,9 @@ class BlackCard(unittest.TestCase):
         self.assertAlmostEqual(a["A06"]["start"] - b["A06"]["start"], 3.0, places=3)     # everything after moves on
         self.assertEqual(a["A04"]["out_fade"], ["black", timeline.BLACK_OUT])
         self.assertEqual(a["A05"]["fade"], ["black", 2.4])
-        cards = [t for t in after["titles"] if t["kind"] == "card" and t["args"][0] == "两年后　东鲁"]
+        cards = [t for t in after["titles"] if t["kind"] in ("card", "slate") and t["args"][0] == "两年后　东鲁"]
         self.assertEqual(len(cards), 1)                                                   # on the black, not again
+        self.assertEqual(cards[0]["kind"], "slate")                                       # in the middle of the frame
         self.assertGreaterEqual(cards[0]["t0"], a["A04"]["start"] + a["A04"]["dur"])
         self.assertLessEqual(cards[0]["t1"], a["A05"]["start"])
         voice = {v["shot"]: v["t"] for v in after["vo"]}
@@ -55,3 +58,32 @@ class BlackCard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChapterMark(DemoFilm):
+    """The act's chapter mark (top right) and the act's first line (bottom) are not on screen together."""
+
+    def mark_and_line(self, tl):
+        start = next(s["start"] for s in tl["shots"] if s["id"] == "A01")
+        act = next(t for t in tl["titles"] if t["kind"] == "act")
+        sub = next(t for t in tl["titles"] if t["kind"] == "sub" and t["t0"] >= start)
+        return act, sub
+
+    def test_the_chapter_mark_leaves_before_the_first_line(self):
+        a01 = next(s for s in self.film.SHOTS["act1"] if s["id"] == "A01")
+        a01.update(vo_at=4.6, dur=10)
+        act, sub = self.mark_and_line(timeline.build(self.film))
+        self.assertLessEqual(act["t1"], sub["t0"])
+        self.assertGreaterEqual(act["t1"] - act["t0"], 2.6)
+
+    def test_an_early_line_still_leaves_the_mark_long_enough_to_read(self):
+        act, sub = self.mark_and_line(timeline.build(self.film))       # A01's line at 1.0 s
+        self.assertAlmostEqual(act["t1"] - act["t0"], 2.6, places=3)
+
+    def test_a_line_can_go_at_the_top(self):
+        a02 = next(s for s in self.film.SHOTS["act1"] if s["id"] == "A02")
+        a02["sub_top"] = True
+        tl = timeline.build(self.film)
+        start = next(s["start"] for s in tl["shots"] if s["id"] == "A02")
+        subs = [t for t in tl["titles"] if t["kind"] == "sub"]
+        self.assertEqual([bool(t.get("top")) for t in subs], [t["t0"] >= start and t["t0"] < start + 5 for t in subs])
