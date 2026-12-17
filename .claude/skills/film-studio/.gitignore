@@ -1,0 +1,4 @@
+# Media and the HTML copy live in the bucket, not in git:
+#   python -m studio.store pull experiments/film_studio_skill --work .claude/skills/film-studio
+media/
+html/
