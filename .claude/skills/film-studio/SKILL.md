@@ -10,10 +10,10 @@ that made a photoreal film of Li Bai's poem 梦游天姥吟留别 (*A Dream of M
 prototype, through a model comparison, 12 full films and a web app for review, to seven fix rounds in one day. The
 owner (the director) then judged it "pretty good" and paused the loop [O188].
 
-Read this file first. It holds how to use the skill, the few hard limits, the main lessons, the usual stages and a
-map of the other files. Read a topic file when you reach its stage. The Tianmu film is the evidence throughout: each
-lesson cites
-the owner's words (`[O123]`, see `appendix/owner-voice.md`) or an issue (`[OWN-207]`, see `issues/INDEX.md`).
+Read this file first. It holds how to use the skill, the few hard limits, the main lessons, the usual stages and a map
+of the other files. Read a topic file when you reach its stage. The Tianmu film is the evidence throughout: each
+lesson cites the owner's words (`[O123]`, see `appendix/owner-voice.md`) or an issue (`[OWN-207]`, see
+`issues/INDEX.md`).
 
 ## Tianmu at a glance
 

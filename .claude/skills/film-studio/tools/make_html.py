@@ -120,7 +120,10 @@ def cite(text, out):
     def rep(m):
         inner = m.group(1)
         return re.sub(TOKEN, lambda t: link_token(t.group(0), out), inner)
-    return re.sub(r"\[((?:" + TOKEN + r")(?:\s*[,;–—-]\s*" + TOKEN + r")*)\](?!\()", rep, text)
+    pat = r"\[((?:" + TOKEN + r")(?:\s*[,;–—-]\s*" + TOKEN + r")*)\](?!\()"
+    # leave code alone: a citation written as an example (`[O123]`) is shown as written, not as a link
+    parts = re.split(r"(```.*?```|`[^`\n]+`)", text, flags=re.S)
+    return "".join(x if i % 2 else re.sub(pat, rep, x) for i, x in enumerate(parts))
 
 
 LABELS = json.loads((SRC / "media/gen/labels.json").read_text()) if (SRC / "media/gen/labels.json").exists() else {}
