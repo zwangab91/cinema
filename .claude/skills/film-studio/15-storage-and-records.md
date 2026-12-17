@@ -244,8 +244,9 @@ What each review version added:
    not seen, and the owner then reported it "still expires in 1 hour" [OWN-255]. Since that day the script's line
    `above the project:` says what is above it; with nothing above it, the script says plainly that HOURS cannot help.
    Its last lines give the token's real lifetime and end time from Google's tokeninfo, with the reason when it is
-   shorter than asked. Plan for one hour and keep a waiting saver ready; a longer pass needs an organization for the
-   project or a set-once relay (the owner's decision, OWN-255).
+   shorter than asked. **The owner chose one-hour tokens** on 17 Dec (“NVM we'll stick to the 1 hour key”), over an
+   organization for the project or a set-once relay (OWN-255). Plan for one hour and keep a waiting saver ready; do
+   not propose a longer pass again unless the owner asks.
 7. **A token is needed only for a save.** When it is dead, start a waiting saver and keep working. Tianmu's
    `save_when_token*.sh` (see 14, "Helper scripts") probed every 30 s (up to 225 tries) by asking the bucket for the
    latest version number; when the token worked it rebuilt the session record, scanned it for secrets (exit 5 on a

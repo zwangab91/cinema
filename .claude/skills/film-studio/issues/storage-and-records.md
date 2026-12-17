@@ -510,7 +510,7 @@ the same day. Silent skips hide data loss for days.
 
 ### OWN-255 · Make the storage token last longer {#own-255}
 
-**Raised** [O204] 16 Dec 23:35 · **Area** Bucket token · **Status** diagnosed 17 Dec (see below)
+**Raised** [O204] 16 Dec 23:35 · **Area** Bucket token · **Status** closed 17 Dec: one-hour tokens kept, the owner's choice
 
 **The owner's words**
 
@@ -547,7 +547,10 @@ lines give the real lifetime and end time from Google's tokeninfo, and repeat be
 than asked; that also catches a pass Google issues shorter than it accepted. Tested in eight cases against stand-in
 gcloud and curl; not yet run on the real project. **Open:** a pass that lasts longer needs either an organization for
 the project (Cloud Identity Free needs a domain the owner controls; then 12 hours at most) or a set-once relay in the
-project, which would add one long-lived secret. The owner decides.
+project, which would add one long-lived secret.
+
+**Decided 17 Dec.** Offered both, the owner answered: “NVM we'll stick to the 1 hour key”. Neither is built; saves
+use one-hour tokens and the waiting saver. Do not propose a longer pass again unless the owner asks.
 
 **Caught by** the owner only.
 
