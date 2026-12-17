@@ -194,8 +194,8 @@ Drafts and locks live under `renders/`, the only place the store's service accou
    asks are unsaved:
 
    ```bash
-   python -m studio.webapp apply experiments/<film> --draft --work <folder>          # dry run: requests, takes, routes, estimates, picks, total
-   python -m studio.webapp apply experiments/<film> --draft --work <folder> --budget 5 --yes
+   python -m studio.webapp apply films/<slug> --draft --work <folder>          # dry run: requests, takes, routes, estimates, picks, total
+   python -m studio.webapp apply films/<slug> --draft --work <folder> --budget 5 --yes
    ```
 
    Flags: `<ref>[@N] [--draft] --work DIR [--budget USD] [--yes] [--no-render] [--dependents] [--report FILE]`. Run the
@@ -206,8 +206,8 @@ Drafts and locks live under `renders/`, the only place the store's service accou
       `music_takes`, `deliveries`, `voices`, `cast`, `grade`, `cue_gain`;
    3. apply the picks: a line's take into `voice/raw/` and `voice/choices.json`; a cue's into `score/takes/` and
       `score/choices.json`; a key frame, clip or sheet adopted by the journal with `source: "pick"`;
-   4. with `--yes` (refused while locked): set `production_approved` and budgets of what was spent plus `--budget`
-      (default $5), run `python -m studio.produce run --only <exactly the asked requests>` (with `--dependents`, also
+   4. with `--yes` (refused while locked): set `production_approved`, and raise each asked unit's budget and
+      `budget_usd` to what was spent so far plus `--budget` (default $5); run `python -m studio.produce run --only <exactly the asked requests>` (with `--dependents`, also
       what they invalidate), then as needed `voicecheck`, `score pick|choose`, `timeline`, `mix` and `edit`;
    5. put the approval and budgets back whatever happens, add a note to `notes/CHANGES.md`, and save the next version
       as "Applied: …" with the asks marked `done`.
@@ -218,6 +218,19 @@ Drafts and locks live under `renders/`, the only place the store's service accou
    needs a voice for libai; none is set ...").
 5. **Pick and judge.** Open the new version from History. Judge the new take on the Shot page and in Watch; keep it,
    or choose **Use another take** to pick an older one (the next `apply` puts a pick in place).
+
+**After an apply** (what a round still needs):
+
+- The "Applied: …" version is the film's version for that round; it carries the earlier cuts. Check with
+  `python -m studio.store show films/<slug>@<N> --files` that the new cut is listed. Still save the review record and
+  run `verify --download` on both (`15-storage-and-records.md`).
+- apply saves before any gate. Gate the new take (`13-automated-eval.md`, "Bars") before you point the owner at it;
+  if it fails, fix it and save again.
+- apply works in a new folder of its own. To go on by hand, pull the new version into your work folder:
+  `python -m studio.store pull films/<slug>@<N> --work <folder>`.
+- The site sends you no message when the owner syncs notes. Ask the owner to press Sync and to say so in chat; then
+  read them with `python -m studio.webapp notes films/<slug>` (`python -m studio.store history films/<slug>` shows
+  the new version).
 
 Where a run can happen:
 

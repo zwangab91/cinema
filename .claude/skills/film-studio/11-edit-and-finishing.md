@@ -164,7 +164,9 @@ The shot grade has two uses:
 **Worked example: one shot warmer.** P08's grade in v20 (from the match toward P06) is slope [0.9933, 0.9409,
 0.8575], offset 0, power 1, sat 1.0392. The site's warmth slider reads (r − b) / (r + b) × 10 from the slope, so
 this is warmth ≈ +0.7. Setting warmth w on the site gives slope [k(1 + w/10), k(1 + tint/10), k(1 − w/10)], with
-k = 2^exposure. On an ungraded shot, +0.5 is slope [1.05, 1.00, 0.95] and +1 is [1.10, 1.00, 0.90]. By hand:
+k = 2^exposure. On an ungraded shot, +0.5 is slope [1.05, 1.00, 0.95] and +1 is [1.10, 1.00, 0.90]. Moving any slider rewrites
+the whole grade from the six slider values (`studio/ui/src/cdl.ts`, `fromSimple`): a per-channel power or offset
+becomes the mean of the three. P08's (power 1, offset 0) is unchanged by that. By hand:
 
 1. Keep the old copy (`production.rNpre.json`), as for any file you change.
 2. Render the shot as it is: `python -m studio.edit <film> --range <start> <end> --name <ID>_before`. For P08 the

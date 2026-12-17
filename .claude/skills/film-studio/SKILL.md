@@ -45,8 +45,9 @@ the owner's words (`[O123]`, see `appendix/owner-voice.md`) or an issue (`[OWN-2
    claim with frames before money is spent.
 7. **Change only what the note names.** Keep what the owner approved. “Why are you modifying the 仙境scene? Existing
    one is very good.” [O199]; “Please go back and just fix the identity issue.” [O187]
-8. **Treat a batch of notes as a sample of fault classes.** Diagnose every note, find its cause, and fix the cause
-   everywhere it occurs (`12-review-loop.md`).
+8. **Treat a batch of notes as a sample of fault classes.** Diagnose every note and find its cause. While a goal loop
+   runs, fix the cause everywhere it occurs. Once the owner has paused the loop, fix what the note names and list the
+   other places under "Noticed, not changed" in the round report (`12-review-loop.md`).
 9. **Keep a detailed record of every iteration in Google Cloud.** The owner's rule: "REMEMBER AS A RULE that for any
    goal loop, you should be KEEP DETAILED RECORD OF EVERYTHING in every iteration to Google Cloud." [O156]. Write the
    round log, keep old copies, save the work and the review record, run `verify --download` on both, and report the
@@ -67,7 +68,7 @@ where marked (`18-cost-and-time.md`).
 
 | # | Stage | Read | Produces | Gate | Cost · time |
 |---|---|---|---|---|---|
-| 0 | Day-1 brief, budget | `19-scaling-playbook.md`, `18-cost-and-time.md` | `BRIEF.md`, `notes/decisions.md`, an approved total and cap | **Owner**, approval 1 of 2: the total and the cap (18, "Caps and approvals") | free · 1 h. Before film #2, also the pipeline fixes in 19 (about two days, estimate) |
+| 0 | Day-1 brief, budget | `19-scaling-playbook.md`, `18-cost-and-time.md` | `BRIEF.md`, `notes/decisions.md`, an approved total and cap | **Owner**, approval 1 of 2: the total and the cap (18, "Caps and approvals") | free · 1 h. Before film #2, also the pipeline fixes in 19, "Before film #2" (about two working days, estimate; its status table says which can wait) |
 | 1 | Research and ground truth | `03-research-and-ground-truth.md` | `notes/costume_research.md`, `notes/bible.md`, the looks-by-shot table | Every dress, prop and building rule has a source | free · 1–2 h |
 | 2 | Screenplay and shots | `04-screenplay-and-shots.md` | `films/<slug>/film.py`, `screenplay.md`, `shots.json`, `subtitles.srt` | Every shot shows its line; checklists written | free · 2–3 h |
 | 3 | Plan and price | `18-cost-and-time.md`, `14-pipeline-architecture.md` | `produce plan --items`: every request with a route and a price | **Owner**, approval 2 of 2: set `production_approved` only after a yes | free |
@@ -81,7 +82,7 @@ where marked (`18-cost-and-time.md`).
 | 11 | Edit and finishing | `11-edit-and-finishing.md` | Mended, restored, graded clips; the cut `out/<slug>.mp4` | Every frame of the used spans clean; `timeline` re-run after any grade, cue or length change | ≈$14 restore · 1.5 h |
 | 12 | Automated evaluation | `13-automated-eval.md` | Per-clip verdicts; the full-cut audit's `issues.json` | The audit pass bar before the owner watches | free · 20–40 min per audit |
 | 13 | Owner review and fix rounds | `12-review-loop.md`, `16-review-web-app.md`, `issues/INDEX.md` | Round fixes, the lock list, the round report, a new cut | **Owner** notes, until they are satisfied or pause | ≈$60–70 · 2–4 h per round (estimate) |
-| 14 | Records and storage | `15-storage-and-records.md`, `17-operations-and-safety.md` | Two bucket versions per round (`films/<slug>`, `experiments/<slug>_review`), verified | `verify --download` passes on both; the secrets scan before any commit | free · 15 min |
+| 14 | Records and storage | `15-storage-and-records.md`, `17-operations-and-safety.md` | Two bucket versions per round (`films/<slug>`, `experiments/<slug>_review`; Tianmu's: `experiments/tianmu_full_gpt-image-2.6`, `experiments/tianmu_retake_review`), verified | `verify --download` passes on both; the secrets scan before any commit | free · 15 min |
 
 ## Find it fast
 
@@ -100,6 +101,7 @@ Go straight to the files for the task in hand; don't read the others first.
 | End of a round | `15-storage-and-records.md`, `17-operations-and-safety.md`, 12 "The round report" |
 | Run a helper script | 14, "Helper scripts" (what each does, where it is saved, its command line) |
 | Prices and approvals | `18-cost-and-time.md`; per model, `02-models-and-routes.md` |
+| Rebuild the HTML copy, or add a picture or clip to the skill | This file, "Pictures, clips and the HTML copy"; `tools/` |
 
 **Where each fact lives.** Each of these has one home; other files give at most a reminder and point to it. If two
 files seem to disagree, the home wins.
@@ -156,19 +158,39 @@ tried, the fix, before and after, the check that now catches it, and the lesson.
 
 The markdown files point to pictures and clips under `media/` (for example `media/gen/p06-futou-after.jpg` and
 `media/owner/p26_….png`). The media is not in git. It is kept with this skill in the cinema bucket, as
-`experiments/film_studio_skill`. To fetch it next to these files, run this from the repository root:
-
-```bash
-python -m studio.store pull experiments/film_studio_skill --work .claude/skills/film-studio
-```
-
-The same version holds an HTML copy (`html/`) with every picture and clip in place, for a person to read. Open
-`html/index.html` after the pull. The sources the skill was written from (the phase notes, the issue ledgers, the
-whole conversation without tool output) are in `experiments/film_studio_skill_sources`.
+`experiments/film_studio_skill`, with an HTML copy (`html/`) that shows every picture and clip in place for a person
+to read. The sources the skill was written from (the phase notes, the issue ledgers, the whole conversation without
+tool output) are in `experiments/film_studio_skill_sources`.
 
 Each picture or clip is requested in the markdown by an HTML comment that starts with `media:` and names a shot, a
 `before` and an `after` (for example `before="film v17 +2.0s" after="film v19 +2.0s"`: a cut version and a time into
-the shot). If a request was not rendered, pull that film version and take the frame yourself.
+the shot). `tools/` holds the scripts that build both from these requests; each file's first lines give its usage.
+
+**Rebuild the HTML after editing the markdown** (from the repository root; needs the storage token for the pull,
+and `pip install markdown`). Pull into a separate folder and copy only `media/` across: a pull also writes the
+bucket's older markdown, which must not overwrite the repository's.
+
+```bash
+python -m studio.store pull experiments/film_studio_skill --work <scratch>/skill_pull
+cp -r <scratch>/skill_pull/media .claude/skills/film-studio/
+python3 .claude/skills/film-studio/tools/make_html.py .claude/skills/film-studio .claude/skills/film-studio/html
+```
+
+**Add or change a picture or clip.** Write or edit its `media:` comment, then render it and link it. `fetch_sources.py`
+downloads the cuts and stored files every request names (several GB for all of them) and writes `sources.json`;
+`make_media.py` renders with ffmpeg (DejaVu Sans for the labels); `link_media.py` writes the `*Media:*` line under
+each request; `make_index.py` rebuilds `issues/INDEX.md` after an issue file changes. Sides are parsed by
+`tools/mediaspec.py`, which maps "film vN" to Tianmu's saved cuts (`experiments/tianmu_full_gpt-image-2.6@N`).
+
+```bash
+PYTHONPATH=. python3 .claude/skills/film-studio/tools/fetch_sources.py .claude/skills/film-studio <scratch>/cache
+python3 .claude/skills/film-studio/tools/make_media.py .claude/skills/film-studio <scratch>/cache/sources.json --only <id>
+python3 .claude/skills/film-studio/tools/link_media.py .claude/skills/film-studio
+```
+
+Then rebuild the HTML as above, and save the skill as the next version of `experiments/film_studio_skill`
+(`python -m studio.store save experiments/film_studio_skill --folder <a folder holding the markdown, media/ and
+html/> --what "…"`; `15-storage-and-records.md`). `media/` and `html/` stay out of git (`.gitignore`).
 
 ## Film versions named in these files
 

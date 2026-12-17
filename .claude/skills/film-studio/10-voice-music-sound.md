@@ -89,7 +89,7 @@ All quoted verbatim. "Owner unverified" means the fix shipped but the owner has 
      checkpoint for bit parts. Local, free, 25–60 s per take. It read fast (about 2.4 characters per second), so it
      was slowed.
    - **v14 onwards: Gemini 3.8 Flash TTS** (`gemini:gemini-3.8-flash-tts`). Voices: Li Bai `Charon`, the friend
-     `Fenrir`, the eunuch `Orus`. It reads slower: lines of 4.0–5.1 s where Qwen took 3.1–4.1 s; the whole narration
+     `Fenrir` (until round 7; the final P07 uses Omni's own voice, see 09), the eunuch `Orus`. It reads slower: lines of 4.0–5.1 s where Qwen took 3.1–4.1 s; the whole narration
      191.7 s against Qwen's 160.0 s. The final retake reused v14's voices.
 4. **Run the voice check** (`python -m studio.voicecheck films/<film>`):
    - Whisper turbo transcribes each take. The check compares it with the poem syllable by syllable in toneless pinyin,
@@ -303,10 +303,10 @@ WavLM speaker model, the mend encoder, grade matching, Whisper loading, the full
 | Recitation take | Whisper + toneless pinyin (`voicecheck.py`), with the film's special-readings list | 0 wrong, or a person's pick | 20 of 22 units 0 wrong; u17 1/14 (鸾 luán heard as 轮 lún, judged a Whisper bias); u18 2/12 |
 | Tone of a key syllable | pyin pitch track on the syllable | the contour fits the tone | 天台 (Mount Tiantai, read tiān tāi): 台 rises +2.8 semitones in the cut take, so it sounds like tái. New take `u04_r7note_0` holds it level; not cut in |
 | Score take | AST over 10 s windows (thresholds above), then Gemini for mood and fit only | every forbidden class under its threshold | whole music stem: piano .153, choir .001, synth .006, bowed .155 (M4, accepted after a fine scan) |
-| Effect | AST label against the intended class; onset against the picture event | top label in the intended family; onset on the event frame | see "What went wrong" |
+| Effect | AST label against the intended class; onset against the picture event | the sound-effect bar (`13-automated-eval.md`, "Bars") | see "What went wrong" |
 | Mix rides | `duck_curves.py` rebuilds the fader rides per 10 ms; `duck_stats.py` counts returns to full level and their speed | no return faster than about 5 dB/s; holds through pauses under 8 s | 45 → 15 returns, fastest 8.7 → 4.7 dB/s |
 | Loudness | integrated LUFS, LRA, peak of the mix and of each stem | the loudness bar (`13-automated-eval.md`, "Bars") | −16.1 LUFS, LRA 9.8, peak −1.7 dBFS |
-| Cue joins | the music stem's RMS across every join, and the cue fades in the timeline | no cut from full level; no hole under about −40 dB unless intended | 380 s fixed; 498 s intended; 652 s raised from −50 to −35 dB |
+| Cue joins | the music stem's RMS across every join, and the cue fades in the timeline | the cue-join bar (`13-automated-eval.md`, "Bars") | 380 s fixed; 498 s intended; 652 s raised from −50 to −35 dB |
 | Whole-mix listen | `mix_check.py`: Gemini hears 62 s pieces every 58 s, with the shots, captions, cues and effects described | hints only; measure each | most claims false (see below) |
 
 **What the pinyin check misses.** It drops tones (pypinyin `Style.NORMAL`) and merges -in/-ing and -en/-eng, so a
@@ -347,7 +347,7 @@ line's first syllable yourself, or align the take with forced alignment, when a 
 | Music swelled back in every pause | The ride bridged pauses only up to 4.5 s; pauses inside a passage run 4.5–8 s | Hold 8 s, return over 4 s, lead 2 s (704be78) | 45 → 15 returns, 8.7 → 4.7 dB/s; median ride −7.4 dB |
 | Ambience "like a spaceship interior" | Synthesised beds (room_hall, room_warm, rumble_bed, air_celestial, room_cold) | FSD50K field recordings per scene; `wind_soft` for the court (P02–P04) | Not raised again |
 | `wind_high` heard as a "siren" (round 6) | The bed's howl layer | Calm-scene wind drafted (round 7) | Parked; see below |
-| Bell heard as a doorbell or bicycle bell; gate as an explosion | Synthesised and small-bell sounds | Pitched-down funeral bell; heavy wooden door; stone chime dropped (704be78) | Church bell .54–.78; gate Bang .09 / Door .06 |
+| Bells misheard (AST: the bronze bell as a doorbell, the temple bell as a tuning fork, the stone chime as a bicycle bell, later dropped); the gate as an explosion | Synthesised and small-bell sounds | Pitched-down funeral bell; heavy wooden door; stone chime dropped (704be78) | Church bell .54–.78; gate Bang .09 / Door .06 |
 | Effects off their events (7 shots) | Timed to the first clips, not the retakes | Re-sync by measured onsets (`SFX_SET`) | Onsets on the events, e.g. C10 boom 394.20 s |
 | Cue join at 380 s heard as a chop | M7, the loudest cue, cut from full level in 1.5 s | 3 s crossfade: M7 out over 3 s, M7b in over 2.5 s | Join smooth |
 | 3 s hole at about −50 dB at 658–660.5 s | M10 faded out under the poem card and lost its own close | M10 plays its composed close (tail 9.5 s, fade 3 s) over M11's opening | Deepest point −35 dB for about 1 s |

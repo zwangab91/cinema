@@ -380,11 +380,16 @@ Shot starts in film v20, for before/after pointers (seconds into the cut): P06 5
 
 ### The fix lists, the retake lists and the film patch (`notes/film_patch/`)
 
-These were the retake overlay's inputs, kept in the scratchpad and copied into each version's notes.
+These were the retake overlay's inputs, kept in the scratchpad and copied into the versions' notes. The copy in the
+work folder stopped being refreshed after round 5: v20's `notes/film_patch/fixes.json` is byte for byte the review
+record's `fixes.round6pre.json`. The final inputs are in the review record (v5), `rounds_5_7/scripts/`. In a new
+film, copy them into `notes/` every round.
 
-- **`fixes.json`** `{shot: fix}`: 52 shots in v20's copy. Keys used, most first: `add` 27, `amb` 22, `video` 22,
-  `replace` 21, `retouch` 17, `video_replace` 16, `motion` 15, `sheet` 13, `still` 13, `cam` 12, `sound` 10, `libai`
-  9, `motion_replace` 4, `clip_in` 3, then `grade`, `ref_lead`, `reuse`. `make_retake.apply_fix()` applies whole texts
+- **`fixes.json`** `{shot: fix}`: 53 shots in the final copy (review record v5, `rounds_5_7/scripts/fixes.json`). Keys
+  used, most first: `amb` 31, `video` 30, `motion` 24, `still` 23, `add` 21, `retouch` 19, `cam` 18, `sheet` 15,
+  `replace` 14, `video_replace` 12, `vo_at` 11, `sound` 10, `libai` 9, `pose2` 7, `dur` 5, `fix_sheet` 4 (C01, C09
+  and D01 `"dream"`, F03 `true`: the retouch is a face fix and gets that sheet with the frame; read by
+  `studio/plan.py`), `clip_in` 3, `motion_replace` 3, `sub_top` 2, then `grade`, `ref_lead`, `reuse`, `trans`. `make_retake.apply_fix()` applies whole texts
   (`still, video, motion, sound`), then `add`, then the `[old, new]` replacements (each asserts that `old` is
   present), then the scalar fields, then `retouch` into `RETOUCH`, and last the shot's `clip_retakes.json` note onto
   `video`. Example (B03, cut):
@@ -546,7 +551,9 @@ EOF
 **Edit before reuse.** Each script hard-codes Tianmu's paths, film id and shot ids. Short names in the last column:
 **W** `/dev/shm/rt/work/tianmu` (the retake's work folder), **F** `/dev/shm/rt/film/tianmu` (the patched film copy),
 **R** `/dev/shm/rt/review`, **FS** `/dev/shm/rt/fs`, **A3** `/dev/shm/audit3`, **AU** `/dev/shm/audit2/audio`,
-**S** the session scratchpad (`<scratchpad>/models`, `<scratchpad>/own/retake`).
+**S** the session scratchpad (`<scratchpad>/models`, `<scratchpad>/own/retake`). Point the `/dev/shm` ones (A3, AU and the
+rest) at folders on the main disk, or save them every round: a container restart wipes `/dev/shm`
+(`17-operations-and-safety.md`, "Container restarts").
 
 Retake building and driving:
 

@@ -52,16 +52,16 @@ pull, verify), settings in `studio/store.json`, tests in `tests/test_store.py` a
 |---|---|
 | `plan films/<id> [--manifest FILE]` | What a save would hold and leave out. No bucket access needed |
 | `save films/<id> --what "…" [--keep-renders] [--render REL …]` | Save the work folder as the next version, if anything changed |
-| `save experiments/<id> --folder DIR --what "…"` | Save a plain folder (the review record) as its next version |
+| `save experiments/<id> --folder DIR --what "…"` | Save a plain folder (the review record) as its next version. The version is a snapshot of DIR: a file not in DIR is not in the new version (earlier versions keep it). Keep one staging folder and add to it, or rebuild it first with `pull experiments/<id> --work DIR` |
 | `films [--area experiments]` | List films with their latest version |
 | `history films/<id>` | Every version: time, who, what |
 | `show films/<id>[@N] [--files]` | One version's record; `--files` lists every file and render |
-| `pull films/<id>[@N] [--renders] [--no-media] [--work] [--film-dir]` | Write a version back into a work folder |
+| `pull films/<id>[@N] [--work DIR] [--film-dir DIR] [--renders] [--no-media]` | Write a version back into a work folder; for a folder record (`experiments/<id>`), write the folder into `--work` |
 | `verify films/<id>[@N] [--download] [--local]` | Size and MD5 of every object; `--download` reads every byte and checks SHA-256; `--local` compares with disk |
 | `readable films/<id>[@N]` | Write a version's records as plain files beside it, if missing |
 | `bucket` | The bucket's settings and contents; a check that access works |
 
-`save` also takes `--note`, `--by` (default `$CINEMA_BY`, else "local"), `--commit` (default HEAD), `--link`,
+`save` also takes `--note`, `--by` (default `$CINEMA_BY`, else "local"), `--commit` (default HEAD: commit your code changes before the save, so that the version names the code that made it), `--link`,
 `--session`, `--force` (save even if nothing changed), `--dry-run` (read the bucket, write nothing), and `--work` /
 `--film-dir` (only when the folders are not at their defaults, `$CINEMA_WORK/<id>` and `films/<id>`). Upload
 workers: `CINEMA_STORE_WORKERS` (default 6).
@@ -145,7 +145,8 @@ you only answer, changing nothing, goes into `owner_notes_rN.md` and is saved wi
    this version added.
 5. **Regenerate the conversation record** with `session_log.py` (see 14, "Helper scripts"): `session_log.md`
    (owner's messages and replies), `session_summaries.md` (every compaction summary; 63 by 16 Dec 16:24),
-   `session_subagent_reports.md`. No tool output; emails, keys and addresses scrubbed. Never upload the raw
+   `session_subagent_reports.md`. It reads the session transcript, `$HOME/.claude/projects/<project dir>/<session id>.jsonl`
+   (the path is written into the script: edit it first). No tool output; emails, keys and addresses scrubbed. Never upload the raw
    transcript (it holds the email address and environment internals). Copy the owner's pasted pictures, leaving out
    any that show account details (34 of 39 went in; 5 were left out).
 6. **Scan the staged folder for secrets** with the record scan in 17 ("The secrets scan"). Stop on any hit.
@@ -161,6 +162,7 @@ you only answer, changing nothing, goes into `owner_notes_rN.md` and is saved wi
    ```bash
    python -m studio.store save films/<slug> --keep-renders --what "Round N: <what changed>" --note "<the owner's words>"
    python -m studio.store save experiments/<slug>_review --folder <review folder> --what "Round N: <what it adds>"
+   # optional on both: --by "Claude Code (cloud session)" --session <session id> --link "<review page>"
    ```
 
 9. **Verify both,** with the numbers each save printed:
@@ -180,7 +182,7 @@ you only answer, changing nothing, goes into `owner_notes_rN.md` and is saved wi
 
 | Record | Area/id in Tianmu | Holds |
 |---|---|---|
-| The work folder | `experiments/tianmu_full_gpt-image-2.6` (v15–v20 for the retake) | the film on paper, the journal (every take, rejected ones too), the notes (`ROUNDS.md`, `decisions.md`, `bible.md`, `costume_research.md`, `owner_notes_r7.md`, `CHANGES.md`, `clip_prompts.json`, `frame_prompts.json`, `film_patch/`), media, renders |
+| The work folder | `experiments/tianmu_full_gpt-image-2.6` (v15–v20 for the retake) | the film on paper, the journal (every take, rejected ones too), the notes (`ROUNDS.md`, `decisions.md`, `locks.md` in a new film, `bible.md`, `costume_research.md`, `owner_notes_r7.md`, `CHANGES.md`, `clip_prompts.json`, `frame_prompts.json`, `film_patch/`), media, renders |
 | The companion review record | `experiments/tianmu_retake_review` (v1–v5) | everything that is not the film: verdicts and evidence, `*pre*` copies, logs, scripts, comparisons, the session record |
 
 What each review version added:

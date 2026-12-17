@@ -58,6 +58,8 @@ column says how far Tianmu tested each. Gemini watches and listens have no bar: 
 | Recitation | Whisper + pinyin (`studio/voicecheck.py`) | 0 wrong syllables | a person's pick in `voice/choices.json` | blind to tones and homophones (see 10) |
 | Score instruments | AST, 10 s windows | every forbidden class under its threshold (Music instruments, below) | reject the take | calibrated on 61 real instruments |
 | Mix rides | `duck_curves.py`, `duck_stats.py` | no return to full level faster than about 5 dB/s; held through pauses under 8 s | change the ride settings in `studio/mix.py` | 45 → 15 returns, fastest 8.7 → 4.7 dB/s |
+| Sound effects | AST event tags on the effects stem (`ast_events.py`); onsets measured on the stem, 10 dB over the floor | the top label in the intended family (a bell reads as a bell); the onset on the event frame. **No numeric pass mark was set** | replace the recording, then re-time it (10, "4. Spot effects") | after the fix: the bells Church bell .54–.78; the gate Bang .09 / Door .06 (was Bang .31 / Explosion .16) |
+| Cue joins | the music stem's RMS across every join, and the cue fades in the timeline | no cut from full level; no hole under about −40 dB unless intended | a longer crossfade, or raise the hole | 380 s fixed with a 3 s crossfade; 498 s intended; 652 s raised from −50 to −35 dB |
 | Loudness | `studio/mix.py` `lufs()` (ffmpeg `ebur128=peak=true`), written to `mix/mix.json`; the method is in 10 | −16 ±1 LUFS integrated; true peak ≤ −1 dBFS | master again | every Tianmu mix met it (v20 −16.1 LUFS, peak −1.7 dBFS); never pushed |
 | Binding clip verdict | eye reviewer (Template B) | `use`, or `trim` with `usable_until` past the shot's span | retake | the only check that decides; round 1: 39 of 60 Omni takes |
 
@@ -92,7 +94,7 @@ Tianmu's order during the retake (16 Dec):
    Whisper with pinyin on the recitation; ducking curves; loudness (LUFS, LRA); Gemini listening to the whole mix in
    one-minute pieces, with every claim measured.
 6. **Full-film audit of every frame** by 9 reviewer subagents (8 shot groups plus 1 continuity), on contact sheets,
-   with machine flags as hints (`frames.py`, `flags.py`, `check2.py`, `lineup.py`, `audio.py`). Run three times:
+   with machine flags as hints (`frames.py`, `flags.py`, `check2.py` (later dropped), `lineup.py`, `audio.py`). Run three times:
    audit (BRIEF.md), audit2 (BRIEF2/BRIEF3), audit3 (BRIEF4).
 7. **Targeted scripts added after misses:** `idscan.py` (identity), `detail_scan.py` (softness), `judder.py` +
    `mend.py` + `mend_verify.py` (dropped frames), `lipscore.py` (lip sync), `grade_match.py` (colour).
@@ -306,9 +308,9 @@ period) is judged by eye against the shot's checklist."
 
 | Effect | AST before | Replacement | AST after |
 |---|---|---|---|
-| chime_stone | "Ding / Bicycle bell" .40–.59 | not stated (stone chimes later dropped) | — |
-| bell_bronze | "Ding / Clang / Doorbell" .61–.87 | not stated | .66–.78 |
-| bell_temple | "Tuning fork / Sine wave" .48 | Freesound 329324 (Church bell .70–.81) | Church bell .54 |
+| chime_stone | "Ding / Bicycle bell" .40–.59 | dropped: no CC0 recording of a stone chime was found | — |
+| bell_bronze | "Ding / Clang / Doorbell" .61–.87 | Freesound 329324 (a CC0 funeral bell), its 14.7–21.6 s at rates 0.8, 0.7 and 0.9 with hall reverb | Church bell .66–.78 |
+| bell_temple | "Tuning fork / Sine wave" .48 | Freesound 329324, its 21.75–28.9 s at rate 0.7 with valley reverb (the pitched-down bell alone scored Church bell .70–.81) | Church bell .54 / Bell .30 |
 | gate_boom | "Bang .31 / Explosion .16" | Freesound 367221 / 402465 (Door) | Bang .09 / Door .06 / Slam .06 |
 
 Committed as `704be78`. Round 5 re-timed effects to the frame: P05 boom dropped; P07 clink 1.33 s; B08 knock 4.45 s;
@@ -361,7 +363,7 @@ time it to the picture event.
 - **`check2.py`:** camera-only residual and loose repeat correlation, about 1 GB of RAM; "not discriminative (P07 not
   flagged)". The D09→E01 replay was not caught by the hash; the later `qc` replay rule caught it.
 - **Contact sheets** (`sheet_one.sh`, later `sheets.sh`): 8×6 = 48 labelled frames per sheet; 360 sheets plus 189
-  stills (audit 1), 340 sheets and 186 stills (audit2). A bug made one sheet per frame (`-frames:v` limited the
+  stills (audit 1, on the longer v13/v14 cut), 340 sheets and 186 stills (audit2). A bug made one sheet per frame (`-frames:v` limited the
   output, not the input); fixed with `-t` and trim, and all 360 sheets verified. `clipsheets.py` makes per-clip
   sheets: every frame of the used span + 1 s at 240×135, spare frames marked red.
 - **Use:** `frames.py`, `flags.py` and the sheets, yes; they make "every frame" reviewing possible. Drop `check2`:
@@ -580,13 +582,16 @@ Run these in order at each stage. Every go and stop line is in Bars; the scripts
 
 ### Per cut (every cut the owner might see)
 
-1. Run `frames.py`, `flags.py`, the replay rule across cuts, `idscan.py` on the cut, the **look regression** per shot
-   against the last approved cut, `sheets.sh` (every frame, 8×6) and the face lineup. Lip sync on the cut (09).
+1. Run `frames.py`, `flags.py`, the replay rule across cuts (`python -m studio.qc films/<slug>` over the whole film:
+   it compares each clip's head with the shot before's clip), `idscan.py` on the cut, the **look regression** per shot
+   against the last approved cut (no script yet; Bars), `sheets.sh` (every frame, 8×6) and the face lineup. Lip sync on the cut (09).
 2. Run the audit: one shot-group reviewer per about 8 shots plus 1 continuity reviewer (Template C), each given the
    previous round's issues to re-check and the film's `known.md` (below Template C).
 3. Verify each blocker and major yourself with frames or measurements before fixing.
 4. Label each finding with the cut version and frame (for example "v18 frame 12757").
 5. Apply the audit pass bars in Bars before the owner watches.
+6. A fix makes a new cut, and the new cut needs its own audit before the owner watches it. Once the owner has paused
+   the loop, audit the changed shots and the cuts into and out of them, unless the owner asks for a full audit.
 
 ### When to bring in the director
 
@@ -658,6 +663,8 @@ picture vs line; set, light and prop continuity across shots of one scene (is it
 props?); screen direction (crossing the line); lip sync; captions; realism and taste (fake extras, pasted-on subjects,
 cartoon moves, wooden figures, oversaturation); AI-looking artefacts; sound (listen if audio is provided, and say
 plainly if you only measured).
+Severity: blocker = anyone sees it on one viewing; major = a careful viewer notices; minor = only frame by frame.
+Something that "looks fake" is at least major.
 Read <known.md> first: confirm what is already flagged, and never count a decided choice as an error.
 Write <OUT>/<NAME>/issues.json: {"old":[{n, status, frames, note}], "new":[{id, shot, frames, seconds, severity
 blocker|major|minor, dimension, what, evidence, fix}]}. Report the five most important findings first.

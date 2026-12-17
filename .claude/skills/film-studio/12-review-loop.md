@@ -25,7 +25,7 @@
 **In:**
 - The owner's notes in chat: short, Chinese and English mixed, mostly sent while you are working ("mid-turn").
   Examples: “龙去哪了？” [O174]; “C10这里突然有个glitch” [O178]. A correction can follow: “说错了是C09” [O177].
-- Screenshots from the studio site's Watch page (Screening). Each one shows the shot, the time into the shot and the
+- Screenshots from the studio site's Watch page (06 Watch in its rail; `16-review-web-app.md`). Each one shows the shot, the time into the shot and the
   frame of the cut, for example "B03 +3.18 s, frame 4756/16667" [OWN-259]. The frame total tells you which cut the
   owner watched (in Tianmu, /16667 = film v17, /16613 = v18 or v19).
 - Decisions made elsewhere that the owner asks you to record, such as a side chat: “一个关于李白形象改动的discussion in
@@ -147,7 +147,8 @@ note; Claude replied in English throughout, and the owner never asked for anothe
 4. **Noticed, not changed:** what you saw that no note asked for, each with options and a price. None of it is done
    without a yes.
 5. **Spend:** the round's total from the journal (estimates unless reconciled), against the cap.
-6. **Saved:** both version numbers and the verify line ("VERIFY: 2 versions, 0 with problems"); if not yet saved, why,
+6. **Saved:** both version numbers and each verify's last line ("every object is in the bucket as recorded, byte for
+   byte"; Tianmu's save driver printed its own "VERIFY: 2 versions, 0 with problems"); if not yet saved, why,
    and what you need from the owner (Tianmu: a fresh storage token).
 7. **Still open:** what is left, the items the owner parked, and any question for the owner, one line each.
 

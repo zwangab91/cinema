@@ -128,15 +128,15 @@ git diff --cached -U0 | grep '^+' | grep -nE "y[a]29\.|A[I]za|s[k]-[A-Za-z0-9]{8
 `$P` is the project id, read from the repo so that it is never written here; it also catches the bucket's real name,
 which contains it. A commit that changes `studio/store.json` itself matches by design (that file already holds both).
 
-**Before a save**, on the staged record folder (the review record, or at least its `session/`); any file listed means
+**Before a save**, on the staged review folder and on the work folder's `notes/`; any file listed means
 stop. Tianmu's save waiter ran this on the session record and stopped with exit 5 on a hit:
 
 ```bash
 grep -rIlE "y[a]29\.[A-Za-z0-9_-]{20}|A[I]za[0-9A-Za-z_-]{30}|s[k]-[A-Za-z0-9]{20}|BEGIN [A-Z ]*PRIVATE KEY|[A-Za-z0-9._%+-]+@g[m]ail\.com" <folder>
 ```
 
-Then check by hand for what no pattern catches: the owner's name, their GitHub user name, environment ids and
-service-account addresses.
+Then run `grep -rIl "$P" <folder>` (`P` set as above: the project id and the bucket's real name), and check by hand
+for what no pattern catches: the owner's name, their GitHub user name, environment ids and service-account addresses.
 
 **Never commit** (one list; the cinema repo is public):
 - generated media and renders (key frames, clips, voice, score, mixes, cuts), the work folder and model downloads:

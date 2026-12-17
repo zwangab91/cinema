@@ -99,7 +99,7 @@
 | Hidden cuts inside clips | ffmpeg scene detection at 0.18 over each clip; `studio/qc.py` | Found B06 @ clip 10.67 s, C01 10.5 s, F01 10.0 s in v13/v14 |
 | Replays across a cut | Correlate a clip's first frames with the shot before's first and last frames | E01 opened on D09's first frame (0.87) rather than its last (0.50) |
 | Slow and local dissolves | Eye review of a strip through every clip; flags miss them | E04's dissolve (frames 12757–12777, about 531.5 s) was missed by the flags; D08's end dissolve and C10's slow transparency missed by `qc.py` |
-| Headwear, hairpin, knot | Clip gate checks KNOT and FUTOU; eye review against the bible's shot list | Caught the topknot turning into a cap in C08 three times and in C07 |
+| Headwear, hairpin, knot | `clipcheck.py`'s per-shot Gemini questions `KNOT` and `FUTOU` (hints only; 13, "Gemini watching each clip"); the decision by eye against the bible's shot list | Caught the topknot turning into a cap in C08 three times and in C07 |
 | Identity | `idscan.py` every half second; see `05-characters-and-identity.md` | — |
 | Props | A per-shot prop list from the bible; full-resolution crops of hands and feet | Clogs checked on `feet_check.jpg`; in C01 the feet are too small to read in the clip, the key frame is right |
 | Whole cut | A continuity reviewer over the whole film (Template C, the full-cut auditor, in `13-automated-eval.md`) | The first full audit (nine reviewers on v13/v14) found the three waking rooms and the two moons in the TITLE dissolve. A later re-audit (reviewer g1) flagged the P06→P07 line cross but not the different set |

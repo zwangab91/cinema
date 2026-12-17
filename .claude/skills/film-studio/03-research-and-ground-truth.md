@@ -119,6 +119,10 @@ The plan (Tianmu decision, from O143 and the report): the futou in reality, off 
 | **Waking:** topknot loosened by sleep but still pinned; robe unbelted; futou and belt on the table | E02, E04 (E03 shows only his hand on the mat) | `sheet: "dream"`, with B01 as the room reference; the text says "unbelted" |
 | No Li Bai | P01, TITLE, A01–A08, B02, B07, B11, C03, C05, C06, D02, D04–D08, E06, E07, F02 | — |
 
+**Before you regenerate any of these frames from text:** the base key-frame texts of B01, B06, B09, B12, C01, C02
+and C07 still put the futou on him, and those of F03 and F07 still give him the gourd. Only the retouch (`RETOUCH`)
+takes them off ("What went wrong in Tianmu" below). Change the base text first.
+
 Older plans, for the record: the report's own table had "P02–P08, F04, E07: futou on" and "E01–E04: bare". E07 was then a court vision on the river; it lost the palace and has no one in it [OWN-224]. The owner's “I like your recommendations, agree with all of them.” [O148] came at 12:19, after both this plan and the fairyland picks, and was taken as approval of both.
 
 **The sword.** On the road only: F01, F03, F06 and F07, a plain Tang straight sword in a dark lacquered scabbard at the left hip, the cloth bundle on his back, no gourd. F01's frame was redrawn with it; F03 and F07 got it by retouch; F06's was moved to the left hip with Nano Banana 3. No sword at court (P02–P05, F04), in the Donglu pavilion (P06–P08; the report's "sword laid on the mat beside him" was not used), in B01, in the dream (C04, C08, C09 and C10 say "no sword"), on waking, or in E05 ("nothing hanging from the belt"). F05 is framed from mid-chest up; its text names only the bundle's knot.
@@ -131,6 +135,9 @@ Older plans, for the record: the report's own table had "P02–P08, F04, E07: fu
 - B11 has no Li Bai. B12 is framed from the knees up. C02, C04 and C08 neither show nor name his feet.
 - From C07 the texts name black boots again (C07, C09, C10, and D03 and D09), though the report kept the clogs to C10. Nobody flagged it; he is small in those frames. A known slip.
 - Waking: not named. E02 lies on the mat; E04 is framed from the waist up.
+- **For a new film:** keep the climbing clogs for the whole climb, and name the footwear in every shot whose feet
+  show (the boots that came back from C07 were a slip). Tianmu never showed his feet on waking: decide that look
+  with the owner.
 
 ### The costume sentences the final prompts used
 
@@ -149,6 +156,8 @@ The bible's first headwear rule was Claude's own guess, written at about 09:30 b
 > “awake, at court, in the Donglu pavilion and on the road (P01-P08, B01 until he sets the cap on the table, E05-E07, F01-F07), a black soft gauze futou (软脚幞头) with two long soft tails hanging behind. In the dream, from falling asleep to waking (B01 after the cap comes off, through E01-E04), bareheaded: a small topknot held by a plain wooden hairpin, the Li Bai "不为礼法所拘" (costume_research.md agrees). Each look has its own reference sheet (REF_libai, REF_libai_dream).”
 
 These ranges are wider than the shots he is in (P01, E06 and E07 have no Li Bai); the table above is the final list.
+"B01 until he sets the cap on the table" never reached the screen: the final B01 frame is bareheaded from its first
+frame, the futou already on the table.
 
 The robe rule became “an off-white round-collared Tang robe (圆领袍), plain, with a black leather belt; plain black boots. He holds no court tablet (卿是布衣). On the road (F01, F03, F06, F07) a plain Tang straight sword in a dark lacquered scabbard at his left hip … no gourd. No sword in the dream.”
 
@@ -163,7 +172,8 @@ These changes were applied to frames between 11:39 and 12:00 on 16 Dec:
 - The officials' tablets: bamboo for the green-robed ranks was planned for P02 and skipped. The tablets are tiny, and a P02 retouch would cascade into F04, which is drawn from P02. Round 7's redrawn P02 still gives every official, green robes included, "an ivory hu tablet": a small slip nobody flagged. Li Bai holds none anywhere.
 - The lotus crown was never used.
 
-**The cape: not used.** The report offered a plain deep blue-green cape (帔) in the fairyland as optional, from 魏颢's 青綺冠帔, while also listing 青 among the rank colours to keep off him. Claude's stated default after the report was "no cape unless wanted"; the owner never asked for one. No request in the journal puts a cape on him, and C09's text says "no cape".
+**The cape: not used.** The report offered a plain deep blue-green cape (帔) in the fairyland as optional, from 魏颢's 青綺冠帔, while also listing 青 among the rank colours to keep off him. Claude's stated default after the report was "no cape unless wanted"; the owner never asked for one. No request in the journal puts a cape on him, and C09's text says "no cape". If a new film wants a cape, keep it off
+the rank colours the report lists, 青 included (the report's own 青綺 cape fails that test).
 
 <!-- media: id=b01-cap-table kind=stills shot=B01 before="film v14 +3.0s" after="film v17 +3.0s" caption="B01: the futou comes off and stays on the table, the line between reality and dream" -->
 *Media:* [Before · film v14 · B01 +3.0 s](media/gen/b01-cap-table-before.jpg) · [After · film v17 · B01 +3.0 s](media/gen/b01-cap-table-after.jpg) — B01: the futou comes off and stays on the table, the line between reality and dream <!-- media-links -->
@@ -236,7 +246,7 @@ The first nine rows come from the 12 Dec CPU prototype (FLUX.2 klein frames, ite
 | A06 | 赤城 (Red Wall, a place name) drawn as a red Great Wall | "a long natural escarpment of bare red sandstone rock, sheer crimson cliffs" |
 | B06 | A plaque with garbled characters | "plain bare weathered timber over the open doorway"; rule: never ask for signs |
 | D06 | The tiger holds a guitar-like lute, and has two heads | Describe it: "a very long flat rectangular wooden Chinese zither with many strings and small bridges that lies horizontally on a low stand" |
-| B08 | 谢公屐 teeth drawn as fangs | "flat wooden board sandals with cloth thong on two upright crosswise wooden slats" |
+| B08 | 谢公屐 teeth drawn as fangs | "flat wooden board sandals with cloth thong on two upright crosswise wooden slats" (the v15 wording; replaced by the clogs sentence in "The costume sentences the final prompts used") |
 | E03 | A modern cushion and a candle like a cigarette | "rectangular wooden headrest pillow", "woven bamboo sleeping mat", "short burnt-out white candle in a small bronze candlestick" |
 | F01 | Kimono-like dress; a canvas rucksack | "round-collared Tang robes and black futou gauze hats"; "a cloth-wrapped bundle tied across his back" |
 | P03 | Bowing officials carrying pole weapons | "with empty hands clasped in their sleeves" |
@@ -252,7 +262,10 @@ The first nine rows come from the 12 Dec CPU prototype (FLUX.2 klein frames, ite
 - **By eye, at head zoom, on every frame with the lead.** After the topknot round, all 10 dream topknots were checked and were correct.
 - **Props across a cut.** Check the shots after a prop changes. The O191 one-tooth fix was confirmed on B09 and B10 (`rounds_5_7/fs/r7_fix/restore/feet_check.jpg` in the review record). C01's clogs are too small to read in the clip, so it was not confirmed.
 - **Reviewer briefs carry the bible.** The subagent reviewers checked each key frame against the bible's costume and look rules (see `06-key-frames.md`).
-- **No automatic costume or anachronism check exists.** All of it was done by eye. Treat it as a review step, not a measurement.
+- **No script measures costume or anachronisms.** The Gemini clip watcher `clipcheck.py` (`13-automated-eval.md`,
+  "Gemini watching each clip") asks per-shot questions such as `KNOT` ("He is bareheaded with a topknot and a wooden
+  hairpin for the whole clip; no cap, crown, band or ribbon appears") and `FUTOU`; its answers are hints. The
+  decisions were made by eye: treat costume as a review step, not a measurement.
 
 ## What went wrong in Tianmu, and the fix
 

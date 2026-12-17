@@ -52,8 +52,9 @@ forward", and E01's `start_frame` is still D09. The prompt actually sent with ea
    - the take rule: "A single continuous take with no cuts, no dissolves and no transitions.";
    - the motion and the camera: "Camera: Push In at slow speed." Keep the camera slow and simple;
    - the sound: "Sound: …" (Omni makes its own sound; the edit may keep or drop it).
-2. **Set the length.** Ask for the needed length rounded up plus 1 s. Omni takes 3–15 s, but only 3–10 s with a
-   first and a last frame. It takes one reference image and no reference audio.
+2. **Set the length.** Ask for the needed length rounded up plus 1 s. Omni takes 3–15 s. The studio sends it one start frame
+   and no reference audio (`studio/models.toml`: `max_refs = 1`, "Sent as one starting picture"); it has no
+   first-and-last-frame route, so a shot that needs a set end frame goes to Seedance (below).
 3. **Choose the route per shot** in `production.json`. Omni is the default. Use Seedance 2.5 for:
    - a shot Omni has failed twice (Tianmu decision: the round 3 reroute);
    - a shot that needs a set end frame (`image_mode: first_last`, references `[image:C10, image:C10b]`), with the end
