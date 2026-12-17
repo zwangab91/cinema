@@ -13,15 +13,26 @@ How (numbers as Tianmu ran them):
   flicker         |lum[i] - lum[i-1]| > 5 and |lum[i+2] - lum[i-1]| < 2
   repeats         in the shot's first 96 frames, more than 12 frames within 5 hash bits of a frame of the shot before
   face drift      the largest face (score > 0.85, >= 50 px) per frame; 12+ frames under 0.25 cosine to the shot's mean
-  lead drift      lead shots (a pattern on the shot's briefs; Tianmu's below): median cosine of the shot's mean face to
-                  the other lead shots' under 0.30
+  lead drift      lead shots: median cosine of the shot's mean face to the other lead shots' under 0.30
 The hash missed the D09 -> E01 replay (studio.qc's replay rule caught it later).
 
+Which shots are the lead's (for lead drift), in this order:
+  --lead-pattern REGEX   the shots whose still or motion brief matches it (case-blind);
+  --film films/<slug>    the shots marked libai=True in film.py (made with the lead's sheet), plus the shots whose
+                         briefs match the film's LEAD_PATTERN if it has one, else the lead's name: the start of
+                         film.LIBAI before the first comma, when that is a name ("Du Fu, the Tang dynasty poet, ...");
+                         both may be given, and the shots add up;
+  neither                Tianmu's pattern (TIANMU_LEAD_PATTERN below), only when the audit folder is Tianmu's (a
+                         folder named tianmu in its path); for any other film it stops and asks for one of the two.
+The pattern and the lead shots it found are printed (stderr): check them against the film before trusting the drift.
+
 Inputs:  frames.npz and faces.json (frames.py), shots.json (shots.py); all three default to <work>/checks/audit/.
-Outputs: <out> (default beside the inputs, flags.json): {flags, poet_identity, poet_shots, faces_per_shot, similarity};
+Outputs: <out> (default beside the inputs, flags.json): {flags, poet_identity, poet_shots, lead_pattern, lead_note,
+         faces_per_shot, similarity} (lead_pattern and lead_note: which shots were taken as the lead's, and why);
          counts and every flag on stdout. ("poet" is Tianmu's word for the lead.)
 
 Run:     PYTHONPATH=. python -m eval_utils.flags --dir work/tianmu/checks/audit
+         PYTHONPATH=. python -m eval_utils.flags --dir work/<slug>/checks/audit --film films/<slug> [--lead-pattern "Du Fu|the scholar"]
 
 Status on Tianmu: used during the film by all three audits (audit 1: hidden cuts B06, C01, F01, C08 (lightning), E02,
 F07; motion B02, E06; repeat E07 = E06). This is audit 3's version, from the bucket's review record
@@ -32,6 +43,7 @@ file, .claude/skills/film-studio/case/13-automated-eval.md, "Whole-film flags fo
 import argparse
 import json
 import re
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -43,6 +55,46 @@ from eval_utils._common import checks_dir, default_work
 TIANMU_LEAD_PATTERN = r"Li Bai|poet|scholar in|him\b|his\b"
 
 
+def film_lead(film_dir):
+    """(pattern or None, {shot ids marked libai=True}, what the pattern came from) for a film folder."""
+    import studio
+    film = studio.load_film(film_dir)
+    marked = {s["id"] for s in film.all_shots() if s.get("libai")}
+    pat = getattr(film, "LEAD_PATTERN", None)
+    if pat:
+        return pat, marked, "film.LEAD_PATTERN"
+    name = (getattr(film, "LIBAI", "") or "").split(",")[0].strip()
+    if re.fullmatch(r"[A-Z][a-z]*(?:[ -][A-Z][a-z]*){0,3}", name):   # a name ("Du Fu"), not a description
+        return rf"\b{re.escape(name)}\b", marked, "the lead's name in film.LIBAI"
+    return None, marked, "no name in film.LIBAI"
+
+
+def lead_shots(shots, pattern=None, film=None, folder=None):
+    """(the lead's shot ids in shots.json order, the pattern used, a note on where they came from)."""
+    marked, note = set(), []
+    if film:
+        fpat, marked, src = film_lead(film)
+        note.append(f"libai=True in {film}: {sorted(marked) or 'none'}")
+        if not pattern and fpat:
+            pattern = fpat
+            note.append(f"pattern from {src}")
+        elif not pattern:
+            note.append(f"{src}: pass --lead-pattern to match the briefs too")
+    elif not pattern:
+        if folder is not None and "tianmu" in Path(folder).resolve().parts:
+            pattern = TIANMU_LEAD_PATTERN
+            note.append("Tianmu's pattern (the audit folder is Tianmu's)")
+        else:
+            raise SystemExit(f"flags: which shots are the lead's? {folder} is not Tianmu's audit folder, so Tianmu's "
+                             f"pattern ({TIANMU_LEAD_PATTERN!r}) is not used. Pass --lead-pattern REGEX (matched on "
+                             "each shot's still and motion briefs, e.g. 'Du Fu|the scholar') and/or --film films/<slug> "
+                             "(its libai=True shots and the lead's name in film.LIBAI).")
+    ids = [s["id"] for s in shots
+           if s["id"] in marked
+           or (pattern and re.search(pattern, (s["still_brief"] or "") + " " + (s["motion_brief"] or ""), re.I))]
+    return ids, pattern, "; ".join(note)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dir", type=Path, help="folder with frames.npz, faces.json, shots.json (default <work>/checks/audit)")
@@ -51,11 +103,17 @@ def main(argv=None):
     ap.add_argument("--faces", type=Path, help="faces.json (default <dir>/faces.json)")
     ap.add_argument("--shots", type=Path, help="shots.json (default <dir>/shots.json)")
     ap.add_argument("--out", type=Path, help="flags.json (default <dir>/flags.json)")
-    ap.add_argument("--lead-pattern", default=TIANMU_LEAD_PATTERN, help="regex on a shot's briefs that marks the lead's shots")
+    ap.add_argument("--lead-pattern", help="regex on a shot's still and motion briefs that marks the lead's shots "
+                                           "(default: from --film; Tianmu's only in Tianmu's folder)")
+    ap.add_argument("--film", type=Path, help="the film folder: its libai=True shots are the lead's, and the lead's "
+                                              "name in film.LIBAI (or film.LEAD_PATTERN) is the default pattern")
     a = ap.parse_args(argv)
     D = a.dir or checks_dir(a.work) / "audit"
     d = np.load(a.frames or D / "frames.npz"); faces = json.load(open(a.faces or D / "faces.json"))
     shots = json.load(open(a.shots or D / "shots.json"))
+    poet, pattern, note = lead_shots(shots, a.lead_pattern, a.film, D)
+    print(f"lead shots ({len(poet)} of {len(shots)}): {poet}; pattern {pattern!r}" + (f"; {note}" if note else ""),
+          file=sys.stderr)
     mad, hd, flow, lum = d["mad"], d["hd"], d["flow"], d["lum"]; H = d["hash"]
     N = len(mad)
     starts = {s["frames"][0]: s["id"] for s in shots}
@@ -120,7 +178,6 @@ def main(argv=None):
             low = [feats[k][0] for k in np.where(sims < 0.25)[0]]
             if len(low) >= 12:
                 flags.append(dict(kind="face changes within the shot (largest face unlike its own average)", shot=s["id"], frames=[low[0], low[-1]], n_frames=len(low), median_sim=round(float(np.median(sims)), 2)))
-    poet = [s["id"] for s in shots if re.search(a.lead_pattern, (s["still_brief"] or "") + " " + (s["motion_brief"] or ""), re.I)]
     means = {k: unit(np.stack([f for _, f, _ in v]).mean(0)) for k, v in per_shot.items() if len(v) >= 12}
     ids = [k for k in poet if k in means]
     M = np.array([[float(means[x] @ means[y]) for y in ids] for x in ids]) if ids else np.zeros((0, 0))
@@ -132,7 +189,7 @@ def main(argv=None):
         if v["median_sim_to_other_poet_shots"] is not None and v["median_sim_to_other_poet_shots"] < 0.30:
             flags.append(dict(kind="poet's face unlike his face in the other shots", shot=x, median_sim=v["median_sim_to_other_poet_shots"]))
     out = a.out or D / "flags.json"
-    json.dump(dict(flags=flags, poet_identity=ident, poet_shots=poet, faces_per_shot={k: len(v) for k, v in per_shot.items()},
+    json.dump(dict(flags=flags, poet_identity=ident, poet_shots=poet, lead_pattern=pattern, lead_note=note, faces_per_shot={k: len(v) for k, v in per_shot.items()},
                    similarity=dict(ids=ids, matrix=np.round(M, 2).tolist())), open(out, "w"), indent=1)
     print(Counter(x["kind"] for x in flags)); print("poet shots with faces:", ids)
     for x in flags: print(x)

@@ -4,7 +4,9 @@ Nothing here measures anything. Every path a check reads or writes can be given 
 the defaults used when it is not.
 
     work folder   --work, else $EVAL_WORK, else $CINEMA_WORK/<slug>, else <repo>/work/<slug> (the studio's own rule)
-    outputs       <work>/checks/...  (inside the work folder, so a save of the work folder keeps them)
+    outputs       <work>/checks/...  (inside the work folder; studio.store treats checks/ as scratch, so a save of
+                  the work folder does not keep them: copy what is evidence into the review record,
+                  experiments/<slug>_review)
     models        $CINEMA_MODELS, else <repo>/models (opencv/ for YuNet and SFace, liveportrait/ for lip landmarks)
     AST model     $AST_MODEL, else <models>/ast if it is there, else the Hugging Face id (downloaded on first use)
 """

@@ -42,8 +42,10 @@ log. Nothing else lasts.
 4. **Check access without spending:** Gemini `GET v1beta/models` should answer 200 (70 models listed on 13 Dec); a fal
    status call with a dummy request id should answer 404 (authenticated, nothing charged); `python -m studio.store
    bucket` checks storage.
-5. **Run scripts through the wrapper** (`rt.sh <module>`, which sources the placeholder `keys.sh` and sets
-   `CINEMA_WORK`; see 14, "Helper scripts"). A script run without it fails with "ERR GEMINI_API_KEY".
+5. **Set the environment every script expects** before running one: `GEMINI_API_KEY` and `FAL_KEY` (placeholders
+   when the proxy adds the real keys; see 14, "Keys"), `CINEMA_WORK` and `CINEMA_MODELS`, and run from the repo root
+   (`python -m studio.<module>`). A script run without the key variables fails with "ERR GEMINI_API_KEY". Tianmu did
+   this with a wrapper, `rt.sh <module>`, which sourced the placeholder `keys.sh` (both in `case/scripts/`).
 6. **Before a heavy job,** stop or finish other heavy jobs, free RAM-disk space without losing anything (below), and
    start it in the background with a log file.
 
@@ -273,7 +275,7 @@ Rule: never retry a refused action by another route. Choose a sanctioned route, 
 | `fixes.r7pre.json` overwritten | written in place through a hard link after a dedup | restored from the bucket; write temp + rename | see 15 |
 | `receipts.json` clobbered | concurrent writers | fcntl lock in the restore step | rule 8 |
 | Reviewers deleted each other's files | shared tmp cleanup | one folder per agent | rule 9 |
-| "ERR GEMINI_API_KEY" | a script run outside `rt.sh` | run through the wrapper | Method step 5 |
+| "ERR GEMINI_API_KEY" | a script run without the key variables (outside `rt.sh`) | set the placeholders | Method step 5 |
 | Saves waited hours | one-hour storage token | waiting saver; `HOURS=12` | see 15 |
 | Worker restart on 13 Dec | the model's monthly allowance ran out | git status, continue | commit often |
 | "Still paused" replies after the loop was paused | the goal's Stop hook kept firing | told the owner to clear the goal | unclear how to stop it from the session |

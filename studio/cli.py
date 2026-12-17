@@ -3,14 +3,19 @@
     python -m studio.cli export films/tianmu
 
 Writes next to film.py:
-    screenplay.md    the film on paper: acts, shots, lines, sound
-    shots.json       every shot with ready-to-use prompts for a video model
+    screenplay.md    the film on paper: acts, shots, lines, sound; with the film's own SCREENPLAY = dict(intro="...",
+                     speakers={DIALOGUE key: "宦官 Eunuch"}) where it has one (a paragraph under the running time, and
+                     the name put before each spoken line)
+    shots.json       every shot with ready-to-use prompts for a video model, and a shot's own key_frame_checks and
+                     clip_checks (lists of what must be seen) where it has them
     subtitles.srt    bilingual subtitles timed to the finished cut (needs a timeline)
 """
 import argparse
 import json
+import sys
 
 from . import load_film, timeline, work_dir
+from .routes import FilmError
 
 CAMERA = {
     "push": "Push In at slow speed", "push_slow": "Push In with small amplitude at slow speed", "pull": "Pull Out at slow speed",
@@ -30,6 +35,18 @@ def video_prompt(film, s):
     if s["sound"]:
         bits.append(f"Sound: {s['sound']}")
     return " ".join(bits)
+
+
+# a shot's own acceptance checklists, lists of what must be seen (S(..., key_frame_checks=[...], clip_checks=[...])),
+# for the key-frame and clip reviews: written to shots.json under the same names, left out where a shot has none
+CHECKS = ("key_frame_checks", "clip_checks")
+
+
+def checklist(s, key):
+    items = s[key]
+    if not isinstance(items, (list, tuple)) or not all(isinstance(c, str) and c.strip() for c in items):
+        raise FilmError(f"shot {s['id']}: {key} must be a list of what must be seen, one sentence each")
+    return list(items)
 
 
 def stamp(t):
@@ -54,15 +71,20 @@ def export(film):
             spoken_on_camera=list(s["say"]) if s["say"] else None, caption=list(s["card"]) if s["card"] else None,
             still_prompt=s["still"] or None, reuses_still=s["reuse"], video_prompt=video_prompt(film, s), camera=s["cam"],
             atmosphere=s["fx"], ambience=s["amb"], effects=[list(e) for e in s["sfx"]]))
+        for key in CHECKS:  # what must be seen in the shot's key frame and in its clip: only where the shot says
+            if s.get(key) is not None:
+                shots[-1][key] = checklist(s, key)
     (d / "shots.json").write_text(json.dumps(dict(title=film.TITLE_ZH, title_en=film.TITLE_EN, fps=film.FPS, size=list(film.SIZE),
                                                   seconds=tl["duration"], shots=shots), ensure_ascii=False, indent=1) + "\n")
 
+    # the film's own words on paper (film.SCREENPLAY): a paragraph under the running time, and who says each spoken line
+    paper = getattr(film, "SCREENPLAY", None) or {}
+    speakers = paper.get("speakers") or {}
     m, sec = divmod(tl["duration"], 60)
     md = [f"# {film.TITLE_ZH}", "", f"**{film.TITLE_EN} — {film.SUBTITLE_EN}**  ", f"{film.AUTHOR_ZH} · {film.AUTHOR_EN}", "",
-          f"Running time {int(m)}:{int(sec):02d} · {len(shots)} shots · {film.SIZE[0]}×{film.SIZE[1]} at {film.FPS} fps", "",
-          "Every line of the poem is recited once, in order, over the shot that pictures it. "
-          "The prologue and the three spoken lines outside the poem set the scene: Li Bai, dismissed from the court in 744, "
-          "tells the dream to friends at a farewell banquet the following year.", ""]
+          f"Running time {int(m)}:{int(sec):02d} · {len(shots)} shots · {film.SIZE[0]}×{film.SIZE[1]} at {film.FPS} fps", ""]
+    if paper.get("intro"):
+        md += [paper["intro"], ""]
     last = None
     for s, x in zip(film.all_shots(), shots):
         if s["act"] != last:
@@ -72,7 +94,7 @@ def export(film):
         t = x["start"]
         md.append(f"### {s['id']} · {int(t // 60)}:{t % 60:04.1f} · {x['seconds']:.1f} s")
         if x["line_zh"]:
-            who = {"eunuch": "宦官 Eunuch: ", "friend": "友人 Friend: ", "libai_intro": "李白 Li Bai: "}.get(s["vo"], "")
+            who = f"{speakers[s['vo']]}: " if speakers.get(s["vo"]) else ""
             md += ["", f"> {who}**{x['line_zh']}**  ", f"> *{x['line_en']}*"]
         if x["caption"]:
             md += ["", f"Caption: {x['caption'][0]} — {x['caption'][1]}"]
@@ -100,8 +122,13 @@ def main(argv=None):
     ap.add_argument("cmd", choices=["export"])
     ap.add_argument("film")
     a = ap.parse_args(argv)
-    export(load_film(a.film))
+    try:
+        export(load_film(a.film))
+    except FilmError as e:      # something in film.py to put right (a sound the studio has not got ...)
+        print(f"studio.cli: {e}", file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

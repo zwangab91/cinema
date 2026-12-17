@@ -6,11 +6,13 @@ How: each still is scaled to 1920x1080 (if it is not 1920 wide); YuNet finds eve
 embeds it, and the best cosine of any face against any face on the sheets is printed. 0.363 is SFace's same-person
 line, not a pass mark. The best face may be someone else's: a lookalike scores high here (see lookalikes.py).
 
-Inputs:  key frames (png or jpg); the lead's sheet(s) (--sheet, default Tianmu's two in <work>/stills); the YuNet and
+Inputs:  key frames (png or jpg); the lead's sheet(s) (--sheet, repeat for each look; default <work>/stills/
+         REF_libai.png, and REF_libai_dream.png when it is there; it stops when there is no lead sheet); the YuNet and
          SFace models in <CINEMA_MODELS>/opencv.
 Outputs: one line per still: "<name> faces <n> best <score>"; with --out, the same as JSON {name: {faces, best}}.
 
 Run:     PYTHONPATH=. python -m eval_utils.idstill --work work/tianmu work/tianmu/stills/D01.png work/tianmu/stills/F03.png
+         PYTHONPATH=. python -m eval_utils.idstill --sheet work/<slug>/stills/REF_libai.png work/<slug>/stills/A03.png
 
 Status on Tianmu: used in round 7 on key frames. Final frames passed by eye in the review band: D01 0.68, F03 0.64,
 C01 0.55; B03 (0.34) and B05 (0.35) were kept under 0.50, by eye. Its bar was proposed after the film.
@@ -30,7 +32,8 @@ from eval_utils.idscan import cos, faces, feat, references, sheets
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("files", nargs="+", help="key frames")
-    ap.add_argument("--sheet", action="append", help="a sheet of the lead (repeat for more; default Tianmu's two)")
+    ap.add_argument("--sheet", action="append", help="a sheet of the lead (repeat for more; default <work>/stills/REF_libai.png, "
+                                                          "and REF_libai_dream.png when it is there)")
     ap.add_argument("--work", type=Path, default=default_work(), help="where the default sheets are (stills/)")
     ap.add_argument("--out", type=Path, help="also write the scores as JSON")
     a = ap.parse_args(argv)

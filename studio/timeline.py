@@ -8,8 +8,10 @@ ambience, spot effects, music cues) is placed relative to the shots.
 """
 import argparse
 import json
+import sys
 
-from . import load_film, work_dir
+from . import load_film, sounds, work_dir
+from .routes import FilmError
 
 XFADE = {"dissolve": 1.0, "dissolve_long": 2.2}
 BLACK_OUT = 1.2       # the fade to black before a shot that opens on black
@@ -17,18 +19,23 @@ FADE_FROM = {"fade_in": ("black", 2.4), "fade_in_fast": ("black", 0.9), "white_i
 DIP_OUT = {"fade_in": ("black", 1.0), "fade_in_fast": ("black", 0.5), "white_in": ("white", 1.0)}  # the shot before fades out
 VO_TAIL = 1.5          # picture held after a line ends
 SUB_LEAD, SUB_TAIL = 0.12, 1.1
+# what the sound of a film mixed by studio.mix is made of: studio.samples' recordings and studio.foley's synthesis
+SOUND_CREDIT = "Freesound 采录，每条均为 CC0 1.0 (据 FSD50K 元数据) · 程序合成"
 
 
 def credit_rows(film):
-    """The end credits. Picture, recitation and score name the models the film chose (studio/models.toml)."""
+    """The end credits. The poem is the film's own: film.CREDITS["poem"] where it gives one, else
+    "<AUTHOR_ZH>《<TITLE_ZH>》". Picture, recitation and score name the models the film chose (studio/models.toml);
+    sound is the studio's library unless film.CREDITS["sound"] says otherwise."""
     from . import plan  # plan builds on the timeline
     picture, recitation, score = plan.credit_rows(film)
+    cred = getattr(film, "CREDITS", None) or {}
     return [
-        ("原诗", "Poem", "李白《梦游天姥吟留别》"),
+        ("原诗", "Poem", cred.get("poem") or f"{film.AUTHOR_ZH}《{film.TITLE_ZH}》"),
         ("画面", "Picture", picture),
         ("朗诵", "Recitation", recitation),
         ("配乐", "Score", score),
-        ("音效", "Sound", "Freesound 采录，每条均为 CC0 1.0 (据 FSD50K 元数据) · 程序合成"),
+        ("音效", "Sound", cred.get("sound") or SOUND_CREDIT),
         ("英译 · 剪辑", "Translation & edit", "Claude Code"),
     ]
 
@@ -46,6 +53,7 @@ def load_voice(film):
 
 
 def build(film):
+    sounds.check(film)     # an ambience or effect the studio has not got stops here, not at the mix
     fps = film.FPS
     q = lambda t: round(t * fps) / fps
     voice = load_voice(film)
@@ -180,14 +188,19 @@ def main(argv=None):
     ap.add_argument("film")
     a = ap.parse_args(argv)
     film = load_film(a.film)
-    tl = build(film)
+    try:
+        tl = build(film)
+    except FilmError as e:      # something in film.py to put right (a sound the studio has not got ...)
+        print(f"studio.timeline: {e}", file=sys.stderr)
+        return 2
     out = work_dir(film.SLUG) / "timeline.json"
     out.write_text(json.dumps(tl, ensure_ascii=False, indent=1))
     m, s = divmod(tl["duration"], 60)
     print(f"{out}: {len(tl['shots'])} shots, {int(m)}:{s:04.1f}" + ("  (narration lengths estimated)" if tl["voice_estimated"] else ""))
     for c in tl["music"]:
         print(f"  {c['id']}: {c['t0']:7.2f} -> {c['t1']:7.2f}  ({c['length']} s)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

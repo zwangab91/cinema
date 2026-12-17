@@ -16,7 +16,8 @@ it. A flag goes to an eye review against the sheet; it is not a verdict.
 Inputs:  stills or videos given as files (the shot id is the file name's leading letters and digits: D04_now.jpg ->
          D04), and/or --clips <ID> (the work folder's clips/<ID>.mp4 over the span the cut shows: from clip_in,
          head + dur + tail), and/or --cut with --shots or --timeline (each shot's frames in the cut); the lead's
-         sheet(s) (--sheet, default Tianmu's two in <work>/stills). Stills and video frames are scaled to 1920x1080
+         sheet(s) (--sheet, repeat for each look; default <work>/stills/REF_libai.png, and REF_libai_dream.png when
+         it is there; it stops when there is no lead sheet). Stills and video frames are scaled to 1920x1080
          (as idstill.py and idscan.py). Faces narrower than --min-face are skipped (default 0 for stills, as
          idstill.py; 70 for video, as idscan.py).
 Outputs: one line per file, clip or cut shot on stdout; with --out, JSON {name: {shot, frames, faces, lead,
@@ -114,7 +115,8 @@ def main(argv=None):
     ap.add_argument("--shots", help="the audit's shots.json (eval_utils.shots)")
     ap.add_argument("--timeline", help="a timeline.json to make the shot table from")
     ap.add_argument("--work", type=Path, default=default_work(), help="the film's work folder")
-    ap.add_argument("--sheet", action="append", help="a sheet of the lead (repeat for more; default Tianmu's two)")
+    ap.add_argument("--sheet", action="append", help="a sheet of the lead (repeat for more; default <work>/stills/REF_libai.png, "
+                                                          "and REF_libai_dream.png when it is there)")
     ap.add_argument("--lead-absent", type=ids, default=[],
                     help="shot ids, comma-separated, where the lead's face is not in the frame (every face is non-lead)")
     ap.add_argument("--step", type=int, default=12, help="video: look at one frame in every STEP (default 12)")

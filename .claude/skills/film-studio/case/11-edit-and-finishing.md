@@ -53,7 +53,11 @@
 7. **Make a delivery copy** if the platform limits size: `python -m studio.edit <film> --deliver 400` (two-pass, slow
    preset; the bitrate is worked out from the size). If the file is just over the limit, lower the audio bitrate
    instead of re-encoding the picture.
-8. **Export the subtitles** from the same timeline that made the cut.
+8. **Export the subtitles** from the same timeline that made the cut: `python -m studio.cli export films/<slug>`
+   writes `films/<slug>/subtitles.srt`. It rebuilds the timeline from `film.py` and the measured voice
+   (`timeline.build`) rather than reading `timeline.json`, so run it after the last `studio.timeline`. The SRT holds
+   the cards and the subtitle lines only; act marks, glosses and the other on-screen titles are drawn into the picture
+   by the edit and are not in it.
 9. **Save the cut** with the work folder to the store (`python -m studio.store save …`), run `verify --download`, and
    confirm the version lists `out/<slug>.mp4`. Then send it for review. Never ask the owner to review a cut that is
    not saved.
@@ -162,7 +166,8 @@ The shot grade has two uses:
 
 - **Match a shot to its neighbours.** `grade_match.py` pulls each listed shot halfway (K = 0.5) toward the mean of its
   neighbours, with slope clamped to [0.8, 1.25] and saturation to [0.8, 1.2]. Round 6 matched 15 shots; round 7 ran
-  `grade_match_r7.py` again after the restore (P08 to P06's light, among others).
+  `grade_match_r7.py` again after the restore (P08 to P06's light, among others). Its cleaned copy is
+  `eval_utils/grade_match.py`.
 - **A creative change on one shot**, such as "make this shot a little warmer". No owner asked for one in Tianmu; the
   worked example below uses P08's real grade to show the numbers.
 
@@ -243,9 +248,9 @@ The first try overflowed the page with one long row; the row was split in two.
 
 | Check | How | Pass | Tianmu |
 |---|---|---|---|
-| Frame count | `ffprobe -count_frames` against the timeline's `duration × 24` | Equal | v17 16,668; v19 16,613 |
+| Frame count | `ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 out/<slug>.mp4` against the timeline's `duration × 24` | Equal | v17 16,668; v19 16,613 |
 | Full decode | `ffmpeg -v error -i cut.mp4 -f null -` | No errors | Run on each of the first films' delivered files |
-| Loudness | integrated LUFS, LRA, true peak of the mix and each stem (`studio/mix.py` `lufs()`) | 13, Bars | v20 −16.1 LUFS, LRA 9.8, peak −1.7; stems vo −28.3, music −34.2, ambience −37.6, effects −39.1 |
+| Loudness | integrated LUFS, LRA, true peak of the mix and each stem (`studio/mix.py` `lufs()`, written to `mix/mix.json`); of the encode, `ffmpeg -i out/<slug>.mp4 -af ebur128=peak=true -f null -` | 13, Bars | v20 −16.1 LUFS, LRA 9.8, peak −1.7; stems vo −28.3, music −34.2, ambience −37.6, effects −39.1 |
 | Dropped frames | `judder.py` and `mend_verify.py` on the cut's shots | No visible double step | See `07` |
 | Glitches inside clips and at joins | `frames.py` (every frame: difference, histogram, flow, luminance, saturation, hash, faces; 513 s for the film), `flags.py` (hidden cuts, bursts, repeats), `qc.py` replay rule across cuts | Every flag checked by eye | `flags.py` found hidden cuts in B06 @5620, C01 @7344, F01 @13838, E02 @12054–55, F07 @15617–21; C08 @8847 was lightning; a repeat E07 = E06 (13418 ≈ 13106) |
 | Every frame by eye | Contact sheets 8×6 of every frame (`sheets.sh`), shot-group reviewers plus one continuity reviewer | The audit pass bars in 13, Bars | 340–360 sheets per audit; the `-frames:v` bug made one sheet per frame until fixed with `-t` |
@@ -352,8 +357,9 @@ In v19 every shot after P08 sits one frame earlier than in v18.
 - Code in the cinema repo: `studio/timeline.py` (transitions, text timing, credits), `studio/edit.py` (conform,
   grade, grain, parts, `--deliver`, `--sheet`), `studio/titles.py`, `studio/qc.py`, `studio/store.py`
   (`film_slug()`, keep-list).
-- Session scripts (`grade_match.py`, `grade_match_r7.py`, `mendline.py`, `judder.py`, and the audit tools
-  `frames.py`, `flags.py`, `lineup.py`): `reference/14-pipeline-architecture.md`, "Helper scripts".
+- Session scripts: `grade_match_r7.py`, `judder.py` and the audit tools `frames.py`, `flags.py`, `lineup.py` are
+  in `eval_utils/` (cleaned; `grade_match_r7.py` is `eval_utils/grade_match.py`); `mendline.py` is in
+  `case/scripts/retake/`. Command lines: `reference/14-pipeline-architecture.md`, "Helper scripts".
 - The site grade: `studio/ui/src/work/Grade.tsx`, `studio/ui/src/cdl.ts` (`fromSimple`, `toSimple`),
   `studio/webapp/apply.py`.
 - Final-cut checks: `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_fix/cutcheck/`

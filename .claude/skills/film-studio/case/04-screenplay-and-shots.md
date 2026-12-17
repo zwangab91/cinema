@@ -9,7 +9,7 @@
 - Write the whole film as one Python file, `films/<slug>/film.py`. Export the readable copies with `python -m studio.cli export films/<slug>`, which writes `screenplay.md`, `shots.json` and `subtitles.srt`. Export again after every patch, and check that the export shows the patch.
 - Let the measured voice set each shot's length: the line plus a 1.5 s hold. Plan shots of 6–14 s. Tianmu's 62 shots ran 11 min 31 s, credits included.
 - Mark a jump in time or place with a black card. Keep one place on one set. Give the film's one big gesture to one shot, and keep the last line quiet.
-- Change a finished film with a patch file (`retake.json`), not by editing `film.py`. Keep a copy of every file you change, named `*.rNpre.*`. When a clip prompt has to change, rewrite all of it; notes appended to the end get ignored.
+- Tianmu changed the finished film with a patch file (`retake.json`, built by `make_retake.py`, now in `case/scripts/retake/`), not by editing `film.py`, because its retake ran on a copy of the film. The patch was never saved as part of the film (`reference/19-scaling-playbook.md`, change 3), so a new film keeps every fix in `film.py` as data (`SKILL.md`, stage 2). Either way, keep a copy of every file you change, named `*.rNpre.*`. When a clip prompt has to change, rewrite all of it; notes appended to the end get ignored.
 
 ## Inputs and outputs
 
@@ -46,7 +46,7 @@
 6. **Write the cards, captions and glosses.** A card names a time and place. A caption gives one line of context. A gloss explains an allusion. Every on-screen text is bilingual, Chinese over English.
 7. **Lay out the timeline.** Start from the nominal `dur` of each shot, then let the measured voice stretch it (see "Lengths").
 8. **Export and read it.** Run `python -m studio.cli export films/<slug>` and send the owner `screenplay.md` before any paid frame.
-9. **After notes, patch the film; don't rewrite it.** Back up first. Change `fixes.json` (key frames and retouches), `clip_retakes.json` (clips) or `music_fix.json` (cues). Build `retake.json` and export again (see "Changing the film after notes").
+9. **After notes, patch the film; don't rewrite it.** (Tianmu's way; a new film makes the same changes in `film.py`, see "In short".) Back up first. Change `fixes.json` (key frames and retouches), `clip_retakes.json` (clips) or `music_fix.json` (cues). Build `retake.json` and export again (see "Changing the film after notes").
 
 ## Structure: Tianmu's acts and scene groups
 

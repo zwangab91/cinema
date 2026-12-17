@@ -291,24 +291,31 @@ def prompt_for(data: dict, request_id: str, built: str, wrap=None) -> str:
 
 def _still_wrap(film, name: str, shot):
     """text -> the key frame's (or Li Bai's sheet's) prompt as studio.stills builds it from its written text. A text
-    that already begins as that prompt does (a prompt as sent, kept from before) is taken as it is."""
+    that already begins as that prompt does (a prompt as sent, kept from before) is taken as it is. A shot's key
+    frame begins with the shot's own still_lead where it has one (stills.still_lead): a text that begins with that
+    lead is taken as it is, and one given for a shot whose still_lead is "" is always built around."""
     from . import stills
 
     def whole(lead, make):
         return lambda text: text if text.startswith(lead.strip()) else make(text)
+    leads = stills.lead_lines(film)
     if name == "REF_libai":
         template = stills.ref_prompt(film)
         return whole(template.split("{who}")[0], lambda text: template.format(who=text))
     if name.startswith("REF_libai_"):
-        return whole(stills.SHEET_LEAD, lambda text: stills.SHEET_LEAD + stills._cap(text) + ". " + stills.SHEET_TAIL)
+        return whole(leads["sheet"], lambda text: leads["sheet"] + stills._cap(text) + ". " + stills.SHEET_TAIL)
     if shot is None:
         return lambda text: text
     if name.endswith("_fix"):
         return whole(stills.FIX_LEAD, lambda text: stills.FIX_LEAD + stills._cap(text) + ". " + stills.POSE_TAIL)
     if shot.get("edit_of"):
-        lead = stills.POSE_LEAD if shot.get("libai") and shot.get("pose2") else stills.EDIT_LEAD
+        lead = leads["pose"] if shot.get("libai") and shot.get("pose2") else stills.EDIT_LEAD
         return whole(lead, lambda text: lead + stills._cap(text) + ". " + stills.POSE_TAIL)
-    return whole(stills.look(film)[0], lambda text: stills.prompt_for(film, dict(shot, still=text)))
+    lead = stills.still_lead(film, shot)
+
+    def make(text):
+        return stills.prompt_for(film, dict(shot, still=text))
+    return whole(lead, make) if lead.strip() else make
 
 
 def route_for(film, request_id: str, data: dict | None = None) -> Route:

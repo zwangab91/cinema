@@ -2,13 +2,15 @@
 
 Catches: a clip that came back soft (Seedance 2.5 clips kept about half of what Omni clips kept).
 
-How: frames 12 and 48 of the clip and the key frame, all at 1920x1080 (the key frame resized with INTER_AREA); the score
-is the mean of the two ratios of mean |Laplacian| (grey) of the frame against the key frame. The ratio compares the
-whole frame: depth of field, motion blur, rain or mist, a push-in or a subject turning away lower it too, so look at
-the same crop of the subject in both before paying for a restore.
+How: frames 12 and 48 of the clip's used span and the key frame, all at 1920x1080 (the key frame resized with
+INTER_AREA); the score is the mean of the two ratios of mean |Laplacian| (grey) of the frame against the key frame. The
+used span starts at the shot's clip_in in timeline.json (a whole number of frames; 0 when absent or with no
+timeline), so the frames read are clip_in + 12 and clip_in + 48, kept inside the span (head + dur + tail) for a shot
+shorter than 2 s. The ratio compares the whole frame: depth of field, motion blur, rain or mist, a push-in or a
+subject turning away lower it too, so look at the same crop of the subject in both before paying for a restore.
 
-Inputs:  the work folder's clips/<ID>.mp4 and stills/<ID>.png (the key frame); journal/accepted.json (only to print each
-         clip's route).
+Inputs:  the work folder's clips/<ID>.mp4 and stills/<ID>.png (the key frame); timeline.json (each shot's clip_in and
+         used span, when it is there); journal/accepted.json (only to print each clip's route).
 Outputs: one row per clip on stdout: id, ratio, route; <work>/checks/detail_scan.json (or --out): [[id, ratio, route]].
 
 Run:     PYTHONPATH=. python -m eval_utils.detail_scan --work work/tianmu A07 C04
@@ -54,6 +56,19 @@ def main(argv=None):
         r = acc.get(f"video:{sid}") or {}
         return (r.get("requested_route") or r.get("route") or "?") if isinstance(r, dict) else "?"
 
+    tl_p = W / "timeline.json"
+    tl_all = json.loads(tl_p.read_text()) if tl_p.exists() else {"shots": []}
+    tl, fps = {s["id"]: s for s in tl_all["shots"]}, tl_all.get("fps", 24)
+
+    def picks(sid):
+        """Frames 12 and 48 of the shot's used span, as frame numbers in its clip (from clip_in, inside the span)."""
+        s = tl.get(sid)
+        if not s:
+            return 12, 48
+        first = int(s.get("clip_in") or 0)
+        last = first + int(round((s.get("head", 0) + s["dur"] + s.get("tail", 0)) * fps)) - 1
+        return tuple(min(first + n, last) for n in (12, 48))
+
     ids = a.ids or sorted(p.stem for p in (W / "clips").glob("*.mp4"))
     rows = []
     for sid in ids:
@@ -61,7 +76,7 @@ def main(argv=None):
         if not key.exists():
             continue
         k = cv2.resize(cv2.imread(str(key)), (1920, 1080), interpolation=cv2.INTER_AREA)
-        r = [lap(f) / lap(k) for f in (frame(W / "clips" / f"{sid}.mp4", n) for n in (12, 48)) if f is not None]
+        r = [lap(f) / lap(k) for f in (frame(W / "clips" / f"{sid}.mp4", n) for n in picks(sid)) if f is not None]
         if r:
             rows.append((sid, round(float(np.mean(r)), 3), route(sid)))
             print(f"{sid:6s} {rows[-1][1]:.3f}  {rows[-1][2]}", flush=True)

@@ -54,8 +54,8 @@ column says how far Tianmu tested each. Gemini watches and listens have no bar: 
 | Lead identity, key frame | `idstill.py`: the best SFace cosine of any face in the frame against both sheets | ≥ 0.70 | 0.50–0.70: a stop until a reviewer compares the face with the sheet and passes it in writing. Under 0.50: retake (a `FACE` retouch with the sheet first). No face found: a reviewer judges it against the sheet | proposed after the film. Final frames passed by eye in the review band: D01 0.68, F03 0.64, C01 0.55. B03 (0.34) and B05 (0.35) were kept under 0.50, by eye |
 | Lead identity, clip or cut | `idscan.py` on the used span, a frame every 12 | median ≥ 0.70 and low ≥ 0.50 | a stop: the take stays out of the cut until a reviewer passes it against the sheet in writing, or it is retaken. No retake line below the floor was tested | proposed after the film. The owner called out E01 (0.47) and D01 (0.59) (`idscan.py` medians, round 6 cut). Shipped under the floor after an eye check (round 7 `idstill.py` on sampled clip frames: medians, and for C08 and C04 three frames after the restore): C08 0.42–0.49, F03 0.49, B03 0.46, D01 0.55, E01 0.54, C01 0.58, C04 0.55–0.65. C01's take 1 (median 0.34) was retaken |
 | Faces under 70 px | `idscan.py` skips them | — | a shot with the lead and no measurable face goes to an eye review against the sheet; never a silent pass | C01 and F03 were skipped; the owner caught both |
-| Lookalikes | SFace of every face other than the lead's against the sheets. **No script:** `idscan.py` keeps only the face closest to the sheet; write it | every other face < 0.36 (SFace's same-person line). Untested as a stop: it would have stopped two shots that passed by eye | retake: describe the other person by who they are, and set the shot's `ref_lead` | never run as a check. The round 6 `idscan.py` scan measured two non-lead faces where they were the closest to the sheet: P07's friend (after the O127 fix) median 0.411, low 0.377; D04's immortals 0.391. Both are over 0.36, and both shots passed: a reviewer's eye decided, not the line. P07's friend [O127] and D08's two doubles were caught by eye |
-| Look regression | **No script: write it.** Per shot, mean and 95th-percentile HSV saturation and mean luminance of the frames the cut shows, against the last approved take of the same shot and the film's look reference (`frames.py` already stores each frame's mean saturation and luminance) | each within +25% (a fall of 25% is a change too; Tianmu tested only a rise) | a flag, not a gate (the line is untested): compare the two side by side by eye. A change no note asked for goes back to the approved look (hard limit 3); a change a note asked for goes to the owner side by side in the round report | not run. The one tested point: the owner rejected 32–61 → 69–106, about +80% [O131]. The 25% line is a guess |
+| Lookalikes | SFace of every face other than the lead's against the sheets. Tianmu had no script (`idscan.py` keeps only the face closest to the sheet); since round 11 it is `eval_utils/lookalikes.py` (`--line`, default 0.36) | every other face < 0.36 (SFace's same-person line). Untested as a stop: it would have stopped two shots that passed by eye | retake: describe the other person by who they are, and set the shot's `ref_lead` | never run as a check. The round 6 `idscan.py` scan measured two non-lead faces where they were the closest to the sheet: P07's friend (after the O127 fix) median 0.411, low 0.377; D04's immortals 0.391. Both are over 0.36, and both shots passed: a reviewer's eye decided, not the line. P07's friend [O127] and D08's two doubles were caught by eye |
+| Look regression | Tianmu had no script; since round 11 it is `eval_utils/look_regression.py`. Per shot, mean and 95th-percentile HSV saturation and mean luminance of the frames the cut shows, against the last approved take of the same shot and the film's look reference (`frames.py` already stores each frame's mean saturation and luminance) | each within +25% (a fall of 25% is a change too; Tianmu tested only a rise) | a flag, not a gate (the line is untested): compare the two side by side by eye. A change no note asked for goes back to the approved look (hard limit 3); a change a note asked for goes to the owner side by side in the round report | not run. The one tested point: the owner rejected 32–61 → 69–106, about +80% [O131]. The 25% line is a guess |
 | Lip sync | `lipscore.py` | the bar is in `case/09-lipsync-and-dialogue.md`, "Checks" (it is relative to the take's own lag) | a person signs off | see 09 |
 | Recitation | Whisper + pinyin (`studio/voicecheck.py`) | 0 wrong syllables | a person's pick in `voice/choices.json` | blind to tones and homophones (see 10) |
 | Score instruments | AST, 10 s windows | every forbidden class under its threshold (Music instruments, below) | reject the take | calibrated on 61 real instruments |
@@ -374,12 +374,19 @@ time it to the picture event.
   sheets: every frame of the used span + 1 s at 240×135, spare frames marked red.
 - **Use:** `frames.py`, `flags.py` and the sheets, yes; they make "every frame" reviewing possible. Drop `check2`:
   `studio/qc.py`'s `held` and `replay` rules now do its jobs, and it is not an input to Template C.
+- **On a new film** (round 12): `flags.py`'s lead-drift test needs to know which shots are the lead's. Tianmu's
+  pattern ("Li Bai|poet|scholar in|him|his") is used only on Tianmu's own audit folder; elsewhere pass `--film
+  films/<slug>` (its `libai=True` shots, plus the shots whose briefs name the lead: `LEAD_PATTERN` in `film.py` if set,
+  else the name that starts `LIBAI`) and/or `--lead-pattern REGEX`. It prints the lead shots it found; check them
+  against the film. `lineup.py` finds the audit folder from the cut's work folder (`<work>/out/<slug>.mp4`) or
+  `--dir`, and stops when `faces.json` is not there.
 
 ### Key-frame checks
 
 Per-shot `key_frame_checks` (from the prompt writers), the bible and the key-frame brief, reviewed by subagents. No
 script check on key frames except `idstill.py` and the face lineup. Missing: a saturation or look check [O131] and a
-lookalike check [O127] (both are rows in Bars, with no script yet).
+lookalike check [O127] (both are rows in Bars; Tianmu had no script for either, and `eval_utils/` has both since round
+11).
 
 ## The subagent audits
 
@@ -638,11 +645,12 @@ Run these in order at each stage. Every go and stop line is in Bars; the scripts
 
 ### Per cut (every cut the owner might see)
 
-1. Run `frames.py`, `flags.py`, the replay rule across cuts (`python -m studio.qc films/<slug>` over the whole film:
-   it compares each clip's head with the shot before's clip, only where the two are joined by a cut and from the
-   clip's first frame, not `clip_in`: so it would skip v18's E01, 30 frames in under a dissolve), `idscan.py` on the cut, the **look regression** per shot
-   against the last approved cut (no script yet; Bars), `sheets.sh` (every frame, 8×6), the face lineup and `audio.py`
-   (the transcripts, `audio.json`, that Template C reads). Lip sync on the cut (09).
+1. Run `frames.py`, `flags.py` (`--film films/<slug>` on a new film), the replay rule across cuts (`python -m studio.qc films/<slug>` over the whole film: it
+   compares each clip's head with the shot before's clip, only where the two are joined by a cut and from the clip's
+   first frame, not `clip_in`: so it would skip v18's E01, 30 frames in under a dissolve), `idscan.py` on the cut, the
+   **look regression** per shot against the last approved cut (`eval_utils/look_regression.py`, written in round 11;
+   Bars), `sheets.sh` (every frame, 8×6), the face lineup and `audio.py` (the transcripts, `audio.json`, that Template C
+   reads). Lip sync on the cut (09).
 2. Run the audit: one shot-group reviewer per about 8 shots plus 1 continuity reviewer (Template C), each given the
    previous round's issues to re-check and the film's `known.md` (below Template C).
 3. Verify each blocker and major yourself with frames or measurements before fixing.

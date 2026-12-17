@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tianmu key frame review</title>
+<meta name="claude:search" content="A review sheet of every key frame of a short film of Li Bai's poem about a dream journey to Mount Tianmu, made by three image models side by side. Each frame shows its shot, poem line and description; the reader marks frames for a retake with a note and copies the list. Like a contact sheet or storyboard approval board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=Noto+Serif+SC:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141210);--ink:light-dark(#1a1714,#f1ece5);--soft:light-dark(#5f5850,#b3aaa0);--line:light-dark(#e4ded6,#33302c);--panel:light-dark(#f5f1eb,#1d1a17);--red:light-dark(#b8321b,#ef6a4f);--redbg:light-dark(#fbe5df,#3a1d16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:800;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.2vw,48px);max-width:22ch}
+h2{font-size:clamp(22px,2.4vw,30px)}
+p{margin:0 0 12px;max-width:68ch}
+.zh{font-family:"Noto Serif SC","Songti SC",serif;font-weight:700}
+.kick{color:var(--soft);margin-bottom:10px}
+.lede{font-size:18px;margin-top:14px}
+.figs{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:20px}
+.figs b{display:block;font-size:clamp(26px,3vw,36px);font-weight:800;line-height:1.1}
+.figs span{color:var(--soft);font-size:15px}
+.figs .hot b{color:var(--red)}
+nav.scroll{display:flex;gap:16px;white-space:nowrap;padding:12px 0 4px;overflow-x:auto}
+nav a{color:var(--ink);font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:14px}
+.tools label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.tools input{width:20px;height:20px;accent-color:var(--red)}
+.act{border-top:6px solid var(--ink)}
+.act h2{margin-bottom:6px}
+.act h2 .zh{margin-right:12px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,1.25fr));gap:10px;position:sticky;top:0;background:var(--bg);z-index:2;padding:8px 0;border-bottom:1px solid var(--line);font-weight:800}
+.frame{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,1.25fr));gap:10px;padding:16px 0;border-bottom:1px solid var(--line)}
+.frame.hidden{display:none}
+.info{font-size:15px}
+.info .id{font-weight:800;font-size:18px}
+.info .meta{color:var(--soft)}
+.info .poem{margin:6px 0}
+.info .poem div{line-height:1.35}
+.info .poem .en{color:var(--soft);font-size:14px}
+.info .what{font-size:14px;color:var(--soft);margin-top:6px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.info .what.open{display:block}
+.info button.more{border:0;background:none;color:var(--red);padding:0;min-height:32px;font:inherit;font-size:14px;cursor:pointer;text-decoration:underline}
+.cell{display:flex;flex-direction:column;gap:6px}
+.cell .m{display:none;font-weight:600;font-size:14px}
+.pic{position:relative;aspect-ratio:16/9;background:var(--panel);border-radius:4px;overflow:hidden;cursor:zoom-in;border:3px solid transparent}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic .none{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font-size:14px}
+.cell.marked .pic{border-color:var(--red)}
+.tag{position:absolute;left:6px;top:6px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:700;padding:2px 8px;border-radius:3px}
+.pic.was .tag{background:var(--panel);color:var(--ink)}
+.swap{font:inherit;font-size:14px;min-height:44px;border-radius:6px;border:1px dashed var(--line);background:var(--bg);color:var(--ink);padding:0 12px;cursor:pointer;align-self:flex-start}
+.swap[aria-pressed="true"]{border-style:solid;border-color:var(--ink)}
+.rt{display:flex;gap:6px;align-items:stretch}
+.rt button{font:inherit;font-size:15px;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;cursor:pointer;white-space:nowrap}
+.cell.marked .rt button{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.rt input{flex:1;font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--bg);color:var(--ink);display:none}
+.cell.marked .rt input{display:block}
+button:focus-visible,input:focus-visible,.pic:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--ink);color:var(--bg);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px max(5vw,16px)}
+.bar b{font-size:18px}
+.bar button{font:inherit;font-size:16px;min-height:44px;border-radius:6px;border:0;padding:0 18px;cursor:pointer;font-weight:600}
+.bar .go{background:var(--red);color:#fff}
+.bar .ghost{background:transparent;color:var(--bg);border:1px solid currentColor}
+dialog{border:0;padding:0;background:#0e0d0c;color:#f1ece5;width:min(96vw,1500px);border-radius:8px}
+dialog::backdrop{background:#000d}
+dialog img{width:100%;display:block}
+dialog header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 8px 8px 16px;font-weight:800;flex-wrap:wrap}
+dialog header div{display:flex;gap:6px}
+dialog button{font:inherit;font-size:15px;min-height:44px;border-radius:6px;border:1px solid #4a4540;background:#22201d;color:#f1ece5;padding:0 14px;cursor:pointer}
+dialog textarea{width:100%;min-height:260px;font:15px/1.5 "Libre Franklin",sans-serif;padding:12px;border:0;background:#1d1b19;color:#f1ece5}
+@media(max-width:760px){.cols{display:none}.frame{grid-template-columns:minmax(0,1fr)}.cell .m{display:block}}
+</style>
+</head>
+<body>
+
+<section class="band">
+ <div class="wrap">
+  <div class="kick"><span class="zh">梦游天姥吟留别</span> · every key frame of the film, three image models side by side</div>
+  <h1>Mark the frames that need a retake</h1>
+  <p class="lede">Each row is one key frame: its shot, the poem line it carries and what the frame was asked to show. Press Retake under any picture you want made again, say what is wrong, then press Copy list at the bottom and paste it into the chat. Your marks stay in this browser.</p>
+  <div class="figs">
+   <div><b>83</b><span>key frames per model</span></div>
+   <div><b>3</b><span>models: FLUX.2 klein 4B, Nano Banana 3, GPT Image 2.6</span></div>
+   <div class="hot"><b id="nMarked">0</b><span>marked for a retake</span></div>
+  </div>
+  <div class="tools">
+   <label><input type="checkbox" id="onlyMarked"> Show only frames marked for a retake</label>
+   <label><input type="checkbox" id="onlyNew"> Show only retaken frames</label>
+  </div>
+  <nav class="scroll" aria-label="Acts" id="acts"></nav>
+  <p class="note" style="font-size:15px;margin-top:8px;max-width:80ch"><b>Retaken frames</b> carry a "New" tag; press Show earlier version under one to compare. GPT Image 2.6 was asked again for <span id="nG"></span> frames with a new prompt opening that rules out people and set dressing the scene does not describe, with the heaven sequence (D02 to D09) toned down, and in later passes with calmer sunrise colour, real-photograph landscapes and faces, a true reflection of the moon in the wine cup, and no added buildings. "Earlier version" is always the first frame the model made; Nano Banana 3 for <span id="nN"></span> frames, with a line ruling out people and buildings. So that C10 follows C09b, where there are no stone lions, GPT Image 2.6 keeps its first C10 with only the lions retouched away, and Nano Banana 3 makes C10 from C09b.</p>
+  <p class="note" style="color:var(--soft);font-size:14px;margin-top:8px">The Li Bai frames of all three models start from the same character portrait (the current one). Second poses are edits of the frame above them, so a retake of a first frame also remakes its second pose.</p>
+ </div>
+</section>
+
+<main id="list"></main>
+
+<div class="bar" role="region" aria-label="Retake list">
+ <span><b id="nBar">0</b> marked for a retake</span>
+ <span style="display:flex;gap:8px"><button class="ghost" id="show" type="button">Show list</button><button class="go" id="copy" type="button">Copy list</button></span>
+</div>
+
+<dialog id="big" aria-label="Key frame, large">
+ <header><span id="bigT"></span><div><button id="prev" type="button">Previous</button><button id="next" type="button">Next</button><button id="bigX" type="button">Close</button></div></header>
+ <img id="bigI" alt="">
+</dialog>
+
+<dialog id="listD" aria-label="Retake list">
+ <header><span>Retake list</span><div><button id="copy2" type="button">Copy</button><button id="listX" type="button">Close</button></div></header>
+ <textarea id="listT" readonly></textarea>
+</dialog>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+const D=JSON.parse(document.getElementById("data").textContent);
+const MODELS=[["klein","FLUX.2 klein 4B (current)"],["nb3","Nano Banana 3"],["gpt26","GPT Image 2.6"]];
+const KEY="tianmu-keyframe-retakes-v1";
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let marks={};
+try{marks=JSON.parse(localStorage.getItem(KEY)||"{}")||{}}catch(e){marks={}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(marks))}catch(e){}};
+const have=(m,id)=>D.have[m].includes(id);
+const was=(m,id)=>(D.was[m]||[]).includes(id);
+const src=(m,id,old)=>`k/${old?"was/":""}${m}_${id}.jpg`;
+
+/* acts */
+const acts=[];for(const r of D.frames)if(!acts.find(a=>a.act===r.act))acts.push(r);
+$("#acts").innerHTML=acts.map(a=>`<a href="#${a.act}">${esc(a.acten)}</a>`).join("");
+
+/* rows */
+const head=`<div class="cols"><div>Frame</div>${MODELS.map(m=>`<div>${esc(m[1])}</div>`).join("")}</div>`;
+$("#list").innerHTML=acts.map(a=>`<section class="band act" id="${a.act}"><div class="wrap"><h2><span class="zh">${esc(a.actzh)}</span>${esc(a.acten)}</h2>${head}`+
+ D.frames.filter(r=>r.act===a.act).map(r=>`<div class="frame" data-id="${esc(r.id)}">
+  <div class="info"><div class="id">${esc(r.id)}</div><div class="meta">${esc(r.kind)} · ${r.dur} s shot${r.libai?" · Li Bai":""}</div>
+   ${r.card?`<div class="poem"><div class="zh">${esc(r.card[0])}</div><div class="en">${esc(r.card[1])}</div></div>`:""}
+   ${r.lines.map(l=>`<div class="poem"><div class="zh">${esc(l[0])}</div><div class="en">${esc(l[1])}</div></div>`).join("")}
+   <div class="what">${esc(r.what)}</div><button class="more" type="button">Show the whole description</button></div>
+  ${MODELS.map(m=>{const k=r.id+"|"+m[0];return `<div class="cell${marks[k]!==undefined?" marked":""}" data-k="${esc(k)}"><div class="m">${esc(m[1])}</div>
+   <div class="pic" tabindex="0" role="button" aria-label="${esc(r.id+", "+m[1]+", view large")}">${have(m[0],r.id)?`<img loading="lazy" src="${src(m[0],esc(r.id))}" alt="${esc(r.id+" by "+m[1])}">`:'<span class="none">Not made yet</span>'}${was(m[0],r.id)?'<span class="tag">New</span>':''}</div>
+   ${was(m[0],r.id)?`<button class="swap" type="button" aria-pressed="false">Show earlier version</button>`:""}
+   <div class="rt"><button type="button" aria-pressed="${marks[k]!==undefined}">Retake</button><input type="text" id="n-${esc(r.id)}-${m[0]}" placeholder="What is wrong?" value="${esc(marks[k]||"")}" aria-label="${esc("What is wrong with "+r.id+", "+m[1])}"></div></div>`}).join("")}
+ </div>`).join("")+`</div></section>`).join("");
+
+function list(){
+ const ks=Object.keys(marks);
+ const order=D.frames.map(r=>r.id);
+ ks.sort((a,b)=>order.indexOf(a.split("|")[0])-order.indexOf(b.split("|")[0])||MODELS.findIndex(m=>m[0]===a.split("|")[1])-MODELS.findIndex(m=>m[0]===b.split("|")[1]));
+ return `Key frame retakes (${ks.length}):\n`+ks.map(k=>{const[id,m]=k.split("|");return `- ${id}, ${MODELS.find(x=>x[0]===m)[1]}: ${marks[k]||"(no note)"}`}).join("\n")}
+function count(){const n=Object.keys(marks).length;$("#nMarked").textContent=n;$("#nBar").textContent=n}
+function filter(){const on=$("#onlyMarked").checked,nw=$("#onlyNew").checked;for(const f of document.querySelectorAll(".frame"))f.classList.toggle("hidden",(on&&!f.querySelector(".cell.marked"))||(nw&&!f.querySelector(".swap")))}
+function setOld(c,old){const[id,m]=c.dataset.k.split("|");const pic=c.querySelector(".pic"),b=c.querySelector(".swap");c.querySelector(".pic img").src=src(m,id,old);pic.classList.toggle("was",old);pic.querySelector(".tag").textContent=old?"Earlier":"New";b.setAttribute("aria-pressed",String(old));b.textContent=old?"Show new version":"Show earlier version"}
+$("#nG").textContent=(D.was.gpt26||[]).length;$("#nN").textContent=(D.was.nb3||[]).length;
+count();
+
+$("#list").addEventListener("click",e=>{
+ const more=e.target.closest(".more");
+ if(more){const w=more.previousElementSibling;w.classList.toggle("open");more.textContent=w.classList.contains("open")?"Show less":"Show the whole description";return}
+ const btn=e.target.closest(".rt button");
+ if(btn){const c=btn.closest(".cell"),k=c.dataset.k;
+  if(marks[k]!==undefined){delete marks[k];c.classList.remove("marked");btn.setAttribute("aria-pressed","false")}
+  else{marks[k]=c.querySelector("input").value;c.classList.add("marked");btn.setAttribute("aria-pressed","true");c.querySelector("input").focus()}
+  save();count();return}
+ const sw=e.target.closest(".swap");if(sw){const c=sw.closest(".cell");setOld(c,sw.getAttribute("aria-pressed")!=="true");return}
+ const pic=e.target.closest(".pic");if(pic)openBig(pic.closest(".cell").dataset.k)});
+$("#list").addEventListener("keydown",e=>{const pic=e.target.closest(".pic");if(pic&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openBig(pic.closest(".cell").dataset.k)}});
+$("#list").addEventListener("input",e=>{const c=e.target.closest(".cell");if(c&&marks[c.dataset.k]!==undefined){marks[c.dataset.k]=e.target.value;save()}});
+$("#onlyMarked").addEventListener("change",filter);$("#onlyNew").addEventListener("change",filter);
+
+/* large view */
+let cur=null;
+function openBig(k){
+ cur=k;const[id,m]=k.split("|");
+ const cell=document.querySelector(`.cell[data-k="${CSS.escape(k)}"]`),old=!!(cell&&cell.querySelector('.swap[aria-pressed="true"]'));
+ $("#bigT").textContent=id+" · "+MODELS.find(x=>x[0]===m)[1]+(was(m,id)?(old?" · earlier version":" · new version"):"");
+ const img=$("#bigI");
+ if(have(m,id)){img.src=src(m,id,old);img.alt=id+" by "+MODELS.find(x=>x[0]===m)[1]}else{img.removeAttribute("src");img.alt="Not made yet"}
+ if(!$("#big").open)$("#big").showModal()}
+function step(d){const[id,m]=cur.split("|");const ids=D.frames.map(r=>r.id);const i=ids.indexOf(id)+d;if(i>=0&&i<ids.length)openBig(ids[i]+"|"+m)}
+$("#prev").addEventListener("click",()=>step(-1));$("#next").addEventListener("click",()=>step(1));
+$("#bigX").addEventListener("click",()=>$("#big").close());
+$("#big").addEventListener("keydown",e=>{if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)});
+$("#big").addEventListener("click",e=>{if(e.target.id==="big")$("#big").close()});
+
+/* list and copy */
+async function copy(btn){
+ const t=list();
+ try{await navigator.clipboard.writeText(t);btn.textContent="Copied"}catch(e){$("#listT").value=t;if(!$("#listD").open)$("#listD").showModal();$("#listT").select();btn.textContent="Select and copy"}
+ setTimeout(()=>{btn.textContent=btn.id==="copy2"?"Copy":"Copy list"},1800)}
+$("#copy").addEventListener("click",e=>copy(e.currentTarget));
+$("#copy2").addEventListener("click",e=>copy(e.currentTarget));
+$("#show").addEventListener("click",()=>{$("#listT").value=list();$("#listD").showModal()});
+$("#listX").addEventListener("click",()=>$("#listD").close());
+}
+</script>
+</body>
+</html>

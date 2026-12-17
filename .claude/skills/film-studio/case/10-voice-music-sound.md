@@ -12,7 +12,8 @@
 **In short**
 
 - Record the narration with a TTS voice and check every take with Whisper against the poem. Keep a per-film list of
-  special readings. The check uses toneless pinyin, so it cannot catch a wrong tone; measure tones with pitch (pyin).
+  special readings. The check uses toneless pinyin, so it cannot catch a wrong tone; measure tones with pitch (pyin;
+  since round 12, `eval_utils.tone_pitch`).
 - Write the score brief as **period solos and duos**: name two to four Tang-era instruments and nothing else. Never
   name the instruments you want to keep out, because naming them brings them in. Gate every take with the AST
   classifier before anyone judges its mood.
@@ -104,7 +105,11 @@ All quoted verbatim. "Owner unverified" means the fix shipped but the owner has 
 5. **Retake any unit with a wrong syllable or a rushed reading.** Ask for more takes of that unit only
    (`production.json` `takes`, e.g. `{"speech:u18_t0": 2, "speech:u18_t1": 2}`), then run the check again.
 6. **Check what the pinyin check cannot hear.** Measure the pitch of any syllable whose tone matters with pyin, and
-   listen for missing syllables that Whisper may have filled in from a homophone (see Checks).
+   listen for missing syllables that Whisper may have filled in from a homophone (see Checks). Tianmu measured 天台
+   inline. Since round 12 `eval_utils.tone_pitch` does it: one syllable (`--at` or `--text`/`--line` with `--index`),
+   or the film's whole list of special readings at once (`--readings notes/readings.json --film films/<slug>`; the
+   file's format is in the script's header). It names the tone the contour looks like, as a hint to confirm by ear:
+   on Qwen's take of line 4a it agreed on 天, gave no guess on 台 and called 四 (a 4th tone) level.
 7. **Lay the parts on the timeline.** Subtitles start 0.12 s before the voice and stay 1.1 s after it; a line keeps
    1.5 s of picture after it. The mixer lays each recording whole at its start time, so a longer reading is not cut.
    When the same picture must carry two voices (Tianmu's six soundtracks), build one
@@ -182,7 +187,10 @@ M8_s1, M9_s1, M10_s2, M11_s2. M3 and M7 keep takes from an earlier round.
 ### 3. Ambience
 
 1. **Give every shot an ambience list** (`amb=[...]` in `film.py`), one to two beds that match the place: wind, water,
-   insects, birds, rain.
+   insects, birds, rain. Use only names the studio knows: `python -m studio.sounds [films/<slug>]` lists every
+   ambience and effect as "recording", "recording not on disk" (run `studio.fetch samples`) or "synthesis only".
+   Since round 12 an unknown name stops `studio.cli export`, `studio.timeline` and the plan at once, and `mix/mix.json`
+   lists under `synthesized` every bed and effect that was synthesized rather than taken from a recording.
 2. **Use CC0 field recordings.** Tianmu took 35 recordings from FSD50K on the HF Hub (`Fhrozen/FSD50k`; 19,873 of its
    51,197 clips are CC0), checked with CLAP when picked. `studio/samples.py` lists each bed's source clips and cut
    points; the bed is built from random 9 s grains with decorrelated stereo. `_level()` normalises to the 95th
@@ -215,9 +223,10 @@ M8_s1, M9_s1, M10_s2, M11_s2. M3 and M7 keep takes from an earlier round.
 3. **Drop an effect that has no convincing recording.** Tianmu dropped the stone chime (`chime_stone`) from P02, P04
    and E07 through `SFX_DROP` in `make_retake.py`: FSD50K has no CC0 stone chime, and the stand-in recording (Freesound
    185822, "Single chime") read as a bicycle bell.
-4. **Re-time every effect after any re-cut, retake or mend.** Measure the onsets (no onset script was saved; Tianmu
-   measured them inline) on the new effects stem (10 dB over
-   the floor) and compare with the picture event. Tianmu's round 5 re-sync (`SFX_SET` in `make_retake.py`):
+4. **Re-time every effect after any re-cut, retake or mend.** Measure the onsets on the new effects stem (10 dB over
+   the floor) and compare with the picture event. Tianmu measured them inline (no script was saved). Since round 12
+   `eval_utils.onsets --work work/<slug> --sfx` measures each effect in the timeline and gives its offset and the
+   frame it lands on in the clip, as the clip sheets number them. Tianmu's round 5 re-sync (`SFX_SET` in `make_retake.py`):
 
    | Shot | Problem | Fix |
    |---|---|---|
@@ -325,9 +334,9 @@ WavLM speaker model, the mend encoder, grade matching, Whisper loading, the full
 | Element | Check | Go | Tianmu result |
 |---|---|---|---|
 | Recitation take | Whisper + toneless pinyin (`voicecheck.py`), with the film's special-readings list | 0 wrong, or a person's pick | 20 of 22 units 0 wrong; u17 1/14 (鸾 luán heard as 轮 lún, judged a Whisper bias); u18 2/12 |
-| Tone of a key syllable | pyin pitch track on the syllable | the contour fits the tone | 天台 (Mount Tiantai, read tiān tāi): 台 rises +2.8 semitones in the cut take, so it sounds like tái. New take `u04_r7note_0` holds it level; not cut in |
+| Tone of a key syllable | pyin pitch track on the syllable (now `eval_utils.tone_pitch`) | the contour fits the tone | 天台 (Mount Tiantai, read tiān tāi): 台 rises +2.8 semitones in the cut take, so it sounds like tái. New take `u04_r7note_0` holds it level; not cut in |
 | Score take | AST over 10 s windows (thresholds above), then Gemini for mood and fit only | every forbidden class under its threshold | whole music stem: piano .153, choir .001, synth .006, bowed .155 (M4, accepted after a fine scan) |
-| Effect | AST label against the intended class; onset against the picture event | the sound-effect bar (`case/13-automated-eval.md`, "Bars") | see "What went wrong" |
+| Effect | AST label against the intended class; onset against the picture event (now `eval_utils.onsets --sfx`) | the sound-effect bar (`case/13-automated-eval.md`, "Bars") | see "What went wrong" |
 | Mix rides | `duck_curves.py` rebuilds the fader rides per 10 ms; `duck_stats.py` counts returns to full level and their speed | no return faster than about 5 dB/s; holds through pauses under 8 s | 45 → 15 returns, fastest 8.7 → 4.7 dB/s |
 | Loudness | integrated LUFS, LRA, peak of the mix and of each stem | the loudness bar (`case/13-automated-eval.md`, "Bars") | −16.1 LUFS, LRA 9.8, peak −1.7 dBFS |
 | Cue joins | the music stem's RMS across every join, and the cue fades in the timeline | the cue-join bar (`case/13-automated-eval.md`, "Bars") | 380 s fixed; 498 s intended; 652 s raised from −50 to −35 dB |

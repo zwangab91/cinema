@@ -61,7 +61,7 @@ import time
 import uuid
 
 from . import ROOT, journal, work_dir
-from .gcs import Bucket, NotFound, PreconditionFailed, StoreError, open_bucket
+from .gcs import FAKE_BUCKET, FAKE_ENV, FAKE_TOKEN, Bucket, NotFound, PreconditionFailed, StoreError, open_bucket
 from .routes import FilmError
 
 AREAS = ("films", "experiments")
@@ -772,7 +772,11 @@ class Store:
 
 
 def open_store(log=print, **kw) -> Store:
-    return Store(open_bucket(**kw), log=log)
+    bucket = open_bucket(**kw)
+    if bucket.name == FAKE_BUCKET and bucket.token == FAKE_TOKEN:
+        print(f"[store] rehearsal: the stand-in bucket at {bucket.base} ({FAKE_ENV}), not the real one",
+              file=sys.stderr)
+    return Store(bucket, log=log)
 
 
 def describe_bucket(st: Store) -> list[str]:

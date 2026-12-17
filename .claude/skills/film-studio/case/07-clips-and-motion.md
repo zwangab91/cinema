@@ -82,7 +82,8 @@ forward", and E01's `start_frame` is still D09. The prompt actually sent with ea
      way), edit the key frame and re-animate it.
    - After two failed Omni takes, move the shot to Seedance.
    - For a set ending, use Seedance first and last frames.
-   Write each retake in the fix list (`fixes.json`, built into `retake.json` by `make_retake.py`; the keys `video`,
+   Write each retake in the fix list (`fixes.json`, built into `retake.json` by `make_retake.py`, now in
+   `case/scripts/retake/`; a new film writes the same shot keys into `film.py` instead; the keys `video`,
    `motion`, `cam`, `video_replace`, `motion_replace`, `clip_in` and so on). Save the old fix list first as
    `fixes.rNpre.json`.
 9. **Set `clip_in`** where the first frames still show the start frame's pose settling, or where the cut must land
@@ -334,8 +335,9 @@ bigger machine would allow it.
 
 - Code in the cinema repo: `studio/produce.py` (run, reconcile, import), `studio/mend.py`, `studio/restore.py`,
   `studio/qc.py`, `studio/timeline.py` (`clip_in`).
-- Session scripts (`make_retake.py`, `clipcheck.py`, `motion_check.py`, `judder.py`, `mend_verify.py`,
-  `mendline.py`, `detail_scan.py`, `idscan.py`, `r7_notes_patch.py`, `r7_notes_patch2.py`), with how to run them:
+- Session scripts: the checks (`clipcheck.py`, `motion_check.py`, `judder.py`, `mend_verify.py`, `detail_scan.py`,
+  `idscan.py`) are in `eval_utils/`, cleaned; `make_retake.py`, `mendline.py`, `r7_notes_patch.py` and
+  `r7_notes_patch2.py` are in `case/scripts/retake/`, as they ran. How to run them:
   `reference/14-pipeline-architecture.md`, "Helper scripts". Some call paid services or the bucket; read before running.
 - Verdicts: `store://experiments/tianmu_retake_review@5/clip_round/review/eye/` (rounds 1–4) and
   `store://experiments/tianmu_retake_review@5/rounds_5_7/review/eye/`.

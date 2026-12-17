@@ -109,7 +109,7 @@ id the film is saved under.
 |---|---|---|
 | Records | `film.py`, `screenplay.md`, `shots.json`, `subtitles.srt`, `timeline.json`, `stills/prompts.json`, `voice/voice.json`, `score/score.json`, `mix/mix.json`, `production.json`, `journal/attempts.json`, `spend.json`, `accepted.json`, `clips/mended.json`, `clips/restored.json`, the text of `notes/` | every version, as text and as plain files |
 | Media | key frames and old takes, every voice and score take, clips, handoffs and receipts, `voice/parts/old/`, `stills/imported/`, `cast/`, `clips/*.npy`, the notes' pictures | every take, forever |
-| Renders | the cut, delivery copies, the mix and stems | latest only; earlier cuts with `--keep-renders` |
+| Renders | the cut (`out/<slug>.mp4`), the mix and stems (`mix/*.wav`); a delivery copy (`edit --deliver` writes `out/<slug>_<N>mib.mp4`) only when named with `--render out/<slug>_<N>mib.mp4` | latest only; earlier cuts with `--keep-renders`. A save names each delivery copy it leaves out |
 | Scratch | embedding caches, previews, check images, rough cuts, the edit's parts, model downloads, `journal/hashes.json`, `journal/requests.json` | never saved; `save` names each file it passes over, except the edit's and the mix's intermediates (`mix/premaster.wav`, `*_picture.mp4`, `*_picture_parts/`) and hidden, temp and backup files (`studio/store.py`, `main`, `skipped`) |
 
 **How a save works:** files first, then renders, the version record last, so no version points at a missing file.
@@ -150,20 +150,24 @@ on as the round of the owner's notes; v20 (the token decision) was saved inside 
    new cut is uploaded under the same name as the last one and replaces it, so the earlier version loses its cut
    (`studio/store.py`, `snapshot`).
 4. **Stage the companion review record** as a plain folder: verdicts with evidence (`eye/`, reviewers' `issues.json`,
-   crops), every `*pre*` copy, every run log, the scripts as they are now, the briefs, comparison takes made outside
+   crops, and the check outputs: the work folder's `checks/` and `qc.json`, which a save of the work folder passes
+   over as scratch), every `*pre*` copy, every run log, the scripts as they are now, the briefs, comparison takes made outside
    the journal, and the conversation record (step 5). Add a `README.md` that says what each folder holds and what
    this version added. The record is cumulative: start from the last version (keep the same staging folder, or pull
    it with `pull experiments/<slug>_review --work DIR`) and add this round's files, because a folder save is a
    snapshot and a file left out drops out of the new version.
-5. **Regenerate the conversation record** with `session_log.py` (see 14, "Helper scripts"): `session_log.md`
-   (owner's messages and replies), `session_summaries.md` (every compaction summary; 63 by 16 Dec 16:24),
+5. **Regenerate the conversation record** with `session_log.py` (`case/scripts/retake/`; see 14, "Helper
+   scripts"): `session_log.md` (owner's messages and replies), `session_summaries.md` (every compaction summary; 63 by 16 Dec 16:24),
    `session_subagent_reports.md`. It reads the session transcript, `$HOME/.claude/projects/<project dir>/<session id>.jsonl`
    (the path is written into the script: edit it first). No tool output; emails, keys and addresses scrubbed. Never upload the raw
    transcript (it holds the email address and environment internals). Copy the owner's pasted pictures, leaving out
    any that show account details (34 of 39 went in; 5 were left out).
 6. **Scan the staged folder for secrets** with the record scan in 17 ("The secrets scan"). Stop on any hit.
 7. **Rehearse a new kind of save** against the fake bucket (`tests/gcs_fake.py`): save, pull back, compare file by
-   file. Tianmu rehearsed the first saves on 13 Dec (a new store, a bucket with no delete), each batch of versions on
+   file. Since round 12 the command line can do it: start `python tests/gcs_fake_serve.py` (it prints the line to
+   export), `export CINEMA_GCS_FAKE=http://127.0.0.1:<port>`, then run `python -m studio.store save/verify/pull` (and
+   `studio.webapp notes/apply`) as usual. The store says "[store] rehearsal: the stand-in bucket …" and never touches
+   the real one; unset the variable afterwards. Tianmu rehearsed the first saves on 13 Dec (a new store, a bucket with no delete), each batch of versions on
    14 Dec (28 saves) and the retake's first pair on 16 Dec (v15 and the new review record, 2.77 GB); all ended
    with 0 differences. A routine round needs only `save … --dry-run` against the real bucket, which checks the token
    and says what will upload (v18 and review v3: 209 files, 3.7 GB, and 5,098 files, 1.6 GB). Tianmu's save driver

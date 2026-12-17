@@ -9,7 +9,13 @@ header of a script before you trust its number.
 - **How to run:** from the repository root, `PYTHONPATH=. python -m eval_utils.<name> --help`. The one shell script
   runs as `bash eval_utils/sheets.sh -h`.
 - **Where outputs go:** every output can be named on the command line. The default is inside the film's work folder,
-  under `<work>/checks/`, so a save of the work folder keeps it.
+  under `<work>/checks/`. A save of the work folder does **not** keep it: `studio.store` treats `checks/` and `qc.json`
+  as scratch (it names each file it passes over). To keep a check's output as evidence, copy it into the review record,
+  the companion `experiments/<slug>_review` save (CLAUDE.md, step 3).
+- **A new film:** pass `--work work/<slug>` (and `--film films/<slug>` where a script reads the film); without it the
+  work folder is Tianmu's. The defaults that are Tianmu's are named in each script's header. The face checks take the
+  lead's sheet from `<work>/stills/` and stop when there is none; `flags` stops rather than use Tianmu's lead pattern
+  outside Tianmu's folder; `lineup` reads the audit folder of the work folder the cut is in.
 
 Status words: **used** (used during the film), **new** (written after it), **hint** (a model's opinion; measure
 before you act on it), **dropped** and **abandoned** (kept as a record; not for a gate).
@@ -20,17 +26,17 @@ before you act on it), **dropped** and **abandoned** (kept as a record; not for 
 
 | Script | What it catches | How to run | Inputs → outputs | On Tianmu |
 |---|---|---|---|---|
-| `detail_scan.py` | A soft clip: it keeps much less fine detail than its key frame | `python -m eval_utils.detail_scan --work work/tianmu A07 C04` | clips, key frames, journal → `checks/detail_scan.json`, one line per clip | used (round 7; 13 soft clips sent to restore) |
+| `detail_scan.py` | A soft clip: it keeps much less fine detail than its key frame | `python -m eval_utils.detail_scan --work work/tianmu A07 C04` | clips (frames 12 and 48 from the shot's `clip_in`), key frames, timeline, journal → `checks/detail_scan.json`, one line per clip | used (round 7; 13 soft clips sent to restore) |
 | `grade_match.py` | Shots of one scene that do not match in light and colour; writes a CDL per shot | `python -m eval_utils.grade_match --work work/tianmu --dry-run` | timeline, clips, `--groups` JSON (Tianmu's groups built in) → `production.json` grades (not with `--dry-run`), `checks/grade_match.json` | used (rounds 6 and 7). Nothing checked the result against the approved look |
 | `look_regression.py` | A retake or re-grade that drifts from the approved look: saturation, its bright end, light level | `python -m eval_utils.look_regression --approved old/D0?.jpg --new now/D0?.jpg` | stills or clips paired by shot id, optional `--reference` → table, ratios, flags; `--out` JSON | **new** (see "The two new checks") |
-| `clipsheets.py` | Nothing by itself: 8×6 sheets of every frame of a clip's used span, for the eye reviewer | `python -m eval_utils.clipsheets --work work/tianmu B08 F01` | clips, timeline → `checks/clips/<ID>_NN.jpg`, JSON on stdout | used (the eye reviewer's verdict was the only binding clip check) |
+| `clipsheets.py` | Nothing by itself: 8×6 sheets of every frame of a clip's used span, for the eye reviewer | `python -m eval_utils.clipsheets --work work/tianmu B08 F01` | clips, timeline (the used span starts at the shot's `clip_in`; frames are labelled by their number in the clip) → `checks/clips/<ID>_NN.jpg`, JSON on stdout | used (the eye reviewer's verdict was the only binding clip check) |
 | `clipcheck.py` | A clip that breaks its shot's checklist; also runs `studio.qc` on it | `python -m eval_utils.clipcheck --work work/tianmu --film films/tianmu --tianmu-checks D04` | clip, checklist, question template → `checks/clipcheck/<ID>.json` | used; **hint** (true catches and many false alarms). Calls Gemini |
 
 ### Motion
 
 | Script | What it catches | How to run | Inputs → outputs | On Tianmu |
 |---|---|---|---|---|
-| `motion_check.py` | A frozen clip: little change after the first second | `python -m eval_utils.motion_check --work work/tianmu P04 B02` | clips → `checks/motion.json`, one line per clip | used (round 2 gate); **hint**: no floor was set |
+| `motion_check.py` | A frozen clip: little change after the first second | `python -m eval_utils.motion_check --work work/tianmu P04 B02` | clips (the used span, from the shot's `clip_in`), timeline → `checks/motion.json`, one line per clip | used (round 2 gate); **hint**: no floor was set |
 | `judder.py` | A once-a-second stutter: a frame dropped every 25 | `python -m eval_utils.judder work/tianmu/clips/P03.mp4` | clip files → one line per clip | used (found 14 clips in round 5) |
 | `mend_verify.py` | A mend (`studio.mend`) that missed a dropped frame or added one where none was missing | `python -m eval_utils.mend_verify work/tianmu P03 A04` | mended clips, `clips/mended.json` → `checks/mend_verify.json` | used (round 7) |
 
@@ -38,9 +44,12 @@ before you act on it), **dropped** and **abandoned** (kept as a record; not for 
 
 | Script | What it catches | How to run | Inputs → outputs | On Tianmu |
 |---|---|---|---|---|
-| `idstill.py` | A key frame whose lead does not look like the sheet | `python -m eval_utils.idstill --work work/tianmu work/tianmu/stills/D01.png` | stills, the lead's sheets → one line per still; `--out` JSON | used (round 7) |
-| `idscan.py` | The lead's face drifting from the sheet across a cut | `python -m eval_utils.idscan cut.mp4 - checks/idscan.json --timeline work/tianmu/timeline.json` | cut, shot table, sheets → per shot median, low, high | used (round 7, on the round 6 cut) |
-| `lookalikes.py` | Someone other than the lead wearing the lead's face | `python -m eval_utils.lookalikes --work work/tianmu --clips P07,D08 --lead-absent P07` | stills, clips or a cut, sheets → per shot the highest non-lead score and its box; `--out` JSON | **new** (see "The two new checks") |
+| `idstill.py` | A key frame whose lead does not look like the sheet | `python -m eval_utils.idstill --sheet work/<slug>/stills/REF_libai.png work/<slug>/stills/D01.png` | stills, the lead's sheets → one line per still; `--out` JSON | used (round 7) |
+| `idscan.py` | The lead's face drifting from the sheet across a cut, or across one clip as it lands | `python -m eval_utils.idscan cut.mp4 - checks/idscan.json --timeline work/<slug>/timeline.json --sheet work/<slug>/stills/REF_libai.png`; one clip: `python -m eval_utils.idscan clips/A03.mp4 - checks/idscan_A03.json --one A03 --clip-in 48 --dur 8 --sheet stills/REF_libai.png` | cut (or one clip and its used span: `--clip-in` in frames, as the timeline's `clip_in`; `--dur` in seconds), shot table, sheets → per shot median, low, high; a shot with no face of 70 px or more is reported, for an eye review | used (round 7, on the round 6 cut); one-clip mode **new** (round 12) |
+| `lookalikes.py` | Someone other than the lead wearing the lead's face | `python -m eval_utils.lookalikes --work work/<slug> --sheet work/<slug>/stills/REF_libai.png --clips P07,D08 --lead-absent P07` | stills, clips (from `clip_in`) or a cut, sheets → per shot the highest non-lead score and its box; `--out` JSON | **new** (see "The two new checks") |
+
+The sheets default to `<work>/stills/REF_libai.png`, and `REF_libai_dream.png` when it is there (Tianmu's two looks);
+with no lead sheet the face checks stop and say so. A lead with other looks passes each sheet with `--sheet`.
 
 ### Lip sync
 
@@ -56,6 +65,16 @@ before you act on it), **dropped** and **abandoned** (kept as a record; not for 
 | `audio.py` | A misread line (Whisper transcript against the script); captions that start late or end early | `python -m eval_utils.audio --film films/tianmu --work work/tianmu` | film, timeline, voice parts, Whisper → `checks/audit/audio.json` | used (audit 1) |
 | `pinyin_check.py` | A wrong syllable or tone in what Whisper heard (homophones pass) | `python -m eval_utils.pinyin_check checks/audit/audio.json` | `audio.json` → one line per line that differs | used (audit 1) |
 | `tone_check.py` | A suspect syllable's tone, asked of a listener model | `python -m eval_utils.tone_check --work work/tianmu 13a 17a` | voice parts or files → answers on stdout | used (round 7); **hint**. Calls Gemini |
+| `tone_pitch.py` | A syllable read in the wrong tone (toneless pinyin passes 胜 shēng and shèng alike), by its pitch (pyin), offline | `python -m eval_utils.tone_pitch --readings work/<slug>/notes/readings.json --film films/<slug> --voice-dir work/<slug>/voice/parts` | voice parts, the readings file (below); or one file with `--at START END`, or `--text`/`--line` and `--index` → per syllable the contour's numbers and a tone guess against the reading; `--out` JSON, `--plot-dir` PNGs | **new** (round 12); **hint**: confirm by ear |
+
+**The readings file** (a film's special readings: polyphones, archaic readings), `work/<slug>/notes/readings.json`
+(the store keeps the text of `notes/` with every version). A JSON list, or `{"readings": [...]}`, of
+`{"line": "4b", "char": "胜", "index": 3, "pinyin": "shēng", "at": [1.62, 1.95], "note": "胜 = bear"}`: `line` is the
+part or dialogue id (its file is `<voice-dir>/<line>.wav`); `index` counts the line's characters from 0, punctuation
+not counted (checked against `char` when the text is known, from `--film` or a `"text"` field); `pinyin` is the reading
+as it should be heard after sandhi, with tone marks or a number (`sheng1`); `at` (optional) is the syllable's span in
+seconds, used instead of splitting the line by syllable. `studio/voicecheck.py` checks the syllables without tones;
+`tone_pitch.py` is the tone part.
 
 ### Music
 
@@ -74,6 +93,7 @@ before you act on it), **dropped** and **abandoned** (kept as a record; not for 
 | `ast_events.py` | An effect that reads as the wrong thing (a gate as an explosion, a bell as a doorbell) | `python -m eval_utils.ast_events mix/sfx.wav 2.0 42.5 253.6` | effects stem, onset times → classes per onset | used |
 | `ast_fine.py` | The same, over a stretch in small steps | `python -m eval_utils.ast_fine mix/music.wav 180 210 5 1` | a wav, start, end, window, hop → classes per step | used (a helper beside `ast_tag.py`) |
 | `stem_check.py` | A fault in one stem (music, ambience or effects), asked of a listener model | `python -m eval_utils.stem_check sfx 40 10 --work work/tianmu` | `mix/<stem>.wav` → `checks/audio/stem_*.json` | used; **hint**. Calls Gemini |
+| `onsets.py` | An effect whose hit is off its picture event after a re-cut, retake or mend; the hit (anchor) of a new recording | `python -m eval_utils.onsets --work work/<slug> --sfx`; a file or a span: `python -m eval_utils.onsets work/<slug>/mix/sfx.wav --span 40 50` | timeline `sfx` and `mix/sfx.wav`, or any sound file → per effect the hit's offset from where it was placed, its cut frame and its frame in the clip; per onset its time, frame, strength, level; `--out` JSON | **new** (round 12) |
 
 ### Mix
 
@@ -93,9 +113,9 @@ flags beside them.
 |---|---|---|---|---|
 | `shots.py` | Nothing by itself: the shot table every audit tool reads | `python -m eval_utils.shots --film films/tianmu --work work/tianmu` | film, timeline, journal → `checks/audit/shots.json` | used (all three audits) |
 | `frames.py` | Per-frame measures of the whole cut, and every face | `python -m eval_utils.frames cut.mp4 --out-dir checks/audit` | cut → `frames.npz`, `faces.json` | used (all three audits) |
-| `flags.py` | Hidden cuts, jumps, flashes, repeats, frozen stretches; the lead's identity per shot | `python -m eval_utils.flags --dir checks/audit` | `frames.npz`, `faces.json`, `shots.json` → `flags.json` | used (all three audits) |
+| `flags.py` | Hidden cuts, jumps, flashes, repeats, frozen stretches; the lead's identity per shot | `python -m eval_utils.flags --dir work/<slug>/checks/audit --film films/<slug> --lead-pattern "Du Fu"` | `frames.npz`, `faces.json`, `shots.json`; the lead's shots from `--lead-pattern` (a regex on the shots' briefs) and/or `--film` (its `libai=True` shots and the lead's name in `LIBAI`); Tianmu's pattern only in Tianmu's folder → `flags.json` | used (all three audits) |
 | `check2.py` | A panned still; a shot that repeats another | `python -m eval_utils.check2 cut.mp4 --out-dir checks/audit` | cut, `shots.json` → `check2.json` | **dropped**: "not discriminative" |
-| `lineup.py` | Nothing by itself: one face crop per shot, side by side, for an eye check of identity | `python -m eval_utils.lineup cut.mp4 --out-dir checks/audit` | cut, `faces.json`, `shots.json` → `face_lineup.jpg`, `faces/` | used (all three audits) |
+| `lineup.py` | Nothing by itself: one face crop per shot, side by side, for an eye check of identity | `python -m eval_utils.lineup work/<slug>/out/<slug>.mp4 --dir work/<slug>/checks/audit` | cut, `faces.json`, `shots.json` (in `--dir`; without it, the audit folder of `--work` or of the work folder the cut is in) → `face_lineup.jpg`, `faces/` (in `--out-dir`, default `--dir`) | used (all three audits) |
 | `sheets.sh` | Nothing by itself: 8×6 sheets of every frame of the cut, and three stills per shot | `bash eval_utils/sheets.sh cut.mp4 checks/audit/shots.json checks/audit [B03 C01]` | cut, `shots.json` → `sheets/`, `stills/` | used (all three audits) |
 
 ### Helpers
@@ -161,7 +181,7 @@ So the check finds every lookalike that the reviewers and the owner found by eye
 | Audit 3, the latest whole-cut audit (review record, `rounds_5_7/audit3/`) | `shots`, `frames`, `flags`, `check2`, `lineup`, `sheets.sh` |
 | Audit 1 (review record version 1, `audit/`; there is no later version) | `audio`, `pinyin_check`, `music_era` |
 | Audit 2's audio pass (review record, `clip_round/audit2/audio/`) | `pump` |
-| Written for this folder | `lookalikes`, `look_regression`, `_common` |
+| Written for this folder | `lookalikes`, `look_regression`, `_common`; in round 12, after a walk of a second film (春望): `tone_pitch`, `onsets` |
 
 The moves kept the measuring code and every number. They changed only these things:
 
@@ -187,7 +207,9 @@ replaced by a canned answer, so everything but the call itself ran.
 ## What it needs
 
 - **Always needed:** Python with `opencv-python` (YuNet and SFace), `numpy`, `scipy`, `soundfile` and `ffmpeg`.
-- **Models** come from `$CINEMA_MODELS` (default `<repo>/models`):
+- **Models** come from `$CINEMA_MODELS` (default `<repo>/models`). Get them with `python -m studio.fetch opencv liveportrait
+  whisper-turbo clap-music fonts` (`--help` lists the names); `opencv` fetches the two face models below from their
+  Hugging Face mirrors:
   - `opencv/face_detection_yunet_2023mar.onnx` and `opencv/face_recognition_sface_2021dec.onnx`, for the face checks
     and `frames.py`;
   - `liveportrait/liveportrait/landmark.onnx`, for `lipscore.py`;
@@ -197,6 +219,7 @@ replaced by a canned answer, so everything but the call itself ran.
 - **AST** (`ast_tag`, `ast_events`, `ast_fine`) loads `$AST_MODEL`, else `<models>/ast`, else
   `MIT/ast-finetuned-audioset-10-10-0.4593` from Hugging Face (about 350 MB, fetched on first use). It was not
   downloaded when this folder was made, so the AST checks were run with `--help` only.
+- **`librosa`** (1.0.1 here), for `tone_pitch.py` (pyin) and `onsets.py`; both run offline.
 - **`pypinyin`**, for `pinyin_check.py`. `audio.py` uses `opencc` to fold traditional characters when it is installed,
   and goes on without it.
 - **Gemini checks** (`clipcheck`, `ears`, `tone_check`, `take_ears`, `cue_ears`, `music_check`, `stem_check`,

@@ -115,6 +115,15 @@ DIALOGUE = {
                         style="微醺而洒脱的中年诗人含笑说话，声音低沉浑厚，从容不迫，语速缓慢。"),
 }
 
+# The film on paper (studio.cli export -> screenplay.md): the paragraph under the running time, and the name put
+# before each spoken line of DIALOGUE.
+SCREENPLAY = dict(
+    intro="Every line of the poem is recited once, in order, over the shot that pictures it. "
+          "The prologue and the three spoken lines outside the poem set the scene: "
+          "Li Bai, dismissed from the court in 744, tells the dream to friends at a farewell banquet the following year.",
+    speakers={"eunuch": "宦官 Eunuch", "friend": "友人 Friend", "libai_intro": "李白 Li Bai"},
+)
+
 # --------------------------------------------------------------------------
 # Look.
 # --------------------------------------------------------------------------
@@ -214,7 +223,7 @@ CUES = [
 def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(), vo=None, vo_at=2.0,
       card=None, gloss=None, trans="cut", motion="", sound="", libai=False, say=None, reuse=None,
       still2=None, cut_on_pause=False, pose2=None, pre2=None, strike=None, recede=None, sun=None, match2=False,
-      face=None):
+      face=None, **more):
     """One shot.
 
     still   – prompt for the photoreal key frame (SDXL-class models, ~60 words)
@@ -258,11 +267,14 @@ def S(id, dur, still, video, cam="push", fx=(), grade="neutral", amb=(), sfx=(),
               pose, for one too faint for the model to read in the second picture, and grin= lifts the upper lip
               from the teeth as well (1 and 1 are a full smile).  sway= scales the idle movement of the head,
               lips=(closed, open) the range of the mouth while speaking, blink=False keeps the eyes open
+    more    – any other field the studio reads, passed through as it is (this film's shots set none of them):
+              ref_lead, still_lead, sheet, fix_sheet, refs (studio.stills, studio.plan), clip_in, flip, black,
+              sub_top (studio.timeline, studio.edit), key_frame_checks, clip_checks (studio.cli export)
     """
     return dict(id=id, dur=dur, still=still, video=video, cam=cam, fx=list(fx), grade=grade, amb=list(amb),
                 sfx=list(sfx), vo=vo, vo_at=vo_at, card=card, gloss=gloss, trans=trans, motion=motion,
                 sound=sound, libai=libai, say=say, reuse=reuse, still2=still2, cut_on_pause=cut_on_pause, pose2=pose2,
-                pre2=pre2, strike=strike, recede=recede, sun=sun, match2=match2, face=face)
+                pre2=pre2, strike=strike, recede=recede, sun=sun, match2=match2, face=face, **more)
 
 
 ACTS = [

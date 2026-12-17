@@ -671,7 +671,8 @@ No picture: the round 2 frames never reached a cut. The owner's p58 is the "befo
 replaced them in the film.
 
 **Caught by** the owner only. Now the proposed look-regression check per shot against the approved take and the look
-reference (`case/13-automated-eval.md`, "Bars"; no script yet).
+reference (`case/13-automated-eval.md`, "Bars"; `eval_utils/look_regression.py` since round 11, checked after the fact
+on these dream frames).
 
 **Lesson.** Measure saturation against the approved look before showing new frames, and don't add colour words to a
 look the owner liked.

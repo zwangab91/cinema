@@ -16,7 +16,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.signal import fftconvolve
 
-from . import samples
+from . import samples, sounds
 
 SR = 48000
 
@@ -552,13 +552,7 @@ def sfx(name, seed=0):
     return fade(norm(x, 0.8), 0.002, 0.05), anchor
 
 
-AMBIENCES = ["wind_soft", "wind_cold", "wind_high", "wind_strong", "wind_flight", "forest_roar", "sea_calm", "sea_swell",
-             "water_lap", "water_heavy", "stream", "river", "waterfall_far", "waterfall_near", "rain_light", "rain_heavy",
-             "night_insects", "birds_day", "birds_dawn", "birds_dawn_sparse", "room_hall", "room_warm", "room_cold",
-             "wood_creak", "rumble_bed", "air_celestial"]
-EFFECTS = ["drum_deep", "bell_temple", "bell_bronze", "chime_stone", "gong", "cloth_rustle", "gate_boom", "cup_clink",
-           "whoosh_soft", "rumble_low", "gibbon", "wood_knock", "rooster", "rooster_far", "bear_roar", "dragon_moan",
-           "rockfall", "thunder_far", "thunder_crack", "stone_boom", "zither_pluck", "phoenix_cry", "shatter", "heartbeat"]
+AMBIENCES, EFFECTS = sounds.AMBIENCES, sounds.EFFECTS   # every name amb() and sfx() make (studio.sounds)
 
 if __name__ == "__main__":
     import sys

@@ -3,11 +3,13 @@
 Catches: a clip that barely moves (Omni sometimes returns the key frame almost still). A frozen clip changes little
 between 1 s and its end.
 
-Inputs:  the work folder's clips/<ID>.mp4 and timeline.json (the used span: head + dur + tail).
+Inputs:  the work folder's clips/<ID>.mp4 and timeline.json (the used span: from the shot's clip_in, a whole number of
+         frames, 0 when absent; head + dur + tail long).
 Outputs: one line per clip on stdout; <work>/checks/motion.json (or --out), merged with what is already there:
-         {ID: {used, late_change, late_area, per_second}}.
+         {ID: {used, late_change, late_area, per_second}} (and clip_in, for a shot that has one).
          late_change = mean |frame[end] - frame[1 s]| (grey 480x270, 5x5 blur); late_area = share of pixels that
-         change by more than 12 levels between 1 s and the end; per_second = the change over each second.
+         change by more than 12 levels between 1 s and the end; per_second = the change over each second. Times
+         count from the start of the used span.
 
 Run:     PYTHONPATH=. python -m eval_utils.motion_check --work work/tianmu P04 B02 A02
 
@@ -43,8 +45,11 @@ def main(argv=None):
     for i in ids:
         s = tl[i]
         used = s.get("head", 0) + s["dur"] + s.get("tail", 0)
+        first = int(s.get("clip_in") or 0)  # the cut starts the clip this many frames in (studio.edit)
         cap = cv2.VideoCapture(f"{W}/clips/{i}.mp4")
         fps = cap.get(cv2.CAP_PROP_FPS) or 24
+        for _ in range(first):  # frames before clip_in are never shown
+            cap.grab()
         fr = []
         while True:
             ok, f = cap.read()
@@ -58,7 +63,10 @@ def main(argv=None):
         steps = [float(np.abs(fr[k] - fr[k - one]).mean()) for k in range(2 * one, len(fr), one)]
         out[i] = {"used": used, "late_change": round(late, 2), "late_area": round(area, 3),
                   "per_second": [round(x, 2) for x in steps]}
-        print(f"{i}: change 1s->end {late:5.2f}  area {area:5.1%}  per-second {[round(x, 1) for x in steps]}")
+        if first:
+            out[i]["clip_in"] = first
+        print(f"{i}: change 1s->end {late:5.2f}  area {area:5.1%}  per-second {[round(x, 1) for x in steps]}"
+              + (f"  (from frame {first})" if first else ""))
     json.dump(out, open(out_p, "w"), indent=1)
 
 

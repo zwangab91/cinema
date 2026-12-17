@@ -15,7 +15,7 @@ import soundfile as sf
 from scipy.ndimage import maximum_filter1d, uniform_filter1d
 from scipy.signal import fftconvolve, resample_poly
 
-from . import foley, load_film, work_dir
+from . import foley, load_film, sounds, work_dir
 
 SR = 48000
 db = lambda x: 10 ** (x / 20)
@@ -195,6 +195,23 @@ def spread(blocks, n):
     return out
 
 
+def synthesized(tl) -> dict:
+    """{"ambiences": {name: why}, "effects": {name: why}} for every bed and effect of the timeline that studio.foley
+    synthesised instead of playing a recording: why is "synthesis only" (no recording exists for it) or "recording
+    not on disk" (python -m studio.fetch samples), the second also said as the mix is made."""
+    out = {"ambiences": {}, "effects": {}}
+    for kind, key, names in (("ambience", "ambiences", [a["name"] for a in tl["amb"]]),
+                             ("effect", "effects", [e["name"] for e in tl["sfx"]])):
+        for name in dict.fromkeys(names):
+            how = sounds.made_by(kind, name)
+            if how != sounds.RECORDING:
+                out[key][name] = how
+    lost = sorted(n for d in out.values() for n, how in d.items() if how == sounds.NOT_ON_DISK)
+    if lost:
+        print(f"synthesized, the recording not on disk (python -m studio.fetch samples): {', '.join(lost)}", flush=True)
+    return out
+
+
 def render(film, target=-16.0):
     wd = work_dir(film.SLUG)
     tl = json.loads((wd / "timeline.json").read_text())
@@ -290,7 +307,8 @@ def render(film, target=-16.0):
     total *= limiter_gain(total, -2.5)[:, None]     # sample peak; leaves about 1 dB for inter-sample peaks
     sf.write(out / "mix.wav", total, SR, subtype="PCM_24")
     i2, lra2, pk2 = lufs(out / "mix.wav")
-    report = dict(integrated_lufs=i2, loudness_range=lra2, peak_dbfs=pk2, missing=missing, stems=stems)
+    report = dict(integrated_lufs=i2, loudness_range=lra2, peak_dbfs=pk2, missing=missing, stems=stems,
+                  synthesized=synthesized(tl))
     (out / "mix.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report))
     return report

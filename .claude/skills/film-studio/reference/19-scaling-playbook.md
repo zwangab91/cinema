@@ -48,12 +48,12 @@ took to write in Tianmu) and what to do without it:
 
 | # | Status | Time (estimate) | Without it |
 |---|---|---|---|
-| 1 | Open: no `studio/review` or `studio/retake`; the scripts exist only in the review record | ≈1 day | Fetch the scripts and edit their paths (`reference/14-pipeline-architecture.md`, "Helper scripts") |
+| 1 | Partly (round 11–12): the gate scripts are in `eval_utils/`, cleaned; reference copies of the retake builder and the other helpers are in `case/scripts/`; still no `studio.review` or `studio.retake` | ≈1 day | Run the gates from `eval_utils/` (`checks.md`); make retakes by editing `film.py` and `production.json` (`reference/14-pipeline-architecture.md`, "How to start a new film"); read `case/scripts/` for how Tianmu drove the loop |
 | 2 | Open: `libai` / `LIBAI` in 10 `studio/` modules (64 lines; 192 with the tests) | ≈4 h | Write the lead into the `LIBAI` fields and ask for `image:REF_libai`; other characters get sheets from `production.json` `cast` |
-| 3 | Open: `FILM_RECORDS` holds only `film.py` and its three exports | 1–2 h | Keep the patch in `notes/film_patch/` (saved with the notes), copy `retake.json` beside `film.py` after a pull, and re-export before every save |
+| 3 | Open: `FILM_RECORDS` holds only `film.py` and its three exports | 1–2 h | Keep every fix in `film.py` as data and re-export before every save. Only Tianmu's film depends on a side patch: keep it in `notes/film_patch/` (saved with the notes) and copy `retake.json` beside `film.py` after a pull |
 | 4 | Open | 2–3 h | Log every outside charge in `ROUNDS.md` by hand |
 | 5 | Partly: `HOURS=12` is in the script but unconfirmed on this project (15, "Tokens and access"); Cloud Run is not deployed (`docs/CLOUD_RUN.md`, "Status") | The owner's 10 min to try `HOURS=12`; 1–2 h for Cloud Run | A waiting saver; start retakes from the session, not the site |
-| 6 | Open: `SPEAKING` still says "in Mandarin" (`plan.py`); the local Qwen route's narrator preset is `Uncle_Fu` (`voice.py`). The Gemini route takes each speaker's voice from `PRODUCTION["voices"]` instead, and `plan.py` refuses a speech request without one | 2–3 h | Nothing breaks for a Mandarin film set in the Tang; otherwise fix it first |
+| 6 | Partly (round 12): the screenplay's intro and labels, the credits' poem and sound rows, the poem page's byline and the lead's sheet sentences now come from the film (`reference/14-pipeline-architecture.md`, the `film.py` table). Open: `SPEAKING` still says "in Mandarin" (`plan.py`); the local Qwen route's narrator preset is `Uncle_Fu` (`voice.py`). The Gemini route takes each speaker's voice from `PRODUCTION["voices"]` instead, and `plan.py` refuses a speech request without one | 2–3 h | Nothing breaks for a Mandarin film set in the Tang; otherwise fix it first |
 | Docs | Open | 15 min | — |
 
 In all, about two working days. For a film like Tianmu (one lead, Mandarin, the Tang), items 2 and 6 can wait and

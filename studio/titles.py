@@ -206,7 +206,8 @@ def title_layers(film):
 
 
 def poem_page(film):
-    """The whole poem, set in two columns, for the end of the film."""
+    """The whole poem, set in two columns, for the end of the film, under its title and a byline:
+    film.CREDITS["poem_by"] where the film gives one, else "唐 · <AUTHOR_ZH>"."""
     rows = ["".join(p[1] for p in parts) for _, parts in film.POEM]
     half = (len(rows) + 1) // 2
     cols = [stack([line(r, "zh", 31, IVORY, tracking=4) for r in rows[i:i + half]], gap=14, align="left") for i in (0, half)]
@@ -215,7 +216,8 @@ def poem_page(film):
     body.alpha_composite(cols[0], (0, 0))
     body.alpha_composite(cols[1], (cols[0].width + gapx, 0))
     head = line(film.TITLE_ZH, "brush", 78, IVORY, tracking=10)
-    by = line("唐 · " + film.AUTHOR_ZH, "zh", 30, GOLD, tracking=10)
+    by = line((getattr(film, "CREDITS", None) or {}).get("poem_by") or "唐 · " + film.AUTHOR_ZH, "zh", 30, GOLD,
+              tracking=10)
     img = stack([head, by, Image.new("RGBA", (10, 18), (0, 0, 0, 0)), body], gap=16)
     return layer(img, (W - img.width) // 2, (H - img.height) // 2)
 

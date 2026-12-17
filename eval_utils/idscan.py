@@ -9,15 +9,19 @@ scores, the frame and box of the lowest (for checking by eye), and the highest. 
 (cosine); it is not a pass mark. The scan cannot see a lookalike (see lookalikes.py) and is silent on a shot whose
 faces are all too small: send such a shot to an eye review.
 
-Inputs:  the cut (an mp4 of --size, default 1920x1080); a shot table, either the audit's shots.json (a list of
+Inputs:  the cut (an mp4; its frame size is read from the file), or one clip with --one ID (only its used span,
+         from frame --clip-in, the timeline's clip_in, for --dur seconds); a shot table, either the audit's shots.json (a list of
          {"id", "frames": [first, last]}, from eval_utils.shots) or --timeline timeline.json (frames from each shot's
-         start and dur); the lead's sheet(s) (--sheet, default <work>/stills/REF_libai.png and REF_libai_dream.png,
-         Tianmu's two sheets); the models <CINEMA_MODELS>/opencv/{face_detection_yunet_2023mar,
+         start and dur); the lead's sheet(s) (--sheet, default <work>/stills/REF_libai.png, plus REF_libai_dream.png
+         when the film has one); the models <CINEMA_MODELS>/opencv/{face_detection_yunet_2023mar,
          face_recognition_sface_2021dec}.onnx.
-Outputs: <out.json>: {shot: {n, median, low, low_frame, low_box, high}}; one line per shot on stdout.
+Outputs: <out.json>: {shot: {n, median, low, low_frame, low_box, high}}, or {n: 0, no_face: true} for a shot with no
+         face of 70 px or more; one line per shot on stdout.
 
 Run:     PYTHONPATH=. python -m eval_utils.idscan out/tianmu.mp4 audit/shots.json checks/idscan.json --work work/tianmu
          PYTHONPATH=. python -m eval_utils.idscan out/tianmu.mp4 - checks/idscan.json --timeline work/tianmu/timeline.json
+         PYTHONPATH=. python -m eval_utils.idscan work/<film>/clips/A03.mp4 - checks/idscan_A03.json --one A03 \
+             --clip-in 48 --dur 8 --sheet work/<film>/stills/REF_libai.png      # one clip as it lands, its used span
 
 Status on Tianmu: written in round 7 (after the owner's identity notes) and run on the round 6 cut: good P08 0.89,
 P03 0.81; low E01 0.47, D01 0.59. Its bars were proposed after the film.
@@ -66,11 +70,16 @@ def cos(a, b):
 
 
 def sheets(paths=None, work=None):
-    """{name: path} of the lead's sheets: the paths given (named by file stem), else Tianmu's two in <work>/stills."""
+    """{name: path} of the lead's sheets: the paths given (named by file stem), else the studio's lead sheet
+    <work>/stills/REF_libai.png and, when the film has one, its dream look REF_libai_dream.png (as Tianmu had).
+    A film with other looks passes each sheet with --sheet."""
     if paths:
         return {Path(p).stem: str(p) for p in paths}
     work = Path(work or default_work())
-    return {k: str(work / v) for k, v in TIANMU_SHEETS.items()}
+    found = {k: str(work / v) for k, v in TIANMU_SHEETS.items() if (work / v).exists()}
+    if "real" not in found:
+        raise SystemExit(f"no lead sheet at {work / TIANMU_SHEETS['real']}: pass --work, or --sheet for each sheet of the lead")
+    return found
 
 
 def references(sheet_paths, quiet=False):
@@ -96,7 +105,26 @@ def shot_table(shots_json=None, timeline=None, fps=24):
     return json.load(open(shots_json))
 
 
-def scan(cut, shots, allref, step=12, size=(W, H)):
+def frame_size(path):
+    """(width, height) of a video, read from the file."""
+    cap = cv2.VideoCapture(str(path))
+    w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    fps, n = cap.get(cv2.CAP_PROP_FPS) or 24.0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    cap.release()
+    if not w or not h:
+        raise SystemExit(f"cannot read the frame size of {path}")
+    return w, h, fps, n
+
+
+def one_clip(shot_id, clip_in=0, dur=None, fps=24.0, frames=None):
+    """A one-shot table for a single clip: the used span from frame clip_in (frames, as the timeline counts it) for
+    dur seconds (to the end when no dur)."""
+    a = int(clip_in)
+    b = a + round(dur * fps) - 1 if dur else (frames - 1 if frames else 10 ** 9)
+    return [{"id": shot_id, "frames": [a, b]}]
+
+
+def scan(cut, shots, allref, step=12, size=(W, H), unowned=True):
     w, h = size
     owner = {}
     for s in shots:
@@ -121,7 +149,7 @@ def scan(cut, shots, allref, step=12, size=(W, H)):
             sc = max(cos(e, r) for r in allref)
             if best is None or sc > best[0]:
                 best = (sc, [int(v) for v in f[:4]])
-        if best:
+        if best and (unowned or i in owner):
             per.setdefault(owner.get(i, "?"), []).append((i, round(best[0], 3), best[1]))
     res = {}
     for sid, v in per.items():
@@ -133,25 +161,41 @@ def scan(cut, shots, allref, step=12, size=(W, H)):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cut")
-    ap.add_argument("shots", help="the audit's shots.json ('-' with --timeline)")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
+                                 epilog="One clip as it lands: idscan.py clips/A03.mp4 - out.json --one A03 "
+                                        "[--clip-in 48 --dur 8] --sheet stills/REF_libai.png")
+    ap.add_argument("cut", help="the cut, or one clip with --one")
+    ap.add_argument("shots", help="the audit's shots.json ('-' with --timeline or --one)")
     ap.add_argument("out")
     ap.add_argument("step", nargs="?", type=int, default=12, help="look at one frame in every STEP (default 12)")
     ap.add_argument("--timeline", help="make the shot table from this timeline.json instead of shots.json")
-    ap.add_argument("--sheet", action="append", help="a sheet of the lead (repeat for more; default Tianmu's two)")
+    ap.add_argument("--sheet", action="append", help="a sheet of the lead (repeat for more; default <work>/stills/REF_libai.png, plus REF_libai_dream.png if present)")
     ap.add_argument("--work", type=Path, default=default_work(), help="where the default sheets are (stills/)")
-    ap.add_argument("--size", default=f"{W}x{H}", help="the cut's frame size (default 1920x1080)")
+    ap.add_argument("--size", help="the frame size, WxH (default: read from the file)")
+    ap.add_argument("--one", metavar="ID", help="CUT is one clip of shot ID: score only its used span")
+    ap.add_argument("--clip-in", type=int, default=0,
+                    help="with --one: the frame the used span starts at (the timeline's clip_in, in frames)")
+    ap.add_argument("--dur", type=float, help="with --one: the used span's length, seconds (default: to the end)")
     a = ap.parse_args(argv)
     refs = references(sheets(a.sheet, a.work))
     allref = [r for rs in refs.values() for r in rs]
-    shots = shot_table(None if a.shots == "-" else a.shots, a.timeline)
-    res = scan(a.cut, shots, allref, a.step, tuple(int(v) for v in a.size.split("x")))
+    w, h, fps, nframes = frame_size(a.cut)
+    size = tuple(int(v) for v in a.size.split("x")) if a.size else (w, h)
+    if a.one:
+        shots = one_clip(a.one, a.clip_in, a.dur, fps, nframes)
+    else:
+        shots = shot_table(None if a.shots == "-" else a.shots, a.timeline)
+    res = scan(a.cut, shots, allref, a.step, size, unowned=not a.one)
+    # a shot with no face of 70 px or more gets no score: say so, so it goes to an eye review instead of passing silently
+    for sid in [s["id"] for s in shots]:
+        res.setdefault(sid, {"n": 0, "no_face": True})
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     json.dump(res, open(a.out, "w"), indent=1)
     for sid in [s["id"] for s in shots]:
-        if sid in res:
-            r = res[sid]
+        r = res[sid]
+        if r.get("no_face"):
+            print(f"{sid:6s} no face of 70 px or more: not scored, send it to an eye review")
+        else:
             print(f"{sid:6s} n={r['n']:3d} median={r['median']:.3f} low={r['low']:.3f}@{r['low_frame']} high={r['high']:.3f}")
 
 

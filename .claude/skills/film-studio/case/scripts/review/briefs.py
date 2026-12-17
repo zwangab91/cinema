@@ -1,0 +1,18 @@
+# Period briefs: every cue re-written with instruments of the Tang court and scholar (guqin, zheng, pipa, konghou harp,
+# sheng, xiao, dizi, bili, paixiao, bianzhong, bianqing, paiban, jiegu and barrel drums, gongs).
+# Left out on purpose: erhu, yangqin, suona, zhonghu (later centuries), the modern Chinese orchestra, strings, choir, "epic film score".
+TANG = "ancient Chinese music, Tang dynasty, acoustic traditional instruments, pentatonic, instrumental"
+CUES = {
+ "M1":  dict(seconds=80, bpm=56, key="D minor", prompt="guqin solo, low xiao bamboo flute, a few bianqing stone chimes, sparse, austere, solemn, slow rubato, a lonely scholar leaving the imperial court, weary and disillusioned, " + TANG),
+ "M2":  dict(seconds=57, bpm=60, key="D minor", prompt="zheng zither arpeggios, xiao bamboo flute melody, soft bianzhong bronze bells, mysterious, a legend of fairy isles hidden in sea mist, slow and flowing, gently building anticipation, " + TANG),
+ "M3":  dict(seconds=52, bpm=66, key="D minor", prompt="Tang court ceremonial ensemble, sheng mouth organ chords, dizi bamboo flute melody, zheng glissandi, pipa, large barrel drums and bronze gongs, bianzhong bells, majestic, grand, a towering mountain reaching the sky, stately and solemn, " + TANG),
+ "M4":  dict(seconds=78, bpm=58, key="A minor", prompt="guqin and xiao bamboo flute duet, soft zheng, gentle pipa harmonics, nocturne, moonlight on a mirror lake, dreamlike, floating, slow, intimate chamber music, " + TANG),
+ "M5":  dict(seconds=57, bpm=66, key="G major", prompt="slow ascending melody on dizi bamboo flute and xiao over zheng arpeggios, sheng mouth organ chords, gentle bianzhong bronze bells, climbing stone stairs into the clouds at dawn, the sun rising over the sea, wonder and awe, solemn and luminous, slowly brightening, restrained, " + TANG),
+ "M6":  dict(seconds=66, bpm=54, key="D minor", prompt="dark ritual music, xun clay ocarina, low guqin harmonics, slow deep barrel drum hits, bronze gong rolls, sparse, tense, ominous, dark forest at dusk, bears roaring and dragons chanting in the cliffs, slowly rising dread, " + TANG),
+ "M7":  dict(seconds=26, bpm=132, key="D minor", prompt="thunderous Tang war drums, large barrel drums, jiegu drums, bronze gongs, cymbals, fast furious rhythm, pipa sweeping tremolo, bili double-reed cries, lightning and thunder, mountains crumbling, intense, " + TANG),
+ "M7b": dict(seconds=29, bpm=50, key="D minor", prompt="ancient Chinese ritual music, one enormous bronze gong swell, a slow rolling barrel drum crescendo, then bianzhong bronze bells and sheng mouth organ chords rising, huge stone cave doors grinding open and golden light pouring out, mystery turning to awe, slow and grand, " + TANG),
+ "M8":  dict(seconds=96, bpm=62, key="D major", prompt="Tang court banquet music of the immortals, bianzhong bronze bells, sheng mouth organ, konghou harp, pipa, zheng, paixiao panpipes, paiban clappers, stately, radiant, heavenly, a palace of gold and silver above the clouds, slow and grand, " + TANG),
+ "M9":  dict(seconds=69, bpm=50, key="D minor", prompt="guqin solo, distant xiao bamboo flute, sparse, desolate, quiet, long pauses, melancholy, resigned, waking alone at grey dawn, very slow, intimate, " + TANG),
+ "M10": dict(seconds=93, bpm=72, key="D major", prompt="guqin and xiao, then pipa, zheng and dizi bamboo flute join, a free-spirited hermit poet wandering the mountains, unhurried swaying rhythm, proud and carefree, quietly defiant, dignified, light frame drum and paiban clappers, broadening to a warm noble ending, " + TANG),
+ "M11": dict(seconds=45, bpm=54, key="D major", prompt="guqin solo, xiao bamboo flute, calm, serene, spacious, gentle, slow, a quiet farewell, peaceful ending, " + TANG),
+}

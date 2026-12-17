@@ -66,13 +66,30 @@ def look(film):
             getattr(film, "STILL_TAIL", TAIL))
 
 
+def lead_lines(film) -> dict:
+    """The fixed sentences about the lead in his edits and shots: {"pose": POSE_LEAD, "sheet": SHEET_LEAD, "ref":
+    REF_LEAD}, the studio's (written for a bearded man) or the film's own POSE_LEAD, SHEET_LEAD and REF_LEAD where it
+    gives them (a lead who is a woman, a boy, a man without a beard)."""
+    return {"pose": getattr(film, "POSE_LEAD", POSE_LEAD), "sheet": getattr(film, "SHEET_LEAD", SHEET_LEAD),
+            "ref": getattr(film, "REF_LEAD", REF_LEAD)}
+
+
+def still_lead(film, shot) -> str:
+    """How a shot's key-frame prompt begins: the shot's own "still_lead" where it has one (an empty landscape's lead in
+    a film whose STILL_LEAD is written for scenes with people; "" for none), else the film's look."""
+    own = shot.get("still_lead") if shot else None
+    return look(film)[0] if own is None else own
+
+
 def prompt_for(film, shot, which="still"):
     text = shot[which]
-    lead, grades, tail = look(film)
+    _, grades, tail = look(film)
+    lead = still_lead(film, shot)
     grade = grades.get(shot.get("grade", "neutral"), "")
     if shot.get("libai") and which == "still":
-        lead = lead + " " + shot.get("ref_lead", REF_LEAD)     # a shot's own words, e.g. when he is seen from behind
-    return f"{lead} {text[0].upper()}{text[1:]}. {grade} {tail}"
+        ref = shot.get("ref_lead", lead_lines(film)["ref"])     # a shot's own words, e.g. when he is seen from behind
+        lead = lead + " " + ref if lead else ref
+    return f"{lead + ' ' if lead else ''}{text[0].upper()}{text[1:]}. {grade} {tail}"
 
 
 def ref_prompt(film) -> str:
@@ -90,9 +107,10 @@ def sheet_of(shot) -> str:
 def jobs(film):
     """[(name, prompt, shot)] — one entry per image to make."""
     out = [("REF_libai", ref_prompt(film).format(who=film.LIBAI), None)]
+    leads = lead_lines(film)
     for look, change in getattr(film, "LIBAI_SHEETS", {}).items():
         # his other looks: the sheet made again with one thing changed, so every shot of that look shares it
-        out.append((f"REF_libai_{look}", SHEET_LEAD + _cap(change) + ". " + SHEET_TAIL,
+        out.append((f"REF_libai_{look}", leads["sheet"] + _cap(change) + ". " + SHEET_TAIL,
                     {"id": f"REF_libai_{look}", "edit_of": "REF_libai", "sheet_change": change}))
     for s in film.all_shots():
         if s.get("reuse") or not s["still"]:
@@ -104,7 +122,7 @@ def jobs(film):
         elif s.get("pose2") or s.get("pre2") or s.get("strike"):
             # the same frame again with one thing changed: an edit, conditioned on the first frame
             what = s["pose2"][0] if s.get("pose2") else s["pre2"][0] if s.get("pre2") else s["strike"]
-            lead = POSE_LEAD if s.get("libai") and s.get("pose2") else EDIT_LEAD
+            lead = leads["pose"] if s.get("libai") and s.get("pose2") else EDIT_LEAD
             out.append((s["id"] + "b", lead + _cap(what) + ". " + POSE_TAIL, dict(s, edit_of=s["id"])))
         fix = getattr(film, "RETOUCH", {}).get(s["id"])
         if fix:

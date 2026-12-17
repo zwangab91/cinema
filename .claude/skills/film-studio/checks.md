@@ -17,8 +17,12 @@ These come from what Tianmu's checks missed and the owner then caught (`case/13-
    Gemini's claims about Tianmu's sound were false.
 3. **A check answers only the question it asks.** "Is the lead's face right?" cannot see a second man with the lead's
    face. A reviewer checking the prompt accepts a pose the prompt wrongly asked for. Ask each question on its own.
-4. **Nothing passes silently.** A face too small to measure goes to an eye review. A low score keeps the take out of
-   the cut until a reviewer passes it in writing. A threshold that only writes a note is not a check.
+4. **Nothing passes silently.** A face too small to measure goes to an eye review. A low score keeps the take out of the
+   cut until a reviewer passes it in writing. The studio has no hold state: a take that arrives replaces the shot's clip
+   at once, and the next `studio.edit` uses it. So don't cut while a verdict is open, or put the earlier take back by
+   restoring the request as it was (its `takes` number, prompt or route in `production.json`); the next
+   `studio.produce run` then puts the old file back at no cost (`reference/14-pipeline-architecture.md`,
+   "`production.json`"). A threshold that only writes a note is not a check.
 5. **Compare with the approved take, not only with the prompt.** Several of the owner's notes were regressions:
    a look, a scale or a face that had been right and was changed [O131] [O187] [O199] (one of the eight causes of
    misses in `case/13-automated-eval.md`, "Why the misses happened").
@@ -36,7 +40,7 @@ These come from what Tianmu's checks missed and the owner then caught (`case/13-
 | Stage | Checks, in order | Who decides |
 |---|---|---|
 | Reference sheet | Identity against the likeness; the bible's look | The agent picks; the owner sees the sheet and can overrule |
-| Each key frame (before any clip is paid for) | Lead identity; lookalikes; look against the approved take; the shot's checklist (period, props, anatomy, what the line says, one sun); taste and realism | A key-frame reviewer: pass, minor or retake. The owner sees the contact sheet before clips |
+| Each key frame (before any clip is paid for) | Lead identity; lookalikes; look against the approved take; the shot's checklist (period, props, anatomy, what the line says, one sun); taste and realism | A key-frame reviewer: pass, minor or retake. The owner sees the contact sheet before clips; unless they asked to approve frames first, the clips don't wait for their reply |
 | Each clip, as it lands | Signal faults; frozen picture; dropped frames; softness; identity over the used span; model-judge hints; then the eye reviewer | The eye reviewer: use, trim (with the last usable frame) or retake |
 | Each speaking shot | Lip sync against the take's own lag; what is said; burned-in text; identity | The eye decides; the owner signs off in the cut |
 | Each sound element | Recitation; score instruments; effects; then mix rides, cue joins and loudness | Measurements decide; model listening only points |
@@ -87,9 +91,10 @@ on Tianmu's files only). Script names are in `eval_utils/` unless a `studio/` pa
 
 | Check | What goes wrong | How to measure | Passes when | Status |
 |---|---|---|---|---|
-| Recitation | A misread or wrong character | `studio/voicecheck.py`: Whisper, compared syllable by syllable in pinyin; `pinyin_check.py` adds tones; pitch for the tone itself | No wrong syllable; a per-film list of special readings. Toneless pinyin cannot hear a wrong tone or a homophone | used |
+| Recitation | A misread or wrong character | `studio/voicecheck.py`: Whisper, compared syllable by syllable in pinyin; `pinyin_check.py` adds tones | No wrong syllable; a per-film list of special readings. Toneless pinyin cannot hear a wrong tone or a homophone | used |
+| Tone of a key syllable | A polyphone or archaic reading in the wrong tone (天台 tāi heard as tái) | `eval_utils.tone_pitch`: the pyin pitch contour of the syllable and a guess at its tone; `--readings notes/readings.json` checks the film's whole list | The contour fits the reading, confirmed by ear. A hint: on one real line it guessed a 4th tone (四) as level | new (round 12); Tianmu measured inline |
 | Score instruments | Instruments of the wrong era (piano, strings, synth) | `ast_tag.py`: AST over 10 s windows (`ast_fine.py` steps through a stretch in small windows) | Every forbidden class under its threshold; then judge mood | used; calibrated on real instruments |
-| Sound effects | A bell that sounds like a doorbell, a gate like an explosion | `ast_events.py` on the effects stem; onsets measured on the stem | The top label is in the intended family and the sound lands on the event's frame | used |
+| Sound effects | A bell that sounds like a doorbell, a gate like an explosion | `ast_events.py` on the effects stem; onsets on the stem with `eval_utils.onsets --sfx` (new in round 12; Tianmu measured inline) | The top label is in the intended family and the sound lands on the event's frame | used |
 | Mix rides | The music pumps under the voice | `duck_curves.py`, `duck_stats.py` | Slow returns to full level; held down through short pauses | used |
 | Cue joins | A cue cut off at full level, or an unintended hole | The music stem's level across every join; `pump.py` finds dips just before a line, holes under −45 dBFS for 1.5 s or more and jumps over 12 dB | No cut from full level; no hole unless intended | used |
 | Loudness | Too quiet or clipped for the platform | `studio/mix.py` (`lufs()`) | −16 LUFS ±1 integrated, true peak at or below −1 dBFS (a common target for online video, and Tianmu's) | used |

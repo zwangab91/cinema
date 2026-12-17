@@ -658,12 +658,36 @@ class MetadataToken:
         return sign_blob(self.email(), self(), data)
 
 
+FAKE_ENV = "CINEMA_GCS_FAKE"
+FAKE_BUCKET, FAKE_TOKEN = "test-bucket", "test-token"   # tests/gcs_fake.py's own bucket name and token
+
+
+def fake_bucket(base: str, **kw) -> Bucket:
+    """The stand-in bucket of tests/gcs_fake.py at `base`, to rehearse a save, verify or pull with no real bucket
+    (python tests/gcs_fake_serve.py prints the line to set). Its own name and token: nothing of the real bucket's
+    settings or credentials is read or sent. Only a server on this machine is accepted: http://127.0.0.1:<port>,
+    http://localhost:<port> or http://[::1]:<port>."""
+    u = urllib.parse.urlsplit(base.strip())
+    try:
+        port = u.port
+    except ValueError:
+        port = None
+    if u.scheme != "http" or u.hostname not in ("127.0.0.1", "localhost", "::1") or not port \
+            or u.path not in ("", "/") or u.query or u.username or u.password:
+        raise StoreError(500, f"{FAKE_ENV} must be the stand-in bucket on this machine, http://127.0.0.1:<port> "
+                              f"(python tests/gcs_fake_serve.py prints it); got {base!r}")
+    return Bucket(FAKE_BUCKET, token=FAKE_TOKEN, base=base.strip(), **kw)
+
+
 def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, cloud_run: bool | None = None,
                 metadata: MetadataToken | None = None, **kw) -> Bucket:
     """The bucket, signed in as fits where this runs: CINEMA_GCS_TOKEN if set; the Vercel function's keyless sign-in
     there; the service account of the Cloud Run job on Cloud Run (metadata: its token source, for tests); else no
-    token (a Claude Code session's proxy adds it)."""
+    token (a Claude Code session's proxy adds it). With CINEMA_GCS_FAKE set, none of these: the stand-in bucket of
+    tests/gcs_fake.py at that address (fake_bucket), for a rehearsal."""
     env = os.environ if env is None else env
+    if (env.get(FAKE_ENV) or "").strip():
+        return fake_bucket(env[FAKE_ENV], **kw)
     cfg = cfg or load_config(env=env)
     if not cfg:
         raise StoreError(500, "studio/store.json is missing (and CINEMA_STORE is not set): the owner runs "
@@ -698,6 +722,7 @@ __all__ = [
     "PreconditionFailed",
     "StoreError",
     "content_type",
+    "fake_bucket",
     "load_config",
     "on_cloud_run",
     "open_bucket",

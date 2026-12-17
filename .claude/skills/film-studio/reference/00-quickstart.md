@@ -30,8 +30,10 @@
   - Storage needs a token (or the proxy secret for the storage host). Ask the owner to make it with `HOURS=12` in
     front of `scripts/setup_storage.sh`, but plan for one hour: a 12-hour token is unconfirmed on this project
     (`reference/15-storage-and-records.md`, "Tokens and access").
-- **Local models** for the checks: `python -m studio.fetch fonts samples whisper-turbo clap-music`.
-- **Memory.** About 13.35 GiB (13,674 MiB), and the RAM disk counts against it. Keep about 3 GB free for the mix and the render.
+- **Local models** for the checks: `python -m studio.fetch opencv fonts samples whisper-turbo clap-music` (`opencv`
+  is the two face models every identity check needs; `--help` lists every name).
+- **Memory.** About 13.35 GiB (13,674 MiB), and the RAM disk counts against it. Keep about 3 GB free for the mix and the
+  render.
 
 ## The steps
 
@@ -110,7 +112,9 @@
    python -m studio.edit films/<slug> && python -m studio.qc films/<slug>
    ```
 
-   Gate: the loudness bar (`case/13-automated-eval.md`, "Bars"); titles, subtitles and cards are right.
+   `studio.qc` checks the clips, not the finished file. Check the file itself: its frame count against the
+   timeline, a full decode, the loudness of the encode (`case/11-edit-and-finishing.md`, "Checks"), and titles,
+   subtitles and cards on screen. Gate: the loudness bar (`case/13-automated-eval.md`, "Bars").
    Re-run `studio.timeline` after any change to a shot grade, a cue or a shot's length, before `mix` and `edit`:
    `edit` reads grades and lengths only from `timeline.json` (`reference/14-pipeline-architecture.md`).
 9. **Audit.** Before the owner watches, run the every-frame audit with reviewer subagents

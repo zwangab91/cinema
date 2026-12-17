@@ -190,7 +190,9 @@ Drafts and locks live under `renders/`, the only place the store's service accou
 2. Render the cut and the mix, and save the version with `--keep-renders`; check with `python -m studio.store show
    films/<slug>@<N> --files` that `out/<slug>.mp4` is listed, and run `verify --download` (15).
 3. Open the site: the film is in the Library (if `STUDIO_FOLDERS` is set, it must match), version N plays in
-   06 Watch, and its strip shows every shot.
+   06 Watch, and its strip shows every shot. `STUDIO_FOLDERS` is a setting of the owner's deployment that an agent
+   cannot read. For a new film, open the Library yourself (or ask the owner to) before you tell them to look; if the
+   film is missing, ask the owner to add `films/<slug>` to `STUDIO_FOLDERS` (or to leave it unset).
 4. Tell the owner the version number, what changed since the last one they saw, and what is still open; ask them to
    press Sync when their notes are done and to say so in chat (the site sends no message).
 5. Read the notes with `python -m studio.webapp notes films/<slug>@<N+1>` and log each one word for word

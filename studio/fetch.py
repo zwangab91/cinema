@@ -2,6 +2,8 @@
 
     python -m studio.fetch            # everything (about 45 GB)
     python -m studio.fetch fonts samples depth-small clipseg
+    python -m studio.fetch opencv        # the face models the eval_utils face checks need (YuNet, SFace)
+    python -m studio.fetch --help        # the names it knows
 
 All of it is openly licensed; see the table in the README.
 """
@@ -31,6 +33,14 @@ FILES = {
     "raft": ("https://download.pytorch.org/models/raft_large_C_T_SKHT_V2-ff5fadd5.pth", "raft_large.pth"),
 }
 
+# single files from Hugging Face repos, kept together in one folder: name -> [(repo, file name)]
+# opencv: the YuNet face detector and the SFace face embedder used by eval_utils (idscan, idstill, lookalikes,
+# frames). These are the OpenCV Zoo's models, from its Hugging Face mirrors (Apache-2.0).
+HUB_FILES = {
+    "opencv": [("opencv/face_detection_yunet", "face_detection_yunet_2023mar.onnx"),
+               ("opencv/face_recognition_sface", "face_recognition_sface_2021dec.onnx")],
+}
+
 # Google Fonts family -> {weight/style: file name}; all SIL Open Font License
 FONTS = {
     "Noto Serif SC:wght@400;700": {"400": "NotoSerifSC-Regular.ttf", "700": "NotoSerifSC-Bold.ttf"},
@@ -58,8 +68,13 @@ def fonts():
 
 
 def models(names):
-    from huggingface_hub import snapshot_download
+    from huggingface_hub import hf_hub_download, snapshot_download
     for name in names:
+        if name in HUB_FILES:
+            for repo, fname in HUB_FILES[name]:
+                hf_hub_download(repo, fname, local_dir=models_dir() / name)
+                print("model", name, fname, "<-", repo, flush=True)
+            continue
         if name in FILES:
             url, fname = FILES[name]
             (models_dir() / name).mkdir(parents=True, exist_ok=True)
@@ -73,7 +88,14 @@ def models(names):
 
 
 def main(argv=None):
-    want = (argv if argv is not None else sys.argv[1:]) or ["fonts", "samples", *MODELS, *FILES]
+    want = (argv if argv is not None else sys.argv[1:]) or ["fonts", "samples", *MODELS, *FILES, *HUB_FILES]
+    if any(w in ("-h", "--help") for w in want):
+        print(__doc__)
+        print("names:", " ".join(["fonts", "samples", *MODELS, *FILES, *HUB_FILES]))
+        return
+    unknown = [w for w in want if w not in ("fonts", "samples", *MODELS, *FILES, *HUB_FILES)]
+    if unknown:
+        sys.exit(f"studio.fetch: unknown name(s) {' '.join(unknown)}; run with --help for the list")
     if "fonts" in want:
         fonts()
     if "samples" in want:

@@ -74,13 +74,16 @@ anything that changes (a cap, a sword). Treat the owner's own idea as a hypothes
 **2. Script and shots.** Give each shot one line of the text, in order; frame the text with a short prologue and few
 spoken lines outside it. Write the film as one script (`films/<slug>/film.py`) and export the readable copies. Each
 shot carries a still prompt, a video prompt and a checklist of what must be seen. Mark a jump in time or place;
-keep one place on one set. Change a finished film with a patch file, keeping a copy of every file you change.
-Detail: `case/04-screenplay-and-shots.md`.
+keep one place on one set. Change a finished film by editing `film.py` and the work folder's `production.json`
+(prompts, takes, routes) as data, keeping an old copy of every file you change; Tianmu's side patch was never saved as
+part of the film. Detail: `case/04-screenplay-and-shots.md`; `reference/14-pipeline-architecture.md`, "How to start a
+new film".
 
-**3. Plan and price.** Pick the route (model) for every request by the quality it gives, paid models included;
-price the plan, set the approval and the budgets, and report the total. The video route is most of the cost, so
-choose it on a side-by-side test. Never retry a paid request automatically. Detail: `case/02-models-and-routes.md`,
-`case/18-cost-and-time.md`, `reference/14-pipeline-architecture.md` ("Gates").
+**3. Plan and price.** Pick the route (model) for every request by the quality it gives, paid models included; price the
+plan, set the approval and the budgets, and report the total. Start from the routes Tianmu chose; test side by side only
+what this film does differently (a landscape-heavy text, a new kind of shot, a new model), on a few shots, since a full
+comparison for every film is a dead end. Never retry a paid request automatically. Detail:
+`case/02-models-and-routes.md`, `case/18-cost-and-time.md`, `reference/14-pipeline-architecture.md` ("Gates").
 
 **4. The lead's reference sheet.** Choose the likeness from the research; when the owner points to a portrait, use
 it. Make a photographic turnaround sheet (four views, plain background), and make every other look of the lead (a
@@ -93,20 +96,28 @@ camera, realism and "no text". Put the bible into the prompt as words and pass t
 the model to remember. Make the frames through the studio so the journal records every take. Try any change to a
 part every prompt shares on the frames most likely to break before running it on all. Fix by the smallest step:
 revert, then edit one thing, then draw again. Run the key-frame checks, then show the owner the contact sheet before
-any clip: a note costs least here. Detail: `case/06-key-frames.md`, `case/08-continuity-and-coherence.md`.
+any clip: a note costs least here. Unless the owner asked to approve frames first, the clips do not wait for a reply;
+a later note is fixed like any other. Detail: `case/06-key-frames.md`, `case/08-continuity-and-coherence.md`.
 
-**6. Voice.** Make the narration, check every take against the text, keep a per-film list of special readings, and
+**6. Voice.** Make the narration, check every take against the text, keep a per-film list of special readings
+(`notes/readings.json`; `eval_utils.tone_pitch --readings` checks each one's tone, as a hint to confirm by ear), and
 measure each line so every shot gets its real length. Detail: `case/10-voice-music-sound.md`.
 
-**7. Clips.** Animate each shot from its approved key frame; start a continuing shot on the previous clip's last
-frame, not on its key frame. When a take fails, rewrite the video, motion and camera text together; notes added to
-the end of a prompt get ignored. If the key frame invites the wrong motion, edit the frame first. Plan a fallback
-route for shots that keep failing. Video models drop frames and some are soft: plan the mend and the restore. Run the
-clip checks; the eye reviewer decides. Detail: `case/07-clips-and-motion.md`, `case/02-models-and-routes.md`.
+**7. Clips.** Animate each shot from its approved key frame; start a continuing shot on the previous clip's last frame,
+not on its key frame (export that frame and import it as the shot's key frame: `reference/14-pipeline-architecture.md`,
+"Importing a take made outside the plan"). When a take fails, rewrite the video, motion and camera text together; notes
+added to the end of a prompt get ignored. If the key frame invites the wrong motion, edit the frame first. Plan a
+fallback route for shots that keep failing. Video models drop frames and some are soft: plan the mend and the restore.
+Run the clip checks; the eye reviewer decides. An arriving take replaces the shot's clip at once, so don't cut while a
+verdict is open, or put the earlier take back (`checks.md`, principle 4). Detail: `case/07-clips-and-motion.md`,
+`case/02-models-and-routes.md`.
 
 **8. Speaking shots.** Decide shot by shot whether a mouth must be seen speaking; most lines in a poem film can be
 voice-over. Where it must, have one model make the mouth and the voice together, and convert the voice when the
-speaker is heard elsewhere. Run the lip-sync checks; the owner signs off. Detail: `case/09-lipsync-and-dialogue.md`.
+speaker is heard elsewhere. The plan cannot ask for that itself (the model takes no reference audio), so make the take
+outside the plan, put its line in place as the voice part, and import the take with a receipt
+(`reference/14-pipeline-architecture.md`, "Importing a take made outside the plan"). Run the lip-sync checks; the owner
+signs off. Detail: `case/09-lipsync-and-dialogue.md`.
 
 **9. Music, sound and mix.** Brief the score as a few named period instruments and nothing else; naming an
 unwanted instrument brings it in. Use real recordings for ambience and effects, and check what each one sounds
@@ -120,7 +131,8 @@ continuity reviewer checks every join. Detail: `case/08-continuity-and-coherence
 **11. Edit and finishing.** Never place anything by hand: build the timeline from the script and the measured voice,
 then mend, restore, grade, cut and title. Cut rather than dissolve between skies or faces: a dissolve makes two
 moons and ghost faces. Know which grade you mean (the look in the prompt, a shot's grade, or the site's grade).
-Check the finished file, not only the clips. Detail: `case/11-edit-and-finishing.md`.
+Check the finished file, not only the clips: `studio.qc` reads the clips, so the file's own checks (frame count,
+loudness of the encode, titles and subtitles) are in `case/11-edit-and-finishing.md`, which has the detail.
 
 **12. Audit.** Before the owner watches, run the every-frame audit and verify each blocker and major with frames
 (`checks.md`, "The whole cut"). Detail: `case/13-automated-eval.md`.
