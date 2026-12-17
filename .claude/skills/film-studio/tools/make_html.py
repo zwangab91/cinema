@@ -78,6 +78,7 @@ def collect():
         d = SRC / sub
         if d.is_dir():
             order += [f"{sub}/{p.name}" for p in sorted(d.glob("*.md"), key=lambda p: (p.name != "INDEX.md", p.name))]
+    order += ["case/scripts/README.md"]  # round 12: the map of Tianmu's helper scripts (the scripts are not pages)
     for name in order:
         if (SRC / name).exists():
             PAGES.append((name, html_name(name)))

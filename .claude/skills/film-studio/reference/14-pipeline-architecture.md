@@ -568,7 +568,7 @@ each one's command line, inputs, outputs and source, and says which were dropped
 (`music_era.py`); `checks.md` says when each runs. Use those copies. The other scripts here (retake building and
 driving, the paid lip-sync and picture generators, the records, saves and memory tools) are not studio tools. Reference
 copies, as they ran, are in `case/scripts/` (round 12): `retake/`, `compare/`, `history/`, `review/` and `work/`, with a
-README that maps each job to the repository's own tool for a new film. The repo's own code is `studio/` (with
+[README](../case/scripts/README.md) that maps each job to the repository's own tool for a new film. The repo's own code is `studio/` (with
 `studio/webapp/`), `scripts/*.sh`, `api/`, `tests/` and `eval_utils/`. In the bucket, unless a group says otherwise, the
 latest copy is at `store://experiments/tianmu_retake_review@5/rounds_5_7/scripts/<name>`. Older copies sit beside it
 (`clipcheck.r1.py`, `make_retake.r7pre.py`, …), and `clip_round/scripts/` holds the clip round's earlier copies. "Paid"

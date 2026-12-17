@@ -17,6 +17,8 @@ How to search it:
   issue id (`OWN-207`) or a message number (`O123`).
 - **The owner's exact words:** `case/appendix/owner-voice.md` (all 208 messages and their pictures). Citations in the
   skill (`[O123]`) point there; `[S4]`-style citations are the owner's later messages about this skill, at the end of the same file.
+- **The scripts Tianmu ran:** [`case/scripts/`](scripts/README.md) (round 12): reference copies of the retake builder,
+  the drivers, the lip-sync and comparison scripts, as they ran, with a map to the repository's own tool for each job.
 
 ## Tianmu at a glance
 
