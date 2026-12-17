@@ -652,8 +652,8 @@ Keep every fix in film.py as data. If you must keep a side file, save it as a fi
 
 0. **Environment.** `export CINEMA_WORK=<work root> CINEMA_MODELS=<models>`. Keys: proxy secrets with placeholders in
    `GEMINI_API_KEY` and `FAL_KEY`. Storage: `CINEMA_GCS_TOKEN` or the proxy secret, minted with
-   `scripts/setup_storage.sh` (one hour; `HOURS=12` may give more, unconfirmed: 15, "Tokens and access"). `python -m
-   studio.fetch fonts samples` (plus `whisper-turbo clap-music` for the listening steps).
+   `scripts/setup_storage.sh` (one hour; `HOURS=12` needs a project in an organization: 15, "Tokens and access").
+   `python -m studio.fetch fonts samples` (plus `whisper-turbo clap-music` for the listening steps).
 1. **Script.** `python -m studio.cli export films/<slug>`. Check: `screenplay.md` reads as the story; every shot has
    still and video text; `line_at` makes sense; cards and glosses are right.
 2. **Cost.** `python -m studio.produce routes`, then `python -m studio.produce plan films/<slug> --items`. Check: every
@@ -778,9 +778,9 @@ Each gap: what it is, the evidence, and what a scaled pipeline must fix first.
 5. **Cloud Run was never deployed.** The runner (`cloudrun/Dockerfile`, `studio/webapp/job.py`, `cloudrun.py`,
    `scripts/setup_cloud_run.sh`) is built and tested offline only; `studio/store.json` has no `cloudRun` entry, so the
    hosted site answers 501 with a command. No live `python -m studio.webapp apply --yes` appears in the session record
-   (unclear; `python -m studio.store history` would show any "Applied: …" version). `HOURS=12` storage tokens
-   were tested only against a stand-in gcloud; the owner refreshed 1-hour tokens by hand ("storage
-   token updated" [O186]; "How do I increase the retention of the secret…" [O204]).
+   (unclear; `python -m studio.store history` would show any "Applied: …" version). `HOURS=12` storage tokens cannot
+   work on a project with no organization above it (found on 17 Dec: 15, "Tokens and access"); the owner refreshed
+   1-hour tokens by hand ("storage token updated" [O186]; "How do I increase the retention of the secret…" [O204]).
    **Fix first:** deploy the job, run one dry run and one $1 live `apply` from the site, and confirm 16 GiB is enough
    for the largest film; or remove the run button and say so.
 6. **Stale documentation.** `docs/MODELS.md` line 6, `studio/providers.py` line 8 and `README.md` line 100 say no

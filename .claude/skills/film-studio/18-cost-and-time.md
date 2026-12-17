@@ -220,8 +220,8 @@ its money was asked for phase by phase, as the table shows):
 | Round 7 save | waited 21:12 → 23:35 for a token; saved 23:37; v20 verified 23:55 | 2 h 23 lost |
 
 **What cost time, in order:** waiting for the one-hour storage token (it expired at least four times on 16 Dec alone;
-`HOURS=12` in `scripts/setup_storage.sh` is the mitigation, unconfirmed on this project: see 15, "Tokens and
-access"); memory kills of the mix,
+`HOURS=12` in `scripts/setup_storage.sh` cannot help a project with no organization above it: see 15, "Tokens
+and access"); memory kills of the mix,
 mend and grade steps (the 13.7 GB limit counts the RAM disk); the 2-hour background-task limit; reviewing a cut that
 was already superseded.
 

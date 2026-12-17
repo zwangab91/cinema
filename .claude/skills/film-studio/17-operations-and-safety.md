@@ -201,8 +201,8 @@ Rule: never retry a refused action by another route. Choose a sanctioned route, 
 
 - **Storage:** one hour. Expiries seen: 14 Dec before 09:40 and about 13:54; 15 Dec before 00:17; 16 Dec by 04:56,
   about 12:23, 16:23, 17:27 and 21:12. Each time a save waited for the owner. Start a waiting saver that probes every
-  30 s and saves and verifies when the token works (see 15). `HOURS=12` may give 12 hours; unconfirmed on this
-  project (15, "Tokens and access", item 6).
+  30 s and saves and verifies when the token works (see 15). `HOURS=12` gives 12 hours only in a project inside
+  an organization, and the store's project almost certainly has none (15, "Tokens and access", item 6).
 - **The secure credential form** was refused with "session too long" in long sessions; the owner then edits the
   network secret in the environment's settings.
 - **The session's own model allowance** ran out on 13 Dec at 15:17 ("You've hit your monthly spend limit"); the worker

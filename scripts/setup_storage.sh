@@ -11,9 +11,14 @@
 #   HOURS=12 bash <(curl -fsSL https://raw.githubusercontent.com/zwangab91/cinema/main/scripts/setup_storage.sh)
 #
 # Google gives a pass over an hour only to a service account that the organization policy
-# iam.allowServiceAccountCredentialLifetimeExtension names. The script asks to name this one account in it, on this
-# project only; if the project cannot set that policy (usually a project with no organization above it), it says so
-# and gives a one-hour pass as before.
+# iam.allowServiceAccountCredentialLifetimeExtension names, and only an Organization Policy Administrator can set
+# that policy: a role that exists only on an organization, so no role on a project (Owner included) can. On a project
+# with no organization above it (any project made with a personal Google account, AI Studio's included), every pass
+# lasts one hour and HOURS cannot change that; the script says so. On a project in an organization, it asks to name
+# this one account in the policy, on this project only, and says what Google answered.
+#
+# The last lines give the pass's real lifetime and end time as Google reports them (its tokeninfo endpoint), not the
+# hours asked for, and say why when the pass is shorter than asked.
 #
 # It creates, in that project, beside storyvid's bucket and without touching it:
 #   - a private bucket in us-east1 with storyvid's settings: uniform access, public access blocked, Autoclass down to
@@ -23,8 +28,8 @@
 #   - permission for you, the signed-in owner, to mint that account's one-hour access tokens. No key is created or
 #     stored anywhere.
 # The project's budget alert on Cloud Storage spending (storyvid's setup) covers this bucket too.
-# At the end it prints one line of settings (no secrets) and a one-hour access token for the service account. The token
-# goes into the secure form that Claude Code shows for storage.googleapis.com, never into the chat.
+# At the end it prints one line of settings (no secrets) and an access token for the service account. The token goes
+# into the secure form that Claude Code shows for storage.googleapis.com, never into the chat.
 set -euo pipefail
 
 PROJECT_ID="${PROJECT_ID:-gen-lang-client-0687362599}"
@@ -62,7 +67,11 @@ if [ -z "$PROJECT_NUMBER" ]; then
 fi
 BUCKET="${PROJECT_ID}-cinema"
 SA_EMAIL="$SA_NAME@$PROJECT_ID.iam.gserviceaccount.com"
+# The organization or folder above the project; empty for a project with none (decides whether passes over an hour
+# are possible at all)
+PARENT=$(gcloud projects describe "$PROJECT_ID" --format='value(parent)' 2>/dev/null || true)
 echo "project $PROJECT_ID (number $PROJECT_NUMBER), bucket gs://$BUCKET, signed in as $ACCOUNT"
+echo "above the project: ${PARENT:-nothing (no organization)}"
 
 say "Turning on the APIs (Storage, IAM, service-account tokens)"
 gcloud services enable storage.googleapis.com iam.googleapis.com iamcredentials.googleapis.com --project="$PROJECT_ID"
@@ -110,6 +119,7 @@ mint() {  # gcloud's notice that it is acting as the service account goes to std
     ${LIFETIME:+--lifetime="$LIFETIME"}) && [ -n "$TOKEN" ]
 }
 GOT=1  # how many hours the pass lasts
+WHY=""  # why it is shorter than asked, repeated beside the token at the end
 if [ "$HOURS" -gt 1 ]; then
   say "Asking for a $HOURS-hour pass"
   LIFETIME="${HOURS}h"
@@ -117,7 +127,17 @@ if [ "$HOURS" -gt 1 ]; then
   POLICY=constraints/iam.allowServiceAccountCredentialLifetimeExtension
   if mint 2>"$LONG_ERR"; then
     GOT=$HOURS
-    echo "Google already allows $SA_EMAIL passes over an hour"
+    echo "Google accepted the request for $HOURS hours (checked against Google's own figure at the end)"
+  elif [ -z "$PARENT" ]; then
+    WHY="this project has no organization above it, and Google keeps such a project's passes to one hour"
+    echo "Google refused a pass over an hour. What it said:" >&2
+    sed 's/^/  /' "$LONG_ERR" >&2
+    echo "Google gives a pass over an hour only to a service account named in the organization policy" >&2
+    echo "  $POLICY" >&2
+    echo "Only an Organization Policy Administrator can set that policy, and that role exists only on an" >&2
+    echo "organization: no role on a project, Owner included, can set it. This project has no organization above it" >&2
+    echo "(projects made with a personal Google account have none), so every pass it gives lasts one hour, and" >&2
+    echo "HOURS=$HOURS cannot change that. This pass lasts one hour." >&2
   else
     echo "Google gives passes over an hour only to service accounts named in the policy $POLICY."
     echo "naming $SA_EMAIL in it, on project $PROJECT_ID only (no other account gets longer passes) ..."
@@ -127,14 +147,17 @@ if [ "$HOURS" -gt 1 ]; then
       if try mint; then
         GOT=$HOURS
       else
+        WHY="the policy that allows longer passes was just set and is not in effect yet;"
+        WHY="$WHY run the same command again in about 15 minutes"
         echo "Not in effect yet. This time the pass lasts one hour; run the same command again in about 15 minutes" >&2
         echo "for a $HOURS-hour pass." >&2
       fi
     else
-      echo "This project cannot set that policy, so Google keeps passes to one hour. What it said:" >&2
+      WHY="Google refused to set the policy that allows longer passes (its answer is above)"
+      echo "Google refused to set that policy, so it keeps passes to one hour. What it said:" >&2
       sed 's/^/  /' "$LONG_ERR" >&2
-      echo "Setting it takes the Organization Policy Administrator role, which is granted on an organization, so a" >&2
-      echo "project with no organization above it usually cannot have passes over an hour. This pass lasts one hour." >&2
+      echo "Setting it takes the Organization Policy Administrator role on the organization above the project." >&2
+      echo "This pass lasts one hour." >&2
     fi
   fi
   rm -f "$LONG_ERR"
@@ -158,13 +181,39 @@ if ! try works; then
 fi
 echo "the token reads gs://$BUCKET"
 
+span() {  # seconds -> "1 hour", "11 hours 59 minutes", "59 minutes"
+  local m=$((($1 + 30) / 60)) h out=""
+  h=$((m / 60))
+  m=$((m % 60))
+  if [ "$h" -eq 1 ]; then out="1 hour"; elif [ "$h" -gt 1 ]; then out="$h hours"; fi
+  if [ "$m" -eq 1 ]; then out="${out:+$out }1 minute"; elif [ "$m" -gt 1 ]; then out="${out:+$out }$m minutes"; fi
+  echo "${out:-under a minute}"
+}
+# How long the token really lasts, as Google reports it (the token goes in the request body, not the address)
+LEFT=$(printf '%s' "$TOKEN" | curl -s --data-urlencode 'access_token@-' https://oauth2.googleapis.com/tokeninfo \
+  | sed -n 's/.*"expires_in": *"\{0,1\}\([0-9][0-9]*\).*/\1/p' | head -n 1 || true)
+if [ -n "$LEFT" ]; then
+  END=$(date -u -d "@$(($(date +%s) + LEFT))" '+%H:%M UTC on %d %b' 2>/dev/null || true)
+  LASTS="$(span "$LEFT")${END:+, until $END}"
+  CHECKED="Google's own figure"
+  if [ "$GOT" -gt 1 ] && [ "$LEFT" -lt $(((GOT - 1) * 3600)) ]; then
+    WHY="Google accepted the request for $GOT hours but issued a shorter pass"
+    GOT=1
+  fi
+else
+  if [ "$GOT" -gt 1 ]; then LASTS="$GOT hours"; else LASTS="1 hour"; fi
+  CHECKED="not checked: Google's tokeninfo did not answer"
+fi
+
 say "Done. Settings (no secrets):"
 echo "CINEMA_STORE {\"project\": \"$PROJECT_ID\", \"projectNumber\": \"$PROJECT_NUMBER\", \"bucket\": \"$BUCKET\", \"location\": \"$LOCATION\", \"serviceAccount\": \"$SA_EMAIL\"}"
 
-if [ "$GOT" -gt 1 ]; then LASTS="$GOT hours"; else LASTS="an hour"; fi
-say "Access token for $SA_EMAIL, good for $LASTS"
+say "Access token for $SA_EMAIL: good for $LASTS ($CHECKED)"
+if [ "$HOURS" -gt "$GOT" ]; then
+  echo "You asked for $HOURS hours, but this pass lasts one hour: ${WHY:-Google gave no longer pass}."
+fi
 echo "Paste the line below into the secure form that Claude Code shows for storage.googleapis.com (not into the chat)."
-echo "It can only read and add files in gs://$BUCKET (and replace the latest renders), and stops working in $LASTS."
+echo "It can only read and add files in gs://$BUCKET (and replace the latest renders), and stops working after $LASTS."
 echo
 echo "$TOKEN"
 echo

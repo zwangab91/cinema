@@ -48,7 +48,7 @@ took to write in Tianmu) and what to do without it:
 | 2 | Open: `libai` / `LIBAI` in 10 `studio/` modules (64 lines; 192 with the tests) | ≈4 h | Write the lead into the `LIBAI` fields and ask for `image:REF_libai`; other characters get sheets from `production.json` `cast` |
 | 3 | Open: `FILM_RECORDS` holds only `film.py` and its three exports | 1–2 h | Keep the patch in `notes/film_patch/` (saved with the notes), copy `retake.json` beside `film.py` after a pull, and re-export before every save |
 | 4 | Open | 2–3 h | Log every outside charge in `ROUNDS.md` by hand |
-| 5 | Partly: `HOURS=12` is in the script but unconfirmed on this project (15, "Tokens and access"); Cloud Run is not deployed (`docs/CLOUD_RUN.md`, "Status") | The owner's 10 min to try `HOURS=12`; 1–2 h for Cloud Run | A waiting saver; start retakes from the session, not the site |
+| 5 | Not yet: `HOURS=12` is in the script but needs a project inside an organization, which the store's almost certainly is not (15, "Tokens and access"); Cloud Run is not deployed (`docs/CLOUD_RUN.md`, "Status") | An organization for the project, or a set-once relay (the owner's decision); 1–2 h for Cloud Run | A waiting saver; start retakes from the session, not the site |
 | 6 | Open: `SPEAKING` still says "in Mandarin" (`plan.py`); the local Qwen route's narrator preset is `Uncle_Fu` (`voice.py`). The Gemini route takes each speaker's voice from `PRODUCTION["voices"]` instead, and `plan.py` refuses a speech request without one | 2–3 h | Nothing breaks for a Mandarin film set in the Tang; otherwise fix it first |
 | Docs | Open | 15 min | — |
 

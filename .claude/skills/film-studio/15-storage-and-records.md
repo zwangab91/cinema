@@ -12,9 +12,9 @@
   This is the owner's standing rule [O156].
 - **A version is an immutable snapshot.** Nothing is ever deleted or overwritten outside `renders/`; media are
   content-named. A wrong version cannot be patched: the next version carries the fix.
-- **Saving needs a storage token the owner mints** (one hour; `HOURS=12` may give more, unconfirmed: "Tokens and
-  access"). Start a waiting saver at once when the token is dead, rehearse a new kind of save against the fake
-  bucket, and tell the owner which version the studio shows.
+- **Saving needs a storage token the owner mints** (one hour; `HOURS=12` gives more only in a project inside an
+  organization: "Tokens and access"). Start a waiting saver at once when the token is dead, rehearse a new kind of save
+  against the fake bucket, and tell the owner which version the studio shows.
 - **Check what a save left out.** `save` lists every file it passes over; read that list and `show --files`. Two
   store bugs dropped files silently in Tianmu (the cut of v16; seven kinds of record in v16–v18).
 
@@ -235,12 +235,17 @@ What each review version added:
 5. Remove an expired token from the environment: a dead token makes the proxy refuse every request to that host.
 6. **Longer tokens:** `HOURS=12 bash <(curl …)` asks for 12 hours (Google's limit, 43,200 s), which needs the
    organization policy `constraints/iam.allowServiceAccountCredentialLifetimeExtension` to name the store's account.
-   Otherwise the script shows Google's reason and prints a one-hour token. A newly named account can take about 15
-   minutes. Commit `ad9a5ce` (on main as `aa4f2f4`). **Unconfirmed on this project.** It was tested only against a
-   stand-in gcloud, and a project with no organization above it usually cannot set the policy. On 17 Dec Claude asked
-   for a token with `HOURS=12`; the owner refreshed it at 00:56 [S3], and the bucket refused it (401) at 03:41, under
-   three hours later. The script's output was not seen, so whether the long pass was refused is unknown. Ask for
-   `HOURS=12`, and plan for one hour: keep a waiting saver ready.
+   Commit `ad9a5ce` (on main as `aa4f2f4`). **It cannot work on a project with no organization above it**, and the
+   store's project (made by AI Studio under a personal account) almost certainly has none. Setting any org policy takes
+   `orgpolicy.policy.set`; the Organization Policy Administrator role carries it and can be granted only on an
+   organization, and the project Owner role does not carry it (Google's orgpolicy roles page). gcloud itself is not at
+   fault: its `--lifetime` reaches Google as `"lifetime": "43200s"` (read in gcloud 570's source). On 17 Dec a token
+   asked for with `HOURS=12` was refused (401) under three hours after the owner minted it at 00:56 [S3]; its output was
+   not seen, and the owner then reported it "still expires in 1 hour" [OWN-255]. Since that day the script's line
+   `above the project:` says what is above it; with nothing above it, the script says plainly that HOURS cannot help.
+   Its last lines give the token's real lifetime and end time from Google's tokeninfo, with the reason when it is
+   shorter than asked. Plan for one hour and keep a waiting saver ready; a longer pass needs an organization for the
+   project or a set-once relay (the owner's decision, OWN-255).
 7. **A token is needed only for a save.** When it is dead, start a waiting saver and keep working. Tianmu's
    `save_when_token*.sh` (see 14, "Helper scripts") probed every 30 s (up to 225 tries) by asking the bucket for the
    latest version number; when the token worked it rebuilt the session record, scanned it for secrets (exit 5 on a
