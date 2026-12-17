@@ -102,7 +102,7 @@ The retake patch added these keys for each shot:
   - `fade_in` comes up from black over 2.4 s, and the shot before fades out over 1.0 s;
   - a shot that opens on black is preceded by a 1.2 s fade to black.
 - **Subtitles** appear 0.12 s before the line and stay 1.1 s after it.
-- **Ask the clip model for the length you need plus 1 s.** End every clip prompt with "A single continuous take with no cuts, no dissolves and no transitions". *Why:* models put a cut inside long clips. The extra second keeps any cut out of the part you use.
+- **Ask the clip model for a little more than you need** (the studio asks `ceil(needed + 0.2)` s, `studio/plan.py`). End every clip prompt with "A single continuous take with no cuts, no dissolves and no transitions". *Why:* models put a cut inside long clips. The handle keeps any cut out of the part you use.
 - **Anything that changes a clip's length moves everything timed to it:** lines, spot effects and `clip_in`. After the stutter mend made the clips 25/24 longer, C10's flare moved from frame 52 to 55, so `clip_in` went from 48 to 51.
 
 | Cut | Frames at 24 fps | Length |

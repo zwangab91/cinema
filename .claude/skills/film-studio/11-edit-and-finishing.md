@@ -199,7 +199,7 @@ becomes the mean of the three. P08's (power 1, offset 0) is unchanged by that. B
 
 ## Trims
 
-- Ask every clip for the needed length + 1 s (see `07`); the edit uses `head` + `dur` + `tail` of it. A clip's
+- Every clip is asked for the needed length + 0.2 s, rounded up (see `07`); the edit uses `head` + `dur` + `tail` of it. A clip's
   verdict may limit it (`usable_until`): the timeline must not reach past that.
 - Trim to end a shot before something goes wrong in it: D09 ends at 6.0 s, before the cup leaves the frame; E05 was
   to end at frame 13021, before a modern radio mast appeared (it was retaken instead).

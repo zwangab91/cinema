@@ -34,7 +34,7 @@
 
 The request record of each take holds `request{id, route, prompt, references, take, settings, ask}` and the answer
 `asset{… effective_settings {width 1280, height 720, fps 24}}`. `ask` reads like `{seconds: 10, needed: 9.0}`: the
-needed length rounded up, plus 1 s. The `ask` seconds are not part of the request's fingerprint, so a timing edit
+needed length plus 0.2 s, rounded up (`ceil(needed + HANDLE)`, `studio/plan.py`). The `ask` seconds are not part of the request's fingerprint, so a timing edit
 does not make a finished clip stale.
 
 **Warning.** `notes/clip_prompts.json` (62 entries: `seconds`, `start_frame`, `video_prompt`, `sent{prompt, state,
@@ -52,7 +52,7 @@ forward", and E01's `start_frame` is still D09. The prompt actually sent with ea
    - the take rule: "A single continuous take with no cuts, no dissolves and no transitions.";
    - the motion and the camera: "Camera: Push In at slow speed." Keep the camera slow and simple;
    - the sound: "Sound: …" (Omni makes its own sound; the edit may keep or drop it).
-2. **Set the length.** Ask for the needed length rounded up plus 1 s. Omni takes 3–15 s. The studio sends it one start frame
+2. **Set the length.** The studio asks for the needed length plus 0.2 s, rounded up to whole seconds. Omni takes 3–15 s. The studio sends it one start frame
    and no reference audio (`studio/models.toml`: `max_refs = 1`, "Sent as one starting picture"); it has no
    first-and-last-frame route, so a shot that needs a set end frame goes to Seedance (below).
 3. **Choose the route per shot** in `production.json`. Omni is the default. Use Seedance 2.5 for:
@@ -84,8 +84,8 @@ forward", and E01's `start_frame` is still D09. The prompt actually sent with ea
 9. **Set `clip_in`** where the first frames still show the start frame's pose settling, or where the cut must land
    on an event (C10 enters 4 frames before the flare). `clip_in` counts frames at 24 fps.
 10. **Mend the dropped frames** (see "The dropped frame"). Then re-sync lines, effects and `clip_in`.
-11. **Restore soft clips** (see "Softness"). Run it after the mend, never before: the mend's frame count is what the
-    restore must keep.
+11. **Restore soft clips** (see "Softness"). Run it after the mend, never before: the journal accepts a clip only through
+    the chain take → mend → restore (`studio/journal.py`, `_retouched`), so a clip restored first is refused.
 12. **Write the round log** (`notes/ROUNDS.md`): every take, its verdict, its cost, the route. Save a store version
     (CLAUDE.md goal-loop rule).
 
