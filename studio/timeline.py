@@ -12,7 +12,9 @@ import json
 from . import load_film, work_dir
 
 XFADE = {"dissolve": 1.0, "dissolve_long": 2.2}
+BLACK_OUT = 1.2       # the fade to black before a shot that opens on black
 FADE_FROM = {"fade_in": ("black", 2.4), "fade_in_fast": ("black", 0.9), "white_in": ("white", 2.0), "flash": ("white", 0.4)}
+DIP_OUT = {"fade_in": ("black", 1.0), "fade_in_fast": ("black", 0.5), "white_in": ("white", 1.0)}  # the shot before fades out
 VO_TAIL = 1.5          # picture held after a line ends
 SUB_LEAD, SUB_TAIL = 0.12, 1.1
 
@@ -26,7 +28,7 @@ def credit_rows(film):
         ("画面", "Picture", picture),
         ("朗诵", "Recitation", recitation),
         ("配乐", "Score", score),
-        ("音效", "Sound", "Freesound 采录 (CC0, FSD50K) · 程序合成"),
+        ("音效", "Sound", "Freesound 采录，每条均为 CC0 1.0 (据 FSD50K 元数据) · 程序合成"),
         ("英译 · 剪辑", "Translation & edit", "Claude Code"),
     ]
 
@@ -56,6 +58,16 @@ def build(film):
     seen_acts = set()
     acts = {a[0]: a for a in film.ACTS}
     for i, s in enumerate(shots):
+        black = float(s.get("black") or 0.0)
+        if black:
+            # seconds of black before the shot, with its card on it ("两年后　东鲁"): the shot before fades out
+            # into it, and the shot fades in after it (give it trans="fade_in")
+            if tl["shots"]:
+                tl["shots"][-1]["out_fade"] = ["black", BLACK_OUT]
+            if s["card"]:
+                tl["titles"].append(dict(kind="slate", t0=q(t + 0.4), t1=q(t + black - 0.1), fin=0.6, fout=0.6,
+                                         args=list(s["card"])))
+            t = q(t + black)
         dur = float(s["dur"])
         v = None
         if s["vo"]:
@@ -73,8 +85,15 @@ def build(film):
         x = XFADE.get(trans, 0.0)
         shot = dict(id=s["id"], act=s["act"], start=q(t), dur=dur, trans=trans, xfade=x, head=x / 2, tail=0.0,
                     fade=list(FADE_FROM[trans]) if trans in FADE_FROM else None, out_fade=None)
+        if s.get("clip_in"):  # the clip starts this many frames in (studio.edit); absent, from its first frame
+            shot["clip_in"] = int(s["clip_in"])
+        if s.get("flip"):  # the clip mirrored left to right (studio.edit), for the screen direction of the scene
+            shot["flip"] = True
         if tl["shots"] and x:
             tl["shots"][-1]["tail"] = x / 2
+        if tl["shots"] and trans in DIP_OUT and not tl["shots"][-1]["out_fade"]:
+            # a dip: the shot before goes to black (or white) before this one comes up out of it, never a hard cut to it
+            tl["shots"][-1]["out_fade"] = list(DIP_OUT[trans])
         tl["shots"].append(shot)
 
         # narration and its subtitle
@@ -85,17 +104,23 @@ def build(film):
                 zh, en = poem[s["vo"]]["zh"], poem[s["vo"]]["en"]
             else:
                 zh, en = film.DIALOGUE[s["vo"]]["text"], film.DIALOGUE[s["vo"]]["en"]
-            tl["titles"].append(dict(kind="sub", t0=t0 - SUB_LEAD, t1=max(t0 + v["dur"] + SUB_TAIL, t0 + 2.8), fin=0.35, fout=0.6, args=[zh, en]))
+            sub = dict(kind="sub", t0=t0 - SUB_LEAD, t1=max(t0 + v["dur"] + SUB_TAIL, t0 + 2.8), fin=0.35, fout=0.6, args=[zh, en])
+            if s.get("sub_top"):  # the shot's action is at the bottom of the frame: the line goes at the top
+                sub["top"] = True
+            tl["titles"].append(sub)
             if s["gloss"]:
                 g0 = t0 + 0.4
                 tl["titles"].append(dict(kind="gloss", t0=g0, t1=min(t + dur - 0.3, g0 + 6.5), fin=0.7, fout=0.8, args=list(film.GLOSS[s["gloss"]])))
-        if s["card"]:
+        if s["card"] and not black:
             c0 = t + 1.6
             tl["titles"].append(dict(kind="card", t0=c0, t1=min(t + dur - 0.7, c0 + 6.2), fin=0.9, fout=0.9, args=list(s["card"])))
         if s["act"] in acts and s["act"] not in seen_acts:
             seen_acts.add(s["act"])
             if s["act"] != "prologue":
-                tl["titles"].append(dict(kind="act", t0=t + 0.7, t1=t + 4.6, fin=0.8, fout=0.9, args=[acts[s["act"]][1], acts[s["act"]][2]]))
+                # the chapter mark leaves before the shot's first line comes up (two captions at once split the eye),
+                # but stays at least 2.6 s
+                a1 = t + 4.6 if not v else max(t + 3.3, min(t + 4.6, q(t + s["vo_at"]) - SUB_LEAD - 0.1))
+                tl["titles"].append(dict(kind="act", t0=t + 0.7, t1=a1, fin=0.8, fout=0.9, args=[acts[s["act"]][1], acts[s["act"]][2]]))
         if s["id"] == "TITLE":
             tl["titles"].append(dict(kind="title", t0=t + 1.2, t1=t + dur - 0.6, fin=2.2, fout=1.4, args=[]))
 

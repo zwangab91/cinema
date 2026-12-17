@@ -64,6 +64,8 @@ from . import work_dir
 from .plan import KINDS, AssetRequest, Plan, number, request_from
 from .routes import CAPABILITIES, EXECUTIONS, USD_UNITS, FilmError, Route
 
+SOURCE_MIME = {".wav": "audio/wav", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
 FOLDER = "journal"
 STATES = {"submitting", "outcome_unknown", "failed", "rejected", "waiting_for_asset", "running", "succeeded"}
 UNRESOLVED = ("submitting", "outcome_unknown", "running", "waiting_for_asset")
@@ -822,18 +824,33 @@ class Journal:
         return media
 
     def _retouched(self, request: AssetRequest, record: dict, sha: str) -> bool:
-        """The frame in place is the accepted correction of the recorded one (studio.stills accept)."""
-        if request.capability != "image":
+        """The file in place is the accepted correction of the recorded one: a still corrected with
+        studio.stills accept, or a clip given back the frame its provider dropped once a second (studio.mend), its
+        detail restored (studio.restore), or both, in that order."""
+        if request.capability == "image":
+            from . import stills
+            steps = [(stills.accepted(self.plan.film).get(request.name), "retouch", "studio.stills accept")]
+        elif request.capability == "video":
+            from . import mend, restore
+            steps = [(mend.notes(self.work).get(request.name), "mend", "studio.mend"),
+                     (restore.notes(self.work).get(request.name), "restore", "studio.restore")]
+        else:
             return False
-        from . import stills
-        note = stills.accepted(self.plan.film).get(request.name)
-        if not note or note.get("sha256") != sha or note.get("replaced_sha256") != record["sha256"]:
+        chain, have = [], record["sha256"]
+        for note, step, tool in steps:
+            if note and note.get("replaced_sha256") == have and note.get("sha256"):
+                chain.append((note, step, tool))
+                have = note["sha256"]
+        if not chain or have != sha:
             return False
-        record.setdefault("processing", []).append(
-            {"operation": "retouch", "tool": "studio.stills accept", "input_path": note["replaced"],
-             "input_sha256": record["sha256"], "output_path": record["path"], "output_sha256": sha,
-             "retouch": note.get("retouch")})
-        record.update(sha256=sha, media=probe(self.work / record["path"], "image"))
+        for note, step, tool in chain:
+            detail = {"retouch": note.get("retouch")} if step == "retouch" else \
+                {"gaps": len(note.get("gaps") or [])} if step == "mend" else \
+                {k: note.get(k) for k in ("endpoint", "model", "request_id", "price_usd")}
+            record.setdefault("processing", []).append(
+                {"operation": step, "tool": tool, "input_path": note["replaced"], "input_sha256": note["replaced_sha256"],
+                 "output_path": record["path"], "output_sha256": note["sha256"], **detail})
+        record.update(sha256=sha, media=probe(self.work / record["path"], request.capability))
         return True
 
     def _evidence(self, request: AssetRequest, record: dict | None, fingerprint: str) -> str | None:
@@ -868,7 +885,7 @@ class Journal:
         for key, relative in self.plan.sources.items():
             if (self.work / relative).is_file():
                 assets[key] = {"id": key, "path": relative, "sha256": self.hashes.of(relative),
-                               "media": {"mime_type": "audio/wav"}}
+                               "media": {"mime_type": SOURCE_MIME.get(Path(relative).suffix.lower(), "audio/wav")}}
         for request in self.plan.requests:
             rid, relative = request.id, self.plan.slots[request.id]
             route = self.plan.routes[request.route]

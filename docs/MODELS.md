@@ -29,6 +29,7 @@ repository.** Everything below was exercised against recorded answers and real m
 | Clips | `local:studio-2.5d` | `studio.depth`, `flow`, `face`, `motion` | the shot's key frames; a close-up that speaks follows the selected recording | CPU time |
 | | `gemini:gemini-omni-1.2-flash` | api | one starting picture; 3 to 15 s; no voice recording | $0.0695 a second (720p) |
 | | `fal:seedance-2.5` | api | a first frame and, where the shot has one, a last frame; 4 to 30 s; no voice recording | $0.473 a second (720p) |
+| | `fal:seedance-2.5-1080p` | api | the same at 1080p, for fine detail that 720p leaves still | $1.164 a second |
 | | `fal:seedance-2.5-reference` | api | reference pictures and a timed voice guide; 4 to 30 s | none known: quote one |
 | | `runway:seedance-2.5` | agent | reference pictures and reference audio; 4 to 30 s | Runway credits, none known |
 | Voices | `local:qwen3-tts-customvoice` | `studio.voice` | | CPU time |
@@ -100,7 +101,9 @@ part of it. One is what the route costs. The other is how long a clip or cue has
 can be trimmed without anything being made again. Instead every take is measured against the cut when it is
 accepted and whenever its state is looked at (`unfit` when it no longer covers its place). A length is said when a
 request is sent: the seconds a clip is asked for, and, for a music route that takes its length in words, the
-sentence "About N seconds long." after the prompt.
+sentence "About N seconds long." after the prompt. Where a clip's first frames jump from the key frame to the
+model's own picture, the shot's `clip_in` (a number of frames) makes the edit start the clip that many frames in;
+like a trim, it belongs to the cut, not to the request.
 
 ## Commands
 
@@ -366,6 +369,23 @@ wants building again.
 has now, a file already taken for an earlier form of its request). `--force --only <id>` takes it all the same and
 writes what spoke against it into the record (`taken_despite`). A correction taken over with `studio.stills accept`
 is the same request's frame with its correction on record. The end credits name the models the film chose.
+
+Two steps work on a clip after it is written into `clips/`, each keeping the clip it replaces in `clips/old/` and
+writing a note the journal follows (the clip's processing in `accepted.json`):
+
+- `studio.mend` fills the frames a provider dropped (notes in `clips/mended.json`).
+- `studio.restore` sends the clip, after any mend, to a detail-restoring upscaler (fal's Topaz "Starlight Precise
+  2.5" at factor 1, about $0.02 a second) and takes the result only if it has the same frames at the same rate
+  (notes in `clips/restored.json`). Clips come back from the clip routes at 1280x720; restored, they keep the
+  picture and the motion with the detail of the key frame. `--dry-run` lists what it would send.
+
+```bash
+python -m studio.restore films/tianmu --only A07 C04
+```
+
+A shot can also carry `flip` (its clip mirrored left to right in the edit, to keep the screen direction of the
+scene) and `fix_sheet` (its retouch is a correction of his face: the request carries his reference sheet after the
+frame, a look's name or `true` for the default one).
 
 ## Money
 

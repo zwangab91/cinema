@@ -99,7 +99,7 @@ file is made from it, or by a model, or records what was sent:
 | `site/edits.json` | the site's notes, picks and asks | the site | the runner, the site |
 
 What is sent to the models: a key frame's prompt is the key-frame lead (`LEAD`, then `REF_LEAD` in shots drawn from a
-sheet), the shot's picture text, its grade's words (`GRADES`) and the tail (`TAIL`) (`studio/stills.py`); a clip's is
+sheet, or the shot's own `ref_lead`, e.g. when he is seen from behind and another face is in view; a shot that names one of film.py's `LIBAI_SHEETS` in its `sheet` is drawn from that other look of his, `stills/REF_libai_<look>.png`, his sheet made again with that one thing changed, e.g. bareheaded in a dream), the shot's picture text, its grade's words (`GRADES`) and the tail (`TAIL`) (`studio/stills.py`); a clip's is
 film.py's `STYLE_VIDEO`, the motion text, the camera and the sound (`studio.cli.video_prompt`). film.py's
 `STYLE_STILL`, `LIBAI_FAR` and `NEGATIVE` are kept as descriptions; no step sends them, and 02 Cast & Look says so.
 This table is also in the site (Files, and each step's **How this step is made**: `studio/ui/src/work/files.ts`).

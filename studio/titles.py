@@ -112,13 +112,14 @@ def blend(frame, lay, alpha=1.0):
 
 
 # ------------------------------------------------------------ the pieces
-def subtitle(zh, en):
-    """A line of the poem (or dialogue) with its translation, bottom centre."""
+def subtitle(zh, en, top=False):
+    """A line of the poem (or dialogue) with its translation, bottom centre (top centre where the shot's action is at
+    the bottom of the frame)."""
     rows = [line(zh, "zh_b", 56, IVORY, tracking=8, max_width=1640)]
     if en:
         rows.append(line(en, "en_i", 38, PAPER, tracking=0.6, max_width=1700))
-    img = backed(stack(rows, gap=6))
-    return layer(img, (W - img.width) // 2, H - 58 - img.height + 28)
+    img = backed(stack(rows, gap=6), scrim=0.46)
+    return layer(img, (W - img.width) // 2, 58 - 28 if top else H - 58 - img.height + 28)
 
 
 def card(zh, en):
@@ -130,6 +131,16 @@ def card(zh, en):
     return layer(img, (W - img.width) // 2, H - 70 - img.height + 28)
 
 
+def slate(zh, en):
+    """A card on black between two scenes ("两年后　东鲁"): the card's lines, larger, in the middle of the frame, so it
+    reads as a card and not as a stray subtitle."""
+    z = line(zh, "zh", 64, IVORY, tracking=18, max_width=1640)
+    e = line(en, "en_m", 38, PAPER, tracking=2.4, max_width=1640)
+    rule = Image.new("RGBA", (180, 2), GOLD + (230,))
+    img = stack([z, rule, e], gap=18)
+    return layer(img, (W - img.width) // 2, (H - img.height) // 2)
+
+
 def gloss(zh, en):
     """A classroom note on a classical term, top left."""
     zrows = [line(t, "zh", 33, IVORY, tracking=3) for t in zh.split("　")]
@@ -138,7 +149,7 @@ def gloss(zh, en):
     img = Image.new("RGBA", (body.width + 26, body.height), (0, 0, 0, 0))
     ImageDraw.Draw(img).rectangle((0, 8, 3, body.height - 8), fill=GOLD + (235,))
     img.alpha_composite(body, (26, 0))
-    img = backed(img, shadow=0.7, blur=6)
+    img = backed(img, shadow=0.8, blur=6, scrim=0.5)
     return layer(img, 96 - 28, 84 - 28)
 
 
@@ -146,7 +157,8 @@ def act_header(zh, en):
     """Chapter marker, top right."""
     z = line(zh, "zh", 38, IVORY, tracking=10)
     e = line(en, "caps", 27, PAPER, tracking=3.5)
-    img = backed(stack([z, e], gap=6, align="right"), shadow=0.7, blur=6)
+    # a darker haze than a subtitle's: the chapter mark often lands on bright sky or busy branches
+    img = backed(stack([z, e], gap=6, align="right"), shadow=0.9, blur=6, scrim=0.62)
     return layer(img, W - 96 - img.width + 28, 80 - 28)
 
 

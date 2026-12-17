@@ -14,6 +14,7 @@ ranks whatever takes are there, whoever made them.
 """
 import argparse
 import json
+import os
 import shutil
 import time
 
@@ -82,8 +83,18 @@ def gen(film, only=None, seeds=(1,), model=None, steps=8, force=False, threads=4
                      bpm=c["bpm"], keyscale=c.get("key", film.KEY), timesignature="4",
                      generator=torch.Generator().manual_seed(1000 * seed + int(c["id"][1:])))
         a = r.audios[0].float().cpu().numpy().T
-        sf.write(out / f"{c['id']}_s{seed}.wav", a, pipe.sample_rate, subtype="PCM_24")
+        tmp = out / f".{c['id']}_s{seed}.tmp.wav"
+        sf.write(tmp, a, pipe.sample_rate, subtype="PCM_24")
+        os.replace(tmp, out / f"{c['id']}_s{seed}.wav")
         print(f"{c['id']} seed {seed}: {a.shape[0] / pipe.sample_rate:.0f}s of music in {time.time() - t:.0f}s  peak {np.abs(a).max():.2f}", flush=True)
+
+
+def put(src, dst):
+    """Copy a take into place as a new file (written beside it, then renamed): a cue and the take it came from may
+    share one file on disk, and copying over that file in place would change the take too."""
+    tmp = dst.with_name(f".{dst.name}.tmp")
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, dst)
 
 
 def stats(x, sr):
@@ -126,7 +137,7 @@ def choose(film):
         if not src.is_file():
             print(f"{cue}: the chosen take {take} is not in score/takes", flush=True)
             continue
-        shutil.copyfile(src, wd / f"{cue}.wav")
+        put(src, wd / f"{cue}.wav")
         report[cue] = order(report.get(cue) or [], take)
     (wd / "score.json").write_text(json.dumps(report, indent=1))
     return report
@@ -190,10 +201,10 @@ def pick(film, threads=3):
             continue
         rows.sort(key=lambda r: -r["score"])
         rows = order(rows, chosen.get(c["id"]) if (wd / "takes" / chosen.get(c["id"], "-")).is_file() else None)
-        shutil.copyfile(wd / "takes" / rows[0]["take"], wd / f"{c['id']}.wav")
+        put(wd / "takes" / rows[0]["take"], wd / f"{c['id']}.wav")
         report[c["id"]] = rows
         for r in rows:
-            print(c["id"], "*" if r is rows[0] else " ", r["take"], {k: r[k] for k in ("score", "chinese", "hears", "off_style", "worst", "sung_max", "cue_fit", "mood", "feels", "rms_db")}, flush=True)
+            print(c["id"], "*" if r is rows[0] else " ", r["take"], {k: r.get(k) for k in ("score", "chinese", "hears", "off_style", "worst", "sung_max", "cue_fit", "mood", "feels", "rms_db")}, flush=True)
     (wd / "score.json").write_text(json.dumps(report, indent=1))
     return report
 

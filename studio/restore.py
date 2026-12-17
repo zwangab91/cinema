@@ -1,0 +1,139 @@
+"""Restore the detail of clips that came back soft, with a video restoration model on fal.
+
+Image-to-video providers hand over 720p clips, and some keep little of their key frame's fine detail: measured
+against its own key frame, a Seedance 2.5 clip keeps about half of what a Gemini Omni clip keeps. The edit scales
+every clip to 1080p, so a soft clip stays soft. `restore` sends the clip in place (clips/<id>.mp4, after any mend)
+to a restoration model at the same size, frame count and rate, and takes back the same shot with its detail
+restored: the picture, the motion and the timing are unchanged.
+
+    python -m studio.restore films/tianmu --only A07 C04 [--model "Starlight Precise 2.5"] [--dry-run]
+
+The clip it replaced is kept as clips/old/<id>.<n>.mp4 and the step is noted in clips/restored.json (endpoint, model,
+fal's request id, seconds and price), which the journal reads to take the restored clip as the accepted one
+(studio.journal). A clip whose note says it is the file in place is left alone; a clip retaken since is restored
+again. The fal key is FAL_KEY. Price: $0.02 a second of output up to 1080p (fal's Topaz video upscale, by its page).
+Runs on different shots may go side by side: each note is added under a lock to the notes as they stand.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import subprocess
+import time
+from pathlib import Path
+
+from . import load_film, work_dir
+
+ENDPOINT = "fal-ai/topaz/upscale/video"
+MODEL = "Starlight Precise 2.5"      # Topaz's diffusion restorer: the sharpest of those tried, steady frame to frame
+PRICE_PER_SECOND = 0.02              # fal's price for output from 720p up to 1080p
+
+
+def _sha(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _probe(path) -> dict:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets", "-show_entries",
+                          "stream=width,height,r_frame_rate,nb_read_packets", "-show_entries", "format=duration",
+                          "-of", "json", str(path)], capture_output=True, text=True, check=True).stdout
+    data = json.loads(out)
+    s = data["streams"][0]
+    return {"width": int(s["width"]), "height": int(s["height"]), "fps": s["r_frame_rate"],
+            "frames": int(s["nb_read_packets"]), "seconds": float(data["format"]["duration"])}
+
+
+def notes(work) -> dict:
+    """{shot id: note} of every clip restored in this work folder (clips/restored.json)."""
+    p = Path(work) / "clips" / "restored.json"
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def _restore(fal, src: Path, model: str, log) -> tuple[bytes, dict]:
+    ticket = fal.ticket(fal.submit(ENDPOINT, {"video_url": fal.upload(src.read_bytes(), "video/mp4"), "model": model,
+                                              "upscale_factor": 1, "H264_output": True}))
+    log(f"  fal request {ticket['request_id']}")
+    for _ in range(720):
+        result = fal.wait(ticket)
+        if result is not None:
+            break
+        time.sleep(10)
+    else:
+        raise TimeoutError(f"not finished after two hours: fal request {ticket['request_id']}")
+    raw, _ = fal.download(result["video"]["url"])
+    return raw, {"request_id": ticket["request_id"]}
+
+
+def run(film, only=None, model=MODEL, dry_run=False, log=print, fal=None) -> dict:
+    """Restore the named shots' clips (all of them if only is None). Returns {shot id: note} of what it restored."""
+    wd = work_dir(film.SLUG)
+    clips, done = wd / "clips", notes(wd)
+    restored = {}
+    if not dry_run and fal is None:
+        from .providers import Fal
+        fal = Fal()
+    for s in film.all_shots():
+        sid = s["id"]
+        p = clips / f"{sid}.mp4"
+        if (only and sid not in only) or not p.exists():
+            continue
+        if sid in done and done[sid].get("sha256") == _sha(p):
+            log(f"{sid}: restored already")
+            continue
+        before = _probe(p)
+        log(f"{sid}: {before['frames']} frames, {before['seconds']:.2f} s, about ${before['seconds'] * PRICE_PER_SECOND:.2f}")
+        if dry_run:
+            restored[sid] = {"seconds": before["seconds"]}
+            continue
+        raw, job = _restore(fal, p, model, log)
+        tmp = clips / f".{sid}.restore.mp4"
+        tmp.write_bytes(raw)
+        after = _probe(tmp)
+        if (after["frames"], after["fps"]) != (before["frames"], before["fps"]):
+            tmp.unlink()
+            log(f"{sid}: came back with {after['frames']} frames at {after['fps']} (was {before['frames']} at "
+                f"{before['fps']}); not taken")
+            continue
+        (clips / "old").mkdir(exist_ok=True)
+        k = 1
+        while (clips / "old" / f"{sid}.{k}.mp4").exists():
+            k += 1
+        old = clips / "old" / f"{sid}.{k}.mp4"
+        sha_before = _sha(p)
+        p.rename(old)
+        tmp.rename(p)
+        note = {"replaced": f"clips/old/{old.name}", "replaced_sha256": sha_before, "sha256": _sha(p),
+                "endpoint": ENDPOINT, "model": model, "upscale_factor": 1, **job, "frames": after["frames"],
+                "seconds": round(before["seconds"], 3), "price_usd": round(before["seconds"] * PRICE_PER_SECOND, 4)}
+        # read the notes again under a lock before adding this one: another run may have restored other clips since
+        with open(clips / ".restored.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            done = notes(wd)
+            if sid in done:   # a restore of an earlier clip of this shot (the clip has been retaken since)
+                note["earlier_clip"] = done[sid]
+            done[sid] = restored[sid] = note
+            tmp_notes = clips / ".restored.json.tmp"
+            tmp_notes.write_text(json.dumps(done, indent=1) + "\n")
+            tmp_notes.replace(clips / "restored.json")
+        log(f"{sid}: restored ({after['width']}x{after['height']}, {after['frames']} frames; was kept as {note['replaced']})")
+    return restored
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("film")
+    ap.add_argument("--only", nargs="*")
+    ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--dry-run", action="store_true", help="say what it would restore and its price; change nothing")
+    a = ap.parse_args(argv)
+    run(load_film(a.film), a.only, a.model, a.dry_run)
+
+
+if __name__ == "__main__":
+    main()

@@ -209,11 +209,11 @@ which also stands in for any recording that has not been downloaded.
 | `birds_far` | Birds_Outside_2_SR.wav | Cribbler | https://freesound.org/s/427435/ | CC0 1.0 |
 | `rooster` | 161229-Four-Rooster-Calls-Bali.mp3 | Oxlaey | https://freesound.org/s/371881/ | CC0 1.0 |
 | `gong_wuhan` | Chinese Gong, finish Session 2014-06-10-29,143 | the_very_Real_Horst | https://freesound.org/s/240382/ | CC0 1.0 |
-| `gong_small` | Gong.wav | airtaxi | https://freesound.org/s/76886/ | CC0 1.0 |
-| `bell_bowl` | tibetan  ball.wav | Daphne_in_Wonderland | https://freesound.org/s/127167/ | CC0 1.0 |
+| `bell_funeral` | funeral bell-cloche funèbre.wav | aoristos | https://freesound.org/s/329324/ | CC0 1.0 |
 | `chime` | Single chime | LloydEvans09 | https://freesound.org/s/185822/ | CC0 1.0 |
 | `saucers` | Two Saucers 170504_1507.wav | megashroom | https://freesound.org/s/391496/ | CC0 1.0 |
 | `steps_stone` | Walking down the mountain river (steps stones) | DallasBass | https://freesound.org/s/258004/ | CC0 1.0 |
+| `door_heavy` | Heavy_wooden_door_close_mansion.wav | elliottmoo | https://freesound.org/s/367221/ | CC0 1.0 |
 | `lion` | lion_growls.wav | stratcat322 | https://freesound.org/s/270383/ | CC0 1.0 |
 | `dragon` | dragonroar.wav | juryduty | https://freesound.org/s/185069/ | CC0 1.0 |
 | `timpani` | timp64_D#_p5.flac | spt3125 | https://freesound.org/s/24825/ | CC0 1.0 |

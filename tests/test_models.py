@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import dataclasses
+import hashlib
 import http.client
 import io
 import json
@@ -278,7 +279,7 @@ class Studio(unittest.TestCase):
 class Catalog(unittest.TestCase):
     def test_the_routes(self):
         cat = routes.catalog()
-        self.assertEqual(len(cat), 20)
+        self.assertEqual(len(cat), 21)
         self.assertFalse([n for n in cat if n.startswith("chatgpt")])
         for capability, name in routes.DEFAULTS.items():
             self.assertTrue(cat[name].local and cat[name].capability == capability)
@@ -299,6 +300,7 @@ class Catalog(unittest.TestCase):
         self.assertIsNone(routes.resolve("runway:lyria-3-pro", "music").estimate())
         self.assertEqual(routes.resolve("gemini:gemini-omni-1.2-flash", "video").estimate(8), round(0.069504 * 8, 6))
         self.assertEqual(routes.resolve("fal:gpt-image-2.6", "image").estimate(0, 2), 0.076)
+        self.assertEqual(routes.resolve("fal:seedance-2.5-1080p", "video").estimate(14), round(1.164 * 14, 6))
 
     def test_a_price_is_not_part_of_what_a_route_makes(self):
         route = routes.resolve("fal:seedance-2.5", "video")
@@ -490,6 +492,72 @@ class Asked(Studio):
                 self.plan()
             self.assertIn(needle, str(caught.exception))
 
+    def test_the_leads_sheet_can_be_made_from_a_picture_the_maker_gives(self):
+        self.film.LIBAI_PICTURE = "cast/libai.png"
+        self.film.REF_PROMPT = "The man in the reference painting as a real actor: {who}. Front, three-quarter, profile."
+        plan = self.plan()
+        sheet = plan.request("image:REF_libai")
+        self.assertEqual(sheet.references, ("image:PICTURE_libai",))
+        self.assertEqual(sheet.prompt, self.film.REF_PROMPT.format(who=self.film.LIBAI))
+        self.assertEqual(plan.sources["image:PICTURE_libai"], "cast/libai.png")
+        self.assertEqual(plan.request("image:A02").references, ("image:REF_libai",))
+        self.assertNotIn("image:PICTURE_libai", {r.id for r in plan.requests})    # given, never made
+
+    def test_a_key_frame_can_be_drawn_from_other_key_frames_and_in_the_films_own_words(self):
+        """The same mountain or animal in two shots: the second shot's frame is made with the first as a reference, and
+        waits for it. A film may word its own prompt opening, closing and grade lines."""
+        self.film.SHOTS["act1"][5]["refs"] = ["A01"]           # A06: the place first seen in A01
+        self.film.STILL_LEAD, self.film.STILL_TAIL = "A real photograph.", "No text."
+        self.film.GRADE_LINES = {self.film.SHOTS["act1"][5]["grade"]: "Grey morning light."}
+        plan = self.plan()
+        a06 = plan.request("image:A06")
+        self.assertEqual(a06.references[-1], "image:A01")
+        self.assertTrue(a06.prompt.startswith("A real photograph.") and a06.prompt.endswith("Grey morning light. No text."))
+        ids = [r.id for r in plan.requests]
+        self.assertLess(ids.index("image:A01"), ids.index("image:A06"))
+        self.allow(prompts={"image:A06": "fog over the ridge"})        # a retake's text is wrapped in the same words
+        self.assertEqual(self.plan().request("image:A06").prompt, "A real photograph. Fog over the ridge. Grey morning light. No text.")
+
+    def test_a_shot_seen_over_his_shoulder_says_which_man_is_the_reference(self):
+        """The default lead says the man in the scene is the reference's man. When he is seen only from behind and someone
+        else's face is the one in view, the shot words it itself, so the other face is not drawn as his."""
+        shot = dict(self.film.SHOTS["act1"][1], libai=True)
+        self.assertIn(stills.REF_LEAD.strip(), stills.prompt_for(self.film, shot))
+        shot["ref_lead"] = "Li Bai, seen from behind, is the man in the reference image; every other man looks nothing like him."
+        made = stills.prompt_for(self.film, shot)
+        self.assertIn(shot["ref_lead"], made)
+        self.assertNotIn(stills.REF_LEAD.strip(), made)
+
+    def test_the_lead_can_have_another_look_and_a_shot_names_the_one_it_is_drawn_from(self):
+        """Bareheaded in a dream, hatted at court: the other look is his sheet made again with that one thing changed, and a
+        shot that names it is drawn from it (its key frame, and its clip where the clip route takes a sheet)."""
+        self.film.LIBAI_SHEETS = {"dream": "he wears no hat: his hair is tied up in a topknot with a wooden pin"}
+        a02 = next(s for act in self.film.SHOTS.values() for s in act if s["id"] == "A02")
+        a02["sheet"] = "dream"
+        self.choose(clip_model="fal:seedance-2.5-reference")
+        plan = self.plan()
+        sheet = plan.request("image:REF_libai_dream")
+        self.assertEqual((sheet.references, sheet.settings["aspect_ratio"]), (("image:REF_libai",), "1:1"))
+        self.assertEqual(sheet.prompt, stills.SHEET_LEAD + "He wears no hat: his hair is tied up in a topknot with a wooden "
+                                       "pin. " + stills.SHEET_TAIL)
+        self.assertEqual(plan.slots["image:REF_libai_dream"], "stills/REF_libai_dream.png")
+        self.assertEqual(plan.request("image:A02").references, ("image:REF_libai_dream",))
+        self.assertIn("image:REF_libai_dream", plan.request("video:A02").references)
+        others = [s["id"] for s in self.film.all_shots() if s.get("libai") and s["id"] != "A02" and s["still"]]
+        self.assertTrue(others)
+        for sid in others:
+            self.assertEqual(plan.request(f"image:{sid}").references[0], "image:REF_libai")
+        ids = [r.id for r in plan.requests]
+        self.assertLess(ids.index("image:REF_libai"), ids.index("image:REF_libai_dream"))
+        self.assertLess(ids.index("image:REF_libai_dream"), ids.index("image:A02"))
+        wrap = planning._still_wrap(self.film, "REF_libai_dream", None)
+        self.assertEqual(wrap(self.film.LIBAI_SHEETS["dream"]), sheet.prompt)
+        self.assertEqual(wrap(sheet.prompt), sheet.prompt)
+        a02["sheet"] = "storm"
+        with self.assertRaises(FilmError) as caught:
+            self.plan()
+        self.assertIn("image:REF_libai_storm", str(caught.exception))
+
     def test_a_character_gets_a_sheet_and_the_shots_it_is_tagged_in_are_drawn_from_it(self):
         self.allow(cast={"friend": {"prompt": "a scholar in a grey robe", "shots": ["A01", "A04"]},
                          "libai": {"prompt": "an older poet, white-haired", "shots": ["A05"]}})
@@ -608,6 +676,25 @@ class Local(Studio):
         self.put("clips/A06.mp4", clip(18))          # too long is as wrong: the step paces its moves to the shot
         self.do("adopt")
         self.assertEqual(self.states()["video:A06"], "unfit")
+
+    def test_a_mended_clip_is_still_the_accepted_one(self):
+        # studio.mend gives a clip back the frame its provider dropped once a second: the journal takes it as the
+        # accepted clip corrected, with the step in its record, not as a file replaced behind its back
+        self.local()
+        before = self.saved("accepted.json")["video:A01"]["sha256"]
+        (self.work / "clips" / "old").mkdir(exist_ok=True)
+        shutil.copyfile(self.work / "clips/A01.mp4", self.work / "clips/old/A01.1.mp4")
+        self.put("clips/A01.mp4", clip(5, look="smptebars"))
+        self.assertEqual(self.states()["video:A01"], "changed")             # not yet noted as a mend
+        after = hashlib.sha256((self.work / "clips/A01.mp4").read_bytes()).hexdigest()
+        self.put("clips/mended.json", json.dumps({"A01": {"replaced": "clips/old/A01.1.mp4", "replaced_sha256": before,
+                                                          "sha256": after, "gaps": [11, 35, 59, 83, 107]}}))
+        self.assertEqual(self.states()["video:A01"], "accepted")
+        record = self.saved("accepted.json")["video:A01"]
+        self.assertEqual(record["sha256"], after)
+        self.assertEqual(record["processing"][-1], {"operation": "mend", "tool": "studio.mend",
+                                                    "input_path": "clips/old/A01.1.mp4", "input_sha256": before,
+                                                    "output_path": "clips/A01.mp4", "output_sha256": after, "gaps": 5})
 
     def test_what_the_records_speak_against_is_not_adopted_unasked(self):
         self.put("stills/A01.png", picture("A01"))
@@ -3827,7 +3914,7 @@ class Merging(unittest.TestCase):
 class CommandLine(Studio):
     def test_reading_commands(self):
         code, listed, _ = self.call("routes")
-        self.assertEqual((code, len(listed)), (0, 20))
+        self.assertEqual((code, len(listed)), (0, 21))
         self.assertEqual({r["capability"] for r in listed}, set(routes.CAPABILITIES))
         code, plan, _ = self.call("plan", self.film_dir, "--items")
         self.assertEqual((code, plan["requests"], len(plan["items"]), plan["totals"]), (0, 20, 20, {}))

@@ -399,16 +399,23 @@ def cast(rec: dict, source: str | None, shots_out: list, lines: list, jinfo: dic
                 earlier.append({"key": k, "url": F.media_link(e["object"]), "bytes": int(e.get("bytes") or 0),
                                 "frame": f"REF_{cid}"})
         used = users.get(cid)
-        own = {sid for sid, kw in flags.items() if kw.get("libai")} if cid == "libai" else set()
-        if used is None and cid == "libai":
+        # film.py's own: Li Bai's shots are drawn from his sheet, or from the other look one names (LIBAI_SHEETS)
+        look = cid[len("libai_"):] if cid.startswith("libai_") else None
+        own = {sid for sid, kw in flags.items() if kw.get("libai") and kw.get("sheet") == look} \
+            if cid == "libai" or look else set()
+        if used is None and (cid == "libai" or look):
             used = own
         # the shots whose key frames are drawn from the sheet in this version: PRODUCTION cast (production.json, where
         # the site's runs put them), and for Li Bai also the shots film.py draws from his (taggedByFilm, which the
         # site cannot untag)
         given = {s for s in (tags.get(cid) or {}).get("shots") or [] if isinstance(s, str)}
         tagged = [s for s in shot_ids if s in given | own] + sorted((given | own) - set(shot_ids))
-        description = (tags.get(cid) or {}).get("prompt") or (F.literal(source, "LIBAI") if cid == "libai" else None)
-        out.append({"id": cid, "name": "Li Bai" if cid == "libai" else cid.replace("_", " ").capitalize(),
+        looks = F.literal(source, "LIBAI_SHEETS") if look else None
+        description = (tags.get(cid) or {}).get("prompt") or (F.literal(source, "LIBAI") if cid == "libai" else None) \
+            or (looks.get(look) if isinstance(looks, dict) and isinstance(looks.get(look), str) else None)
+        name = "Li Bai" if cid == "libai" else f"Li Bai ({look.replace('_', ' ')})" if look else \
+            cid.replace("_", " ").capitalize()
+        out.append({"id": cid, "name": name,
                     "description": description, "sheet": sheet, "sheets": earlier,
                     "shots": [s for s in shot_ids if s in (used or set())],
                     "tagged": tagged, "taggedByFilm": [s for s in shot_ids if s in own],

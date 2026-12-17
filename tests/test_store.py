@@ -259,6 +259,19 @@ class StoreTest(Base):
     def names(self, prefix=""):
         return sorted(n for n in self.fake.objects if n.startswith(prefix))
 
+    def test_a_film_saved_under_another_id_keeps_its_cut(self):
+        # the edit names the cut after the film's SLUG; the save looked for out/<bucket id>.mp4 and left it out
+        write(self.film_dir, "film.py", "TITLE = '梦'\nSLUG = 'demo'\n")
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out):
+            self.assertEqual(S.main(["save", "experiments/demo_full_model-x", "--what", "a cut", "--film-dir",
+                                     self.film_dir, "--work", self.work], store=self.st), 0)
+        rec = self.st.record("experiments", "demo_full_model-x")
+        self.assertEqual(sorted(rec["renders"]), ["mix/mix.wav", "mix/vo.wav", "out/demo.mp4"])
+        self.assertIn("not saved: out/Demo_1080p.mp4", out.getvalue())  # said, not left out unseen
+        self.assertNotIn("demo_picture", out.getvalue())
+        self.assertEqual(S.film_slug(self.tmp.name, "fallback"), "fallback")  # no film.py: the id
+
     def test_plan_sorts_the_work_folder(self):
         p = self.plan()
         self.assertEqual(sorted(p.records), ["film/film.py", "film/screenplay.md", "film/shots.json",
@@ -298,6 +311,37 @@ class StoreTest(Base):
         self.assertEqual(sorted(set(p.files) - set(before.files)), sorted("media/" + rel for rel in files))
         self.assertEqual(sorted({r for r, _ in p.scratch} - {r for r, _ in before.scratch}), sorted(scratch))
         self.assertEqual(p.renders, before.renders)
+
+    def test_what_was_done_to_clips_and_the_cast_are_kept(self):
+        """The mend's and the restore's notes are records (the journal reads them to accept the clip), and a handoff's
+        own folder, voice lines set aside, imported frames, the cast's pictures and mouth curves are files: none of
+        them is scratch. Each scratch file a save passes over is named."""
+        before = self.plan()
+        records = {"clips/mended.json": '{"F04": {"gaps": [11]}}', "clips/restored.json": '{"A07": {"model": "x"}}'}
+        files = {"journal/handoffs/lipsync/P07_sync.mp4": blob("sync", 300),
+                 "journal/handoffs/stills/C04_edit.png": blob("edit", 200),
+                 "voice/parts/old/friend.r7.wav": blob("line before", 250), "stills/imported/D09_f143.png": blob("f", 90),
+                 "cast/libai.png": blob("the cast's picture", 400), "clips/P08.lips.npy": blob("mouth", 80)}
+        for rel, data in {**records, **files, "clips/.restored.json.tmp": "half"}.items():
+            write(self.work, rel, data)
+        p = self.plan()
+        self.assertEqual(sorted(set(p.records) - set(before.records)), sorted(records))
+        self.assertEqual(sorted(set(p.files) - set(before.files)), sorted("media/" + rel for rel in files))
+        self.assertEqual({r for r, _ in p.scratch}, {r for r, _ in before.scratch})
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out):
+            self.assertEqual(S.main(["save", "films/demo", "--what", "kept", "--film-dir", self.film_dir, "--work",
+                                     self.work], store=self.st), 0)
+        for rel in self.scratch:
+            if rel in S.TEMP or "demo_picture" in rel:
+                self.assertNotIn(rel, out.getvalue())  # the edit's and the mix's own intermediates
+            else:
+                self.assertIn(f"not saved: {rel}", out.getvalue())
+        back = os.path.join(self.tmp.name, "back")
+        self.st.pull("films", "demo", back)
+        for rel, data in {**records, **files}.items():
+            with open(os.path.join(back, rel), "rb") as f:
+                self.assertEqual(f.read(), data.encode() if isinstance(data, str) else data, rel)
 
     def test_notes_are_records_and_their_pictures_are_files(self):
         """notes/: what changed and why, and the prompts as sent, readable beside the version; pictures kept as files."""

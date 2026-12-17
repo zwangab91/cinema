@@ -126,6 +126,20 @@ evidence_date = "2026-12-09"
 evidence_source = "StoryVid estimate at 720p; fal's queue schema read 2026-12-13: image_url is the first frame, end_image_url an optional last one"
 transport = { endpoint = "bytedance/seedance-2.5/us/image-to-video", frame = "image_url", end_frame = "end_image_url", frames = "first_last", duration = "text", args = { resolution = "720p", generate_audio = false } }
 
+[routes."fal:seedance-2.5-1080p"]
+capability = "video"
+execution = "api"
+native_model = "seedance-2.5"
+unit = "fal_usd"
+max_refs = 2
+min_seconds = 4
+max_seconds = 30
+per_second = 1.164
+credit = "Seedance 2.5"
+evidence_date = "2026-12-16"
+evidence_source = "fal's model page read 2026-12-16: about $1.164 a second at 1080p ($0.473 at 720p); the queue schema offers 480p, 720p, 1080p and 4k. For shots whose fine detail (thin waterfalls, far figures) 720p leaves still"
+transport = { endpoint = "bytedance/seedance-2.5/us/image-to-video", frame = "image_url", end_frame = "end_image_url", frames = "first_last", duration = "text", args = { resolution = "1080p", generate_audio = false } }
+
 [routes."fal:seedance-2.5-reference"]
 capability = "video"
 execution = "api"
