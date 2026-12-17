@@ -389,11 +389,51 @@ time evidence and evidence crops. The main session verifies every claim before a
   There may be more failures patterns than the ones I surfaced. I only did a quick check. Don't subsample the frames!
   Watch the whole thing / every frame! And use your reasoning capability to try to find anything that does not make
   sense and fix them!” [O121] (09:04 UTC).
-- **Brief:** 12 check dimensions (exact list unclear; `audit/BRIEF.md` in the review record settles it). The reported
-  issues cover identity; headwear and costume; period (glass, Ming/Qing furniture, a radio mast); hidden cuts and
-  dissolves; morphing and physics; picture against the line; continuity of set, light and props; doubled or replayed
-  pictures; lip sync; captions; sound; AI-looking extras. Output `issues.json`, severity blocker/major/minor, new or
-  known. `known.md` lists known issues, the owner's notes included, so reviewers confirm them and look beyond.
+- **Brief** (`audit/BRIEF.md`, 8.7 KB, one for all nine): the film and its scenes in a few lines each; the lead's
+  intended look from the bible, with "flag every place where the poet differs from himself in other shots"; the
+  material (contact sheets of every frame, three stills per shot, `face_lineup.jpg`, `flags.json` and `check2.json`,
+  `known.md`, and the film itself, to "crop or enlarge … whenever a thumbnail is ambiguous"). The stance: "find ALL
+  problems in your part, including those of kinds nobody has named yet. Be sceptical and concrete. Do not praise."
+  It named twelve dimensions, each checked in every shot. The count after each is how many of the 273 issues
+  reviewers filed under it:
+
+    1. **Identity** (19): the same man as in his other shots (`face_lineup.jpg`); a face that changes within the shot
+       (turning, occlusion, blur, morph); the same for recurring secondary characters.
+    2. **Wardrobe, hair and props continuity** (29): headwear, hairpin, beard, robe colour and collar, belt and props;
+       counts of objects (two gourds, two suns, two moons, extra limbs, duplicate people).
+    3. **Physics and plausibility** (23): things floating or flying wrongly, wrong liquids, sliding people, scale or
+       perspective jumps, impossible camera moves, light direction that changes, shadows missing or wrong.
+    4. **AI artefacts** (32): hands and fingers, melting faces (small and background faces most of all), malformed
+       small figures, architecture that bends or merges, garbled text or seals, repeated textures, smears, morphing,
+       objects popping in or out, glowing ribbons or particles that look fake.
+    5. **Temporal glitches** (22): hidden cuts, jumps, flicker, freezes, loops, replays, sudden zooms, an action played
+       twice, a clip end that degrades.
+    6. **Transitions** (26): abrupt or illogical cuts and dissolves; action repeated across a cut; time of day,
+       weather, light, grade or screen direction that do not match the neighbouring shot; dissolves through odd frames.
+    7. **Realism and style** (12): anime, illustration, video-game or plastic-skin look; oversaturation; a grade that
+       differs from its neighbours.
+    8. **Era and culture** (31): anachronisms (glass, modern materials, Ming or Qing dress, a queue, Japanese or Korean
+       elements, wrong architecture); errors in court dress or ritual.
+    9. **Story sense** (51): the picture fits the line on screen and that moment of the poem, with the emotion each part
+       needs (a weary, disillusioned lead; the wonder of the dream; the dread of the storm; awe; desolation on waking;
+       quiet defiance); nothing senseless, out of place or over-dramatic; no staging repeated from elsewhere.
+    10. **Speaking shots** (10): the mouth moves, plausibly in sync, with natural acting; no frozen faces or bodies.
+    11. **On-screen text** (17): captions and cards readable, not over faces, no overlaps or typos, facts right.
+    12. **Framing** (1): important things cut off, awkward composition, soft upscaling, black bars appearing or
+       changing.
+
+    Sound was not one of the twelve. Its findings (the music dropping about 10 dB before each prologue line, for
+    example) were filed under Speaking shots, Story sense or Transitions, with `audit/audio.log` (the output of
+    `audio.py`) or the reviewers' own RMS measurements as evidence. Severity: "blocker = a viewer would immediately see
+    it is broken or AI-made; major = clearly wrong on a normal viewing; minor = noticed by a careful viewer." Output: a
+    JSON list of `{shot, frames, category (one of the 12), severity, what, why, evidence, known, fix, fix_detail}`,
+    where `fix` is one of re-edit, retime, new key frame, new clip, new key frame + new clip, caption or other. Then a
+    reply under 250 words: how much was reviewed, counts by severity, and the five most important new findings.
+    `known.md` held the owner's notes in 14 bullets, so reviewers confirmed them with frames and looked beyond. The 273
+    issues came back with 40 spellings of the twelve names ("9. Story sense", "9 story sense", "9"), and the merged
+    `issues_all.json` kept them as written, so counting by dimension needs a mapping first. Template C names its
+    dimensions and asks for them spelt exactly.
+
 - **Roles:** r1 P01–P08 + TITLE; r2 A01–A07; r3 A08–B07; r4 B08–C03; r5 C04–C10; r6 D01–D08; r7 D09–E07; r8 F01–F07 +
   credits; r9 continuity across the film.
 - **Splitting and launching (all three audits):** contiguous runs of whole scenes of about 7–9 shots, one reviewer
@@ -665,17 +705,35 @@ Watch EVERY frame: all <k> contact sheets (8x6, labelled with frame numbers), th
 you pull for anything doubtful. Machine flags (flags.json, the qc report, idscan.json, face_lineup.jpg, transcripts) are
 hints: confirm or dismiss each with frames.
 Re-check each earlier issue in <old_issues.json>: fixed | still | changed | n/a, with frames.
-Find new issues in these dimensions: identity and lookalikes; costume and headwear; period accuracy; hidden cuts,
-dissolves and replays; morphing and physics; dropped frames and stutter (including inserted frames that are off);
-picture vs line; set, light and prop continuity across shots of one scene (is it the same place? the same number of
-props?); screen direction (crossing the line); lip sync; captions; realism and taste (fake extras, pasted-on subjects,
-cartoon moves, wooden figures, oversaturation); AI-looking artefacts; sound (you cannot listen: judge it from the
-transcripts and measurements you are given, and say that you only measured; listening is Gemini's and the owner's).
+Find new issues in every shot, in each of these dimensions. Write the name before the colon in "dimension",
+spelt exactly as here:
+ identity: the lead and the recurring characters are the same people in every shot; no face changes within a shot
+   (turning, blur, morph); nobody else resembles the lead.
+ costume: headwear, hair, beard, robe, belt and props as the bible says; counts of objects (two suns, two gourds,
+   extra limbs, duplicate people).
+ period: no object, material, dress or building from a later age or another country.
+ cuts: hidden cuts, dissolves and replays; loops, freezes, sudden zooms; an action played twice; a clip end that
+   degrades.
+ stutter: dropped frames and stutter, including inserted frames that are off.
+ physics: morphing; things floating, flying or sliding wrongly; scale or perspective jumps; light direction; shadows.
+ artefacts: AI-looking hands, small or background faces, figures, architecture that bends, garbled text or seals,
+   objects popping in or out, fake glowing particles.
+ continuity: set, light, props, time of day, weather and grade across the shots of one scene and at each cut (is it
+   the same place? the same number of props?); screen direction (crossing the line).
+ story: the picture against the line on screen; the emotion the moment needs; nothing senseless or over-dramatic;
+   no staging repeated from elsewhere in the film.
+ speech: lip sync and acting on speaking shots; no frozen faces or bodies when someone speaks.
+ captions: readable, clear of faces, no overlaps or typos, facts right.
+ realism: fake extras, pasted-on subjects, cartoon moves, wooden figures, anime or plastic skin, oversaturation.
+ framing: important things cut off, awkward composition, soft upscaling, black bars.
+ sound: you cannot listen: judge it from the transcripts and measurements you are given, and say that you only
+   measured; listening is Gemini's and the owner's.
 Severity: blocker = anyone sees it on one viewing; major = a careful viewer notices; minor = only frame by frame.
 Something that "looks fake" is at least major.
 Read <known.md> first: confirm what is already flagged, and never count a decided choice as an error.
 Write <OUT>/<NAME>/issues.json: {"old":[{n, status, frames, note}], "new":[{id, shot, frames, seconds, severity
-blocker|major|minor, dimension, what, evidence, fix}]}. Report the five most important findings first.
+blocker|major|minor, dimension (a name from the list above), what, evidence, fix}]}. Report the five most important
+findings first.
 ```
 
 **`known.md` for Template C.** One file per audit, written by the lead before the reviewers start. Audit 1's version
@@ -724,6 +782,8 @@ a piece inside a line.
 17. **The checklist is code:** review the writers' `key_frame_checks` and `clip_checks` against the bible; record
     superseded checks.
 18. **Listening checks never cut inside a line,** and a reviewer who did not listen says so.
+19. **Give every reviewer the whole dimension list (Template C), and have each finding name one, spelt exactly.**
+    Audit 1 named twelve; its 273 findings came back with 40 spellings of them.
 
 ## What went wrong in Tianmu, and the fix
 
@@ -751,7 +811,9 @@ a piece inside a line.
 - Code: `studio/qc.py`, `studio/mend.py`, `studio/restore.py`, `studio/voicecheck.py`, `studio/score.py`,
   `tests/test_qc.py`.
 - Briefs, verdicts and evidence: audit 1 is only in `store://experiments/tianmu_retake_review@1/audit/` (BRIEF.md,
-  known.md, issues_all.json, agents r1–r9). Everything else is in version 5:
+  known.md, issues_all.json, audio.json, groups.json, agents r1–r9). Read one object with the store's own client,
+  which has the session's credentials (`gsutil` has none): `open_store()` in `studio/store.py`, then its bucket's
+  `read(<object name from "store show … --files">)`. Everything else is in version 5:
   `store://experiments/tianmu_retake_review@5/clip_round/review/` (eye/, kf_*, clipcheck*), `…@5/rounds_5_7/audit2/`
   and `audit3/`, and the checks in `…@5/rounds_5_7/fs/r6_checks/`, `r7_checks/` and `r7_fix/` (detail_scan.json,
   cutcheck, the restore logs).
