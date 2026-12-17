@@ -1,6 +1,6 @@
 # 18 · Cost and time
 
-> **Read this when** you plan a budget, ask the owner for approval, report spend for a round, or estimate how long a
+> **Read this when** you plan a budget, report spend for a round, or estimate how long a
 > film will take.
 
 **In short**:
@@ -12,10 +12,10 @@
 - A second film on the final stack, with the lessons applied, should cost about **$190–220 to a first complete cut**
   (about $3 a shot), plus about $60–70 per round of owner notes (estimates; the last section also prices other
   lengths).
-- Money is approved twice: a total and a cap on day 1, then a yes on the priced plan before the first paid request
-  ("Caps and approvals"). Keep per-unit budgets with headroom and report spend in every round log and round report
-  (`12-review-loop.md`, "The round report"). The owner's standing approval [O124] made money no longer the limit;
-  time, memory and the one-hour storage token were.
+- Money is not a gate: the owner approves budget needs [O124] and wants models picked for quality, paid ones
+  included while prototyping [S4] ("Who decides spending"). Keep per-unit budgets with headroom and report spend in
+  every round log and round report (`12-review-loop.md`, "The round report"). Once money stopped being asked
+  about, time, memory and the one-hour storage token were the limits.
 - A first complete cut takes about one working day on the API path; Tianmu's retake day ran 10:05 → 23:55 UTC, with
   about 2.5 h lost waiting for a storage token and many memory kills.
 
@@ -140,10 +140,15 @@ $80.65); fal $201.18 and Gemini $88.12 after round 6.
 - **Spend outside the journal** (comparisons by script, restore, upscaler tests, lip-sync trials, Gemini review calls)
   appears only in round logs. Log every outside charge in `ROUNDS.md` with its receipt.
 
-## Caps and approvals
+## Who decides spending
 
-The owner's standing rule (session preferences, quoted in every summary): “Ask only when the decision is genuinely mine
-or the action is irreversible or outward-facing (sending, publishing, deleting, spending).”
+The owner's standing words: “I approve all the budget needs. Don't worry about budget.” [O124]; and on 17 Dec, about
+paid models: "We should allow to use paid models (e.g., gemini) for prototyping. If the goal loop specifies certain
+quality target, and only paid model can achieve, an agent should exercise the agency to pick the model. Ultimately,
+it's the quality that makes the most importance." [S4]. The agent picks the route; the owner sees the spend.
+
+Before [O124], Tianmu's money was asked for phase by phase. The table is that history: two questions were never
+answered, and runs stalled when a cap was hit.
 
 | When | What was asked | The owner's answer | Caps that applied |
 |---|---|---|---|
@@ -158,21 +163,21 @@ or the action is irreversible or outward-facing (sending, publishing, deleting, 
 | 16 Dec ≈16:05 | D02: edit the side falls (≈$7) | “Edit side falls (Recommended)” | — |
 | 16 Dec 20:13 | Round 7 fixes | Started without waiting for the “start now?” answer, citing [O124] | — |
 
-**Rules for money.** Two approvals, both before any paid request (a recommendation: Tianmu had no day-1 brief, and
-its money was asked for phase by phase, as the table shows):
+**How spending works.**
 
-1. **Day 1, the budget (stage 0).** In the brief, ask one question with a total, a cap and what the cap covers, from
-   "What a second film should cost" below. Nothing is spent on this yes.
-2. **After the script, the plan.** Run `produce plan --items` and show its total against the day-1 budget. Set
-   `production_approved: true` only after the owner says yes to it. The plan's lengths are estimates until the voice
-   is measured; run it again then, and report any change.
-3. **Each round after that:** price it and report it in the round log; within the approved cap, don't re-ask.
-   Ask again before crossing the cap, unless the owner gave a standing approval like [O124].
-4. Keep budgets per unit (`gemini_usd`, `fal_usd`) and an overall `budget_usd`. Raise them together, or runs stall
+1. Pick the route the result needs, paid ones included while prototyping [S4]. Where the need is the same as
+   Tianmu's, its final stack is the measured choice (`02-models-and-routes.md`).
+2. Price the work with `produce plan --items`, then set `production_approved: true`, the budgets per unit and
+   `budget_usd` in `production.json` for the work you are about to run: the code sends nothing without them. Lengths
+   are estimates until the voice is measured; plan again then.
+3. Report the spend in every round log and round report: what was spent, on what, and the running total.
+4. A single step that would cost several times a usual round (≈$60–70 on Tianmu) is worth a line to the owner
+   before it starts, as information, not as a question.
+5. Keep budgets per unit (`gemini_usd`, `fal_usd`) and an overall `budget_usd`. Raise them together, or runs stall
    silently.
-5. A request is sent once: no automatic retries, no fallback to another model. An unknown outcome is settled with
+6. A request is sent once: no automatic retries, no fallback to another model. An unknown outcome is settled with
    `produce reconcile`, never re-sent.
-6. Reconcile with the providers' bills at the end of a film (`reconcile --charged`). Tianmu never did.
+7. Reconcile with the providers' bills at the end of a film (`reconcile --charged`). Tianmu never did.
 
 ## Time
 
@@ -245,9 +250,9 @@ restore every clip). Same stack, about 62 shots, about 11.5 min.
 | **First complete cut** | **≈$190–220** | |
 | Each round of owner notes after that | ≈$60–70 | Tianmu rounds 6 and 7: $63.11 and ≈$68 |
 
-**The day-1 ask:** a total of about **$360** (the first cut plus two rounds of notes, the aim in 19's metrics) and a
-cap of about **$450** (a third round and the 1–3% above-list headroom). Say what each covers. A comparison of models
-is extra, and needed only if the routes change (Tianmu's was $144.73).
+**The estimate to give:** about **$360** for the first cut plus two rounds of notes (the aim in 19's metrics), and
+about **$450** with a third round and the 1–3% above-list headroom. A comparison of models is extra, and needed only
+where the new film's needs differ (Tianmu's was $144.73).
 
 ### Pricing another length (estimate)
 

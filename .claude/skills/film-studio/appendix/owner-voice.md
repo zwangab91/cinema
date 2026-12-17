@@ -1026,7 +1026,7 @@ The owner chose: **Edit side falls (Recommended)**.
 
 ## After the skill request {#after}
 
-Three later messages shaped this skill itself. They came after the film session (O208 asked for the skill), so they
+Four later messages shaped this skill itself. They came after the film session (O208 asked for the skill), so they
 are not counted in the 208.
 
 ## S1 · 2026-12-17 00:34 UTC · mid-turn {#s1}
@@ -1034,7 +1034,7 @@ are not counted in the 208.
 The container restarted and wiped the RAM disk holding the film's working copy --> Can you access the full conversions from the transcript stored in claude.ai? [session link omitted]
 
 *What it led to:* the skill was written from the session transcript on the container's disk (every message since
-12 Dec), and the film's notes were pulled back from the bucket. Rule 10 of `SKILL.md`
+12 Dec), and the film's notes were pulled back from the bucket. Hard limit 2 of `SKILL.md`
 (never let the RAM disk or the scratchpad be the only copy) comes from this.
 
 ## S2 · 2026-12-17 00:43 UTC · typed {#s2}
@@ -1055,3 +1055,23 @@ token is refreshed. skills go into the public repo (any concern?)
 
 *What it led to:* the markdown goes into the public repo, but the media stays in the bucket (pulled with
 `studio.store pull`); account addresses are scrubbed; the ten pictures that show account details are left out.
+
+## S4 · 2026-12-17 08:16 UTC · typed {#s4}
+
+I found a lot of the requirements are too rigid:
+
+E.g., Must 1: We should allow to use paid models (e.g., gemini) for prototyping. If the goal loop specifies certain quality target, and only paid model can achieve, an agent should exercise the agency to pick the model. Ultimately, it's the quality that makes the most importance.
+
+Must 2: It's hard to settle this upfront. We need to rely agent to perform deep research and synthesis / reasoning to come up with a reasonable spec. I won't be able to know myself, so asking my decisions is mostly useless.
+
+Must 3: What does this sentence even mean?
+
+Maybe we should just use the skills as references for future implementation rather than hard requirement, which may severely constraint an agent's capability / agency.
+
+*What it led to:* written about the first draft of test set 2's answer keys for T1 (Must 1: spend nothing before the
+owner says yes to a total and a cap; Must 2: ask the owner, before any key frame, the lead's age, dress, look and
+the rest; Must 3: record the answers in the notes). `SKILL.md` now opens with how to use the skill (as a reference),
+keeps five hard limits and turns the other rules into lessons with their reasons; the day-1 questions became a spec
+the agent works out and shows as pictures (`19-scaling-playbook.md`); money became "pick for quality, report the
+spend" (`18-cost-and-time.md`, "Who decides spending"). The test set's labels were redrafted to grade facts and
+outcomes, not steps.

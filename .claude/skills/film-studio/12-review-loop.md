@@ -13,8 +13,8 @@
   about 8 causes, and the every-frame audit that followed found 273 issues.
 - **Change only what the note names.** Keep everything the owner approved. If your fix makes the shot worse, go back
   to the approved take and change only the named flaw ("Please go back and just fix the identity issue" [O187]).
-- **Price paid work once, with a total and a cap, and ask once.** A standing approval covers later rounds (“I approve
-  all the budget needs. Don't worry about budget.” [O124]). Log every request's cost anyway.
+- **Price paid work and report it; don't make it a question.** “I approve all the budget needs. Don't worry about
+  budget.” [O124]; the model is picked for quality [S4]. Log every request's cost.
 - **Answer quick questions at once,** even mid-task. **Correct a wrong claim the moment you find it,** and check
   storage claims against the bucket before you make them.
 - **Every loop iteration ends with the record:** round log, old copies, two bucket versions, `verify --download`
@@ -74,8 +74,7 @@
    Paid: new key frames and clips. Free is not the same as asked: fix only what a note names (rule 3), and list
    anything else under "noticed, not changed" in the round report. Price the paid fixes per shot from the unit
    prices: 02 ("The final stack, and why"), 18 ("Per model / route") and 07 ("Cost and time").
-6. **Ask for money once.** Give the total and a cap. After a standing approval, don't ask again; start, and say
-   what you started and what it costs.
+6. **Price it and start.** Say what you started and what it costs; don't wait on a money question [O124] [S4].
 7. **Make the smallest fix.** Pin the approved take in `production.json` so nothing else is redrawn (how: 14,
    "`production.json` (work folder)"; Tianmu pinned round 5's D01 and C09 prompts under `prompts`), then change only
    the named flaw (a face retouch, a trim, a cut).
@@ -185,7 +184,7 @@ note; Claude replied in English throughout, and the owner never asked for anothe
      original dream) [O144]. The fairyland went back to the v14 frames: D01/D03/D09 edited (Li Bai only) and
      sharpened, D02 and D04–D07 the originals, D08 regenerated. The owner: “I like your recommendations, agree with
      all of them.” [O148]
-6. **Price once, ask once, then work under the approval.**
+6. **Price it, start it, report it.**
    - Evidence: a budget question with three options (up to $100, up to $60, free fixes only) went unanswered. The
      owner then wrote “Price the paid retakes and ask for approval --> I approve all the budget needs. Don't worry
      about budget.” [O124]. Under it, budget caps were raised (16:08: total $350 → $450; round 7: fal $250 → $400,

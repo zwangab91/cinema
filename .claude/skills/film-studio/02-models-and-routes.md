@@ -114,8 +114,8 @@ Banana 3, GPT Image 2.6, etc. …) … each on a 1-minute clip” [O019].
 6. **Prove the harness reproduces the delivered baseline before paying.** Tianmu: the baseline minute re-rendered at
    PSNR 43.2 dB (encoder differences) and the mix came out bit-identical.
 7. **Run `produce plan` in each folder** and check it asks for exactly the intended requests at the expected prices.
-8. **Get one approval with a total** (Tianmu: options $10 / $37 / $77 / $143; the owner said “Proceed with full picture
-   grid” [O021]). Re-measure on real lengths and ask again if over (the estimate moved $142.56 → $144.70 because clips
+8. **Price the comparison with a total** (Tianmu: options $10 / $37 / $77 / $143; the owner chose “Proceed with full
+   picture grid” [O021]). Re-measure on real lengths and report the change (the estimate moved $142.56 → $144.70 because clips
    are asked as `ceil(needed + 0.2)` s).
 9. **Treat the first request per route as the live test.** Look at it, then order the rest.
 10. **Deliver per stage:** each minute as it lands, then a labelled side-by-side (`xstack` 4×3 grid, 3840×2880), a

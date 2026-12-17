@@ -8,16 +8,18 @@
   paths, the lead was hard-coded as `libai`, and the film's patch was never saved as a film record. Fix the six items
   in "Before film #2" first (about two days; all still open on 17 Dec); each one cost Tianmu hours or a broken saved
   version.
-- **Get the day-1 brief from the owner before any key frame.** Most of Tianmu's 139 owner-raised issues trace back to
-  about ten choices that were made late: the lead's age and mood, headwear by scene, props, the saturation ceiling,
-  the emotional range of each act, and who speaks on camera. The brief below asks for all of them up front.
+- **Work out the spec before any key frame, and show it as pictures.** Most of Tianmu's 139 owner-raised issues
+  trace back to about ten choices that were made late: the lead's age and mood, headwear by scene, props, the
+  saturation ceiling, the emotional range of each act, and who speaks on camera. Research and reason them out
+  yourself, write them in the brief, and show them early on the reference sheet and a few key frames: the owner
+  judges pictures, and "asking my decisions is mostly useless" [S4].
 - **Run every film through the same gates.** The owner sees only a cut that passed signal QC, identity, softness,
   dropped-frame, lip-sync and sound checks, and a full every-frame audit. Tianmu's first cut skipped these, and the
   owner's first two messages about it held 31 notes [O119] [O120].
 - **Plan about $190–220 and one working day to a first complete cut, then $60–70 and 2–4 hours per round of owner
   notes** (estimates from Tianmu's measured unit prices; see `18-cost-and-time.md`).
-- **The owner's attention is the scarce resource.** Send one cut per round, labelled with its version. Put each money
-  question in one message with a total and a cap. Never show a cut that a newer one has replaced.
+- **The owner's attention is the scarce resource.** Send one cut per round, labelled with its version. Report spend in the
+  round report rather than asking about it [O124] [S4]. Never show a cut that a newer one has replaced.
 - **Run films in parallel only within memory and disk.** A 16 GB container held one film's mix or render at a time.
   The RAM disk counts against memory and is wiped when the container restarts, so save to the bucket after every
   stage.
@@ -58,10 +60,14 @@ item 1 has a workaround; do 3–5 first, about half a day. Stage 0's "1 h" in `S
 **A different kind of text or lead.** A prose text, a lead who is not the author, and a lead with no portrait are
 covered (untested) in `04-screenplay-and-shots.md` and `05-characters-and-identity.md`.
 
-## The day-1 brief: decisions to get before any key frame
+## The spec to work out before any key frame
 
-Ask these in one message and record the answers, quoted, in `notes/decisions.md` and the bible (`notes/bible.md`).
-Each row shows what Tianmu learnt late and what it cost.
+Work these out by research and reasoning, write each in `BRIEF.md` with its reason (and the lasting ones in the
+bible, `notes/bible.md`), and show them to the owner as pictures, on the reference sheet and a few key frames, before
+the clips. The owner: "It's hard to settle this upfront. We need to rely agent to perform deep research and synthesis
+/ reasoning to come up with a reasonable spec. I won't be able to know myself, so asking my decisions is mostly
+useless." [S4]. Each row shows what Tianmu learnt late and what it cost; most were settled when the owner saw
+frames.
 
 | Decision | Tianmu answer | When it was settled | Cost of settling it late |
 |---|---|---|---|
@@ -79,7 +85,7 @@ Each row shows what Tianmu learnt late and what it cost.
 A brief template to copy into `films/<slug>/BRIEF.md`:
 
 ```markdown
-# <Title> · day-1 brief
+# <Title> · brief
 Text: <the poem or story, with its units and the parts each shot covers>
 Length: <minutes>; language(s): <spoken>, <subtitles>; narrator: <voice, pace>
 Lead: <name>, age <n>, build, mood in one phrase, reference picture <cast/<id>.png>
@@ -90,7 +96,7 @@ Acts: <act → emotional range, scale of gestures, the one big moment>
 Speaking on camera: <shots and lines>; acceptable fallback: <voice-over / off-screen>
 Period rules and sources: <what must not appear>; research to do: <questions>
 Cards and timeline: <black cards, time jumps, places>
-Money: total <USD>, cap <USD>, what the cap covers; priorities: <visuals / sound order>
+Cost and time: the estimate and its basis; priorities: <visuals / sound order>
 Review: where the owner watches (web app), how notes arrive, how often a cut is shown
 ```
 
@@ -99,11 +105,11 @@ Review: where the owner watches (web app), how notes arrive, how often a cut is 
 The stage table in `SKILL.md` lists the stages, the file to read for each and its gates. For many films, run them
 the same way every time:
 
-1. **Brief and research.** Get the day-1 brief, then research the period and costume questions with sources
-   (`03-research-and-ground-truth.md`). Write the bible.
-2. **Script and plan.** Write `film.py` (`04-screenplay-and-shots.md`), export, run `produce plan`, and get the
-   owner's yes on its total against the day-1 budget (`18-cost-and-time.md`, "Caps and approvals"). Set
-   `production_approved: true` only after that.
+1. **Research and spec.** Research the period and costume questions with sources
+   (`03-research-and-ground-truth.md`), and write the spec in the brief and the bible.
+2. **Script and plan.** Write `film.py` (`04-screenplay-and-shots.md`), export, run `produce plan`, then set
+   `production_approved: true` and the budgets for the work you are about to run (`18-cost-and-time.md`, "Who
+   decides spending").
 3. **Cast sheets and key frames.** Make the reference sheet first, then the key frames
    (`05-characters-and-identity.md`, `06-key-frames.md`). Gate: the identity and lookalike bars
    (`13-automated-eval.md`, "Bars"), the key-frame reviewer's verdict, and the owner's look approval on a contact
@@ -167,7 +173,7 @@ Record these in each film's round log, so that films can be compared and the pip
 | Owner notes on the first cut they watch | 31 (21 in [O119], 10 in [O120]) | under 10 |
 | Owner-raised issues over the whole film | 139 (OWN-001…054 and OWN-201…285) | under 50 |
 | Clips failing review on the first pass | 21 of 60 (35%) | under 20% with per-model prompts from the start |
-| Shots moved from Omni to Seedance | 15 of 62 | as few as the day-1 look allows, decided after two failures each |
+| Shots moved from Omni to Seedance | 15 of 62 | as few as the agreed look allows, decided after two failures each |
 | Issues found by the first every-frame audit | 273; 117 in the round 5 re-audit | falling every round; the audit pass bar (13, "Bars") met before the owner watches |
 | Fix rounds on the retake day | 7 (16 Dec), after 12 full films on 14 Dec | 2–3 |
 | Provider spend | ≈$617 in all; ≈$361 on the retake day | ≈$190–220 to the first complete cut, ≈$60–70 per round (estimate) |

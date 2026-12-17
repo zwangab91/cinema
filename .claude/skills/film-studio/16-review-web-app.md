@@ -211,7 +211,7 @@ Drafts and locks live under `renders/`, the only place the store's service accou
    ```
 
    Flags: `<ref>[@N] [--draft] --work DIR [--budget USD] [--yes] [--no-render] [--dependents] [--report FILE]`. Run the
-   `--yes` form only after the owner has seen the plan and price (or has approved a budget).
+   `--yes` form once the plan and its price look right, and report the cost.
 
    `--dependents` also remakes what the asked requests make stale (`apply.py`, `_dependents`): the key frames of
    shots whose sheet references changed or whose sheet is remade, and the clips of shots whose key frames are made in

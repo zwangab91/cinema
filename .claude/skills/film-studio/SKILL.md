@@ -10,8 +10,9 @@ that made a photoreal film of Li Bai's poem 梦游天姥吟留别 (*A Dream of M
 prototype, through a model comparison, 12 full films and a web app for review, to seven fix rounds in one day. The
 owner (the director) then judged it "pretty good" and paused the loop [O188].
 
-Read this file first. It holds the rules that apply at every stage, the stages with their gates, and a map of the
-other files. Read a topic file when you reach its stage. The Tianmu film is the evidence throughout: each rule cites
+Read this file first. It holds how to use the skill, the few hard limits, the main lessons, the usual stages and a
+map of the other files. Read a topic file when you reach its stage. The Tianmu film is the evidence throughout: each
+lesson cites
 the owner's words (`[O123]`, see `appendix/owner-voice.md`) or an issue (`[OWN-207]`, see `issues/INDEX.md`).
 
 ## Tianmu at a glance
@@ -25,53 +26,80 @@ the owner's words (`[O123]`, see `appendix/owner-voice.md`) or an issue (`[OWN-2
 | Money | about $617 in provider charges, about $361 of it on the retake day (journal estimates; never checked against a bill) |
 | Checks | 273 issues found by the first every-frame subagent audit; 117 by the round 5 re-audit |
 
-## Rules that hold at every stage
+## How to use this skill
 
-1. **Get the brief before spending.** Settle the lead's age and mood, dress by scene, props, the look, the emotional
-   range, who speaks on camera and the budget on day 1 (`19-scaling-playbook.md`). Tianmu settled most of these after
-   12 full films, and every Li Bai shot was remade.
-2. **Ask about money once, with a total and a cap.** After a standing approval (“I approve all the budget needs.
-   Don't worry about budget.” [O124]), don't ask again, but price every round and log it. Never retry a paid request
-   automatically.
-3. **Research before you draw.** Settle period facts (dress, headwear, props, architecture, materials) from sources
-   before writing prompts, and record them in the bible (`03-research-and-ground-truth.md`).
-4. **Make the reference sheet first, then the key frames, then the clips.** Spend review time on stills: they cost
-   about $0.07 each, clips $0.8–6.
-5. **Gate everything before the owner sees it.** Signal QC, identity, lookalikes, softness, dropped frames, lip sync,
-   sound, then an every-frame audit by subagents. Every bar and pass mark has one home, `13-automated-eval.md`,
-   "Bars"; other files only point there. The first cut had no gates, and the owner's first review held 31 notes
-   [O119] [O120].
-6. **Measures make hints; frames make verdicts.** Scripts and model judges point. You or a reviewer confirms each
-   claim with frames before money is spent.
-7. **Change only what the note names.** Keep what the owner approved. “Why are you modifying the 仙境scene? Existing
-   one is very good.” [O199]; “Please go back and just fix the identity issue.” [O187]
-8. **Treat a batch of notes as a sample of fault classes.** Diagnose every note and find its cause. While a goal loop
-   runs, fix the cause everywhere it occurs. Once the owner has paused the loop, fix what the note names and list the
-   other places under "Noticed, not changed" in the round report (`12-review-loop.md`).
-9. **Keep a detailed record of every iteration in Google Cloud.** The owner's rule: "REMEMBER AS A RULE that for any
+Use it as a reference, not a procedure. It records what one film taught: what the code does, what each model can and
+cannot do, what things cost and how long they took, what failed and why, and what the owner liked and disliked. The
+aim is the film's quality; the route is yours. Where you have a better reason than the one given here, take your
+route and say why in the round log. The owner, on answer keys built from an earlier, rule-shaped version of this
+skill: "Maybe we should just use the skills as references for future implementation rather than hard requirement,
+which may severely constraint an agent's capability / agency." [S4]
+
+Only the hard limits are fixed: the owner's standing rules, and actions that cannot be undone or that leak secrets.
+
+## Hard limits
+
+1. **Keep a detailed record of every iteration in Google Cloud.** The owner's rule: "REMEMBER AS A RULE that for any
    goal loop, you should be KEEP DETAILED RECORD OF EVERYTHING in every iteration to Google Cloud." [O156]. Write the
    round log, keep old copies, save the work and the review record, run `verify --download` on both, and report the
    version numbers (`15-storage-and-records.md`).
-10. **Never let the RAM disk or the scratchpad be the only copy.** A container restart wiped the film's working copy
-    during this session.
-11. **Follow the owner's priorities and pauses.** "Let's focus on the visual aspects right now, and then the voiceover
-    and score?" [O164]. Once the owner pauses the loop [O188], work from their notes only.
-12. **Keep secrets out of everything.** Keys live as proxy secrets. Run the secrets scan before every commit, and
-    commit nothing on the never-commit list; both are in `17-operations-and-safety.md`, "The secrets scan".
+2. **Never let the RAM disk or the scratchpad be the only copy.** A container restart wiped the film's working copy
+   during this session.
+3. **Keep what the owner approved; change only what the note names.** “Why are you modifying the 仙境scene? Existing
+   one is very good.” [O199]; “Please go back and just fix the identity issue.” [O187]. While a goal loop runs, a
+   note's cause may be fixed wherever it occurs (lesson 7).
+4. **Keep secrets out of everything.** Keys live as proxy secrets. Run the secrets scan before every commit, and
+   commit nothing on the never-commit list; both are in `17-operations-and-safety.md`, "The secrets scan".
+5. **Never delete or overwrite anything in the bucket** (a version is an immutable snapshot,
+   `15-storage-and-records.md`), **and merge to main only on the owner's word, and only what was approved** [O205]
+   (`17-operations-and-safety.md`).
+
+## Lessons (advice, with the reason)
+
+1. **Work out the look yourself, then show it.** Research the text and the period, and reason out a spec for the lead
+   (age, build, mood), dress by scene, props, the look and the emotional range of each act (`19-scaling-playbook.md`,
+   "The spec to work out before any key frame"). Show it to the owner early as pictures, a reference sheet and a few
+   key frames, rather than asking them to decide in the abstract: "It's hard to settle this upfront. We need to rely
+   agent to perform deep research and synthesis / reasoning to come up with a reasonable spec. I won't be able to
+   know myself, so asking my decisions is mostly useless." [S4]. Tianmu got the lead's age and mood right only after
+   12 full films, when the owner saw them [O119], and every Li Bai shot was remade.
+2. **Spend for quality, and report what you spend.** Pick the model the result needs, paid ones included while
+   prototyping: "If the goal loop specifies certain quality target, and only paid model can achieve, an agent should
+   exercise the agency to pick the model. Ultimately, it's the quality that makes the most importance." [S4]; “I
+   approve all the budget needs. Don't worry about budget.” [O124]. Price each round and log it
+   (`18-cost-and-time.md`, "Who decides spending"). The code sends nothing until `production.json` has
+   `production_approved: true` and a budget per unit, and it never retries a paid request by itself (14, "Gates").
+3. **Research before you draw.** Settle period facts (dress, headwear, props, architecture, materials) from sources
+   before writing prompts, and record them in the bible (`03-research-and-ground-truth.md`).
+4. **Settle the look on stills before clips.** Stills cost about $0.07 each and clips $0.8–6, so make the reference
+   sheet and the key frames, and spend review time there, before animating.
+5. **Check every cut before the owner sees it.** Signal QC, identity, lookalikes, softness, dropped frames, lip sync,
+   sound, then an every-frame audit by subagents. Every bar and pass mark has one home, `13-automated-eval.md`,
+   "Bars"; other files only point there. The first cut had no checks, and the owner's first review held 31 notes
+   [O119] [O120].
+6. **Measures make hints; frames make verdicts.** Scripts and model judges point. You or a reviewer confirms each
+   claim with frames before money is spent.
+7. **Treat a batch of notes as a sample of fault classes.** Diagnose every note and find its cause. While a goal loop
+   runs, fix the cause everywhere it occurs. Once the owner has paused the loop, fix what the note names and list the
+   other places under "Noticed, not changed" in the round report (`12-review-loop.md`).
+8. **Follow the owner's priorities and pauses.** "Let's focus on the visual aspects right now, and then the voiceover
+   and score?" [O164]. Once the owner pauses the loop [O188], work from their notes only.
 
 ## The stages
 
 The order is the order of the commands (`14-pipeline-architecture.md`, "Commands, in order"; one page of it in
-`00-quickstart.md`). Each stage has an automatic gate and, where marked, an owner gate. The numbers in the Gate column
+`00-quickstart.md`). The code forces only part of it: the journal refuses a clip while shot lengths are estimates, so
+the voice comes before the clips. The rest is what worked on Tianmu. Each stage has its checks and, where marked, a
+point where the owner sees the work. The numbers in the Gate column
 live in `13-automated-eval.md`, "Bars". Costs and times are Tianmu's measured figures, or estimates for the next film
 where marked (`18-cost-and-time.md`).
 
 | # | Stage | Read | Produces | Gate | Cost · time |
 |---|---|---|---|---|---|
-| 0 | Day-1 brief, budget | `19-scaling-playbook.md`, `18-cost-and-time.md` | `BRIEF.md`, `notes/decisions.md`, an approved total and cap | **Owner**, approval 1 of 2: the total and the cap (18, "Caps and approvals") | free · 1 h. Before film #2, also the pipeline fixes in 19, "Before film #2" (about two working days, estimate; its status table says which can wait) |
+| 0 | Brief and spec | `19-scaling-playbook.md`, `18-cost-and-time.md` | `BRIEF.md`: the spec for the lead, dress, look and acts, each with its reason; a cost and time estimate | Each choice has a source or a reason; the owner sees it as pictures at stages 4–5 | free · 1 h. Before film #2, also the pipeline fixes in 19, "Before film #2" (about two working days, estimate; its status table says which can wait) |
 | 1 | Research and ground truth | `03-research-and-ground-truth.md` | `notes/costume_research.md`, `notes/bible.md`, the looks-by-shot table | Every dress, prop and building rule has a source | free · 1–2 h |
 | 2 | Screenplay and shots | `04-screenplay-and-shots.md` | `films/<slug>/film.py`, `screenplay.md`, `shots.json`, `subtitles.srt` | Every shot shows its line; checklists written | free · 2–3 h |
-| 3 | Plan and price | `18-cost-and-time.md`, `14-pipeline-architecture.md` | `produce plan --items`: every request with a route and a price | **Owner**, approval 2 of 2: set `production_approved` only after a yes | free |
+| 3 | Plan and price | `18-cost-and-time.md`, `14-pipeline-architecture.md` | `produce plan --items`: every request with a route and a price | Every request has a route and a price; set `production_approved` and the budgets for the planned work, and report the total | free |
 | 4 | Characters and identity | `05-characters-and-identity.md` | Reference sheets per look: `REF_libai`, `REF_libai_<look>` (the lead's id is hard-coded today; `REF_<lead>` after the `CAST` change in 14) | Face matches the owner's picture; **owner** approves the likeness | ≈$1 · 30 min |
 | 5 | Key frames | `06-key-frames.md` | One still per shot (two for first-last routes) | Identity and lookalike bars; key-frame reviewer passes; **owner** approves the look | $10–15 · 2–3 h (estimate) |
 | 6 | Voice | `10-voice-music-sound.md` | `voice/`, measured shot lengths, `timeline.json` | 0 wrong syllables. Before any clip: the journal refuses a clip while the lengths are estimates | $0.1–1.5 · ≈1 h with the score (estimate) |
@@ -100,7 +128,7 @@ Go straight to the files for the task in hand; don't read the others first.
 | Before the owner watches a cut | 13: "Per clip (as it lands)", "Per cut (every cut the owner might see)", "Bars", Template C; 08, "Whole-film continuity checklist" |
 | End of a round | `15-storage-and-records.md`, `17-operations-and-safety.md`, 12 "The round report" |
 | Run a helper script | 14, "Helper scripts" (what each does, where it is saved, its command line) |
-| Prices and approvals | `18-cost-and-time.md`; per model, `02-models-and-routes.md` |
+| Prices and spend | `18-cost-and-time.md`; per model, `02-models-and-routes.md` |
 | Rebuild the HTML copy, or add a picture or clip to the skill | This file, "Pictures, clips and the HTML copy"; `tools/` |
 
 **Where each fact lives.** Each of these has one home; other files give at most a reminder and point to it. If two
@@ -115,7 +143,7 @@ files seem to disagree, the home wins.
 - The lock list and the round report: `12-review-loop.md`.
 - Save and verify commands, names for a new film, and what counts as a round: `15-storage-and-records.md`.
 - The secrets scan and the never-commit list: `17-operations-and-safety.md`, "The secrets scan".
-- Prices and the two money approvals: `18-cost-and-time.md`.
+- Prices, spend and who decides it: `18-cost-and-time.md`.
 
 Don't read `issues/` or `appendix/owner-voice.md` whole: grep them for a shot id (`C04`), an issue id (`OWN-207`) or a
 message number (`O123`).
@@ -142,8 +170,8 @@ message number (`O123`).
 | `15-storage-and-records.md` | You save, verify, pull, or write the round log |
 | `16-review-web-app.md` | You show films to the owner, take their notes, or change the studio site |
 | `17-operations-and-safety.md` | Keys, tokens, memory, disk, git, subagents, permissions, publishing |
-| `18-cost-and-time.md` | You plan a budget, ask for approval, or report spend |
-| `19-scaling-playbook.md` | You plan the next film or many at once, or the day-1 brief |
+| `18-cost-and-time.md` | You estimate cost or time, or report spend |
+| `19-scaling-playbook.md` | You plan the next film or many at once, or work out a film's spec |
 | `20-dead-ends.md` | Before you try an approach: what was tried and dropped, and why |
 | `issues/INDEX.md` | You want every issue the owner raised: by category, status and shot, with evidence, fix and before/after |
 | `appendix/owner-voice.md` | You need the owner's exact words: all 208 messages and their pictures |

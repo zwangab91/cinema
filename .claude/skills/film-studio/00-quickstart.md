@@ -3,12 +3,14 @@
 > **Read this when** you start a new film and want the order of work and the commands before reading the topic files.
 
 **In short**:
-- Get the day-1 brief and the budget first (`19-scaling-playbook.md`). Don't spend before the owner says yes.
-- Do the work in this order: brief and budget → research → script → cost → cast sheet → key frames → voice → clips
+- Work out the film's spec yourself, by research and reasoning, and show it to the owner early as pictures
+  (`19-scaling-playbook.md`). Choose models for quality, paid ones included, and report what you spend.
+- The usual order: spec and estimate → research → script → cost → cast sheet → key frames → voice → clips
   (the score alongside) → finish → mix and cut → audit → owner → record. The voice comes before the clips because
   each clip's length comes from the measured narration: the journal refuses a clip while the lengths are estimates.
-- Money is approved twice: the owner sets a total and a cap on day 1, then says yes to the priced plan after the
-  script (`18-cost-and-time.md`, "Caps and approvals").
+- Money is not a gate: "I approve all the budget needs. Don't worry about budget." [O124], and the model is picked
+  for quality [S4]. Price the plan, set the budgets, and report spend every round (`18-cost-and-time.md`, "Who
+  decides spending").
 - Every stage has a gate. Nothing moves on until its gate passes, and the owner never sees a cut that skipped one.
   The numbers of the gates are in `13-automated-eval.md`, "Bars".
 - Save to the bucket after every stage and every round, and check each save. The container's RAM disk can be wiped
@@ -31,9 +33,9 @@
 
 ## The steps
 
-1. **Brief and research.** Fill in the day-1 brief with the owner, with the total and the cap
-   (`19-scaling-playbook.md`). Research the period, costume and places with sources
-   (`03-research-and-ground-truth.md`). Write `notes/bible.md` and `notes/decisions.md`.
+1. **Research and spec.** Research the period, costume and places with sources
+   (`03-research-and-ground-truth.md`), and write the spec in `BRIEF.md` and `notes/bible.md`, each choice with its
+   reason (`19-scaling-playbook.md`). The owner judges it on the reference sheet and the first key frames.
 2. **Script.** Write `films/<slug>/film.py` (`04-screenplay-and-shots.md`). Export it:
 
    ```bash
@@ -50,9 +52,8 @@
 
    Shot lengths are estimates until the voice is measured (step 6). If most shots are landscapes with no people, run
    the small landscape test now, before the routes are fixed (`02-models-and-routes.md`, "A landscape-heavy film",
-   under $1), and price the plan with its pick. Show the owner the plan's total against the
-   day-1 budget and wait for a yes. Then set `production_approved: true` and the budgets in `production.json`
-   (`18-cost-and-time.md`).
+   under $1), and price the plan with its pick. Then set `production_approved: true` and the budgets in
+   `production.json` for the work you are about to run, and report the total (`18-cost-and-time.md`).
 4. **Cast sheet first.** Make the lead's reference sheet before any key frame (`05-characters-and-identity.md`).
    Today the lead's request is always `REF_libai`, whatever the lead is called (the lead is written into the
    `LIBAI` fields of `film.py`); a `REF_<lead>` id needs the `CAST` change in `19-scaling-playbook.md`:

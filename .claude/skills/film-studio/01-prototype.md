@@ -21,7 +21,7 @@
 
 | Use it | Don't use it |
 |---|---|
-| No budget is approved yet. Build the film now and ask about money once. | The owner wants real motion: walking, crowds, water, hands, big gestures. The 2.5D renderer only drifts a camera through a still. |
+| No paid models are wanted yet (the owner said so, or nothing needs them yet). | The owner wants real motion: walking, crowds, water, hands, big gestures. The 2.5D renderer only drifts a camera through a still. |
 | A quick animatic to agree the script, timing, look and sound before paying for clips. | Speech on camera that must look real. LivePortrait moves the lips with loudness, not with mouth shapes. |
 | A free baseline in every model comparison (the owner insisted on it: “For Voice, you missed the current Qwen TTS model you're using??” [O020]). | A deadline under a day. Key frames alone took about 6.5 h of render time on 4 cores. |
 | A stand-in for a shot no paid route can take (in the 14 Dec films the three speaking shots P07, P08 and F05 stayed on this path because Omni cannot take a recorded line). | A machine with less than about 15 GB of RAM or 60 GB of disk. The models need about 45–50 GB and the stills and score steps peak at 12–16 GB. |

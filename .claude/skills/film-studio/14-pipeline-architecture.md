@@ -642,7 +642,7 @@ the first films' `render_full.sh` and `credits_splice.py`; the dead ends `face_t
 |---|---|---|---|
 | `film.py` | `films/<slug>/` | `tests/demo_film.py`, `films/tianmu/film.py` | every name in the film.py table: `SLUG, FPS, SIZE`, titles, `POEM` with TTS text, `DELIVERY`, `DIALOGUE`, the lead's description, `STYLE_VIDEO`, `GLOSS`, `KEY`, `CUES`, `ACTS`, `SHOTS`, `RETOUCH`, `CREDITS` with the AI disclosure, `PRODUCTION`, the three functions; optionally the look and cast names |
 | the lead's picture | `work/<slug>/cast/<name>.png` | the owner's reference picture | named by `LIBAI_PICTURE`; `REF_PROMPT` turns it into `REF_libai`; each `LIBAI_SHEETS` look makes `REF_libai_<look>` |
-| `production.json` | `work/<slug>/` | the v20 example | routes per job, `voices`, takes, budgets per unit and `budget_usd`; `production_approved: true` **only after the owner approves the plan's cost** |
+| `production.json` | `work/<slug>/` | the v20 example | routes per job, `voices`, takes, budgets per unit and `budget_usd`; `production_approved: true` once the work is priced (the code sends nothing without it) |
 | `notes/bible.md` | `work/<slug>/notes/` | Tianmu's sections | the lead's face, age, mood; banned words; dress by scene; the look; who must not look like the lead |
 | `notes/decisions.md`, `notes/ROUNDS.md`, `notes/CHANGES.md` | `work/<slug>/notes/` | film v20's notes | the owner's words quoted, per round |
 
@@ -657,7 +657,7 @@ Keep every fix in film.py as data. If you must keep a side file, save it as a fi
 1. **Script.** `python -m studio.cli export films/<slug>`. Check: `screenplay.md` reads as the story; every shot has
    still and video text; `line_at` makes sense; cards and glosses are right.
 2. **Cost.** `python -m studio.produce routes`, then `python -m studio.produce plan films/<slug> --items`. Check: every
-   request has a route and a price. Show the totals per unit to the owner; set `production_approved` only after a yes.
+   request has a route and a price. Set `production_approved` and the budgets for the work you are about to run, and report the totals.
 3. **Cast sheet first.** `python -m studio.produce run films/<slug> --only image:REF_libai` (and each
    `image:REF_libai_<look>`). This id works today for any film: `stills.py` and `plan.py` hard-code the lead's id as
    `libai`, and the lead is `LIBAI` in film.py with `libai=True` on his shots. `image:REF_<lead>` (as in 00 and

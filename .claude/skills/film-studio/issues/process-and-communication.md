@@ -35,7 +35,8 @@ approvals in `18-cost-and-time.md`. Times are UTC. OWN-004 (the storage token) w
   and “Why are you modifying the 仙境scene? Existing one is very good.” [O199] [OWN-285]. `notes/decisions.md`
   records it as "Lesson kept for every retake: change only what the note asks."
 - **The budget is approved; don't stop to ask.** “Price the paid retakes and ask for approval --> I approve all the
-  budget needs. Don't worry about budget.” [O124] [OWN-235]
+  budget needs. Don't worry about budget.” [O124] [OWN-235]. Paid models are fine for prototyping too, picked for
+  quality [S4].
 - **Find the issues yourself.** “Don't wait for me to help you identify what issues there are … Watch the whole thing
   / every frame!” [O121] [OWN-232]
 - **Pause the loop when the owner says so; then follow the owner's notes only.** “I think you can pause your goal
