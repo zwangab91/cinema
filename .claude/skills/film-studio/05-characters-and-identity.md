@@ -135,6 +135,11 @@ The owner flagged a changed face again and again:
 - **B06 was restaged** so he never turns [OWN-209].
 - **Round 7 added a face retouch (`FACE`)** that passes the sheet as a second reference (`fix_sheet`: "dream", or True for the real-world sheet; `plan.py` passes it to the `_fix` edit):
   > “Li Bai's face is the face of the man in the second reference image (the character sheet), seen from this angle: a man of about 44 with a full, rounded face, broad soft cheeks, a broad nose and narrow almond eyes, fine lines at the eyes and a little grey at the temples, a long, thin drooping moustache whose two ends hang below his chin, and a thin, sparse, wispy goatee of long straight hairs hanging to mid-chest”
+- **An end frame has no retouch of its own.** `RETOUCH` and `FACE` make `<ID>_fix` from the first frame only
+  (`studio/stills.py`). An end frame drawn as an edit of the first (`pose2`, `pre2`, `strike`) follows it: accept the
+  retouched first frame, then ask for a new take of `image:<ID>b` (`takes` in `production.json`, or Retake… on the
+  site). An end frame with its own text (`still2`) is redrawn with the face written into that text. Untested in
+  Tianmu.
 
 | Shot | Before (idstill or scan) | Fix | After |
 |---|---|---|---|

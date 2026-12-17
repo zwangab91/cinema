@@ -176,7 +176,12 @@ becomes the mean of the three. P08's (power 1, offset 0) is unchanged by that. B
 5. On the same frame of both renders, compare the R/B ratio (it should move the way you meant) and the
    look-regression measures in `13-automated-eval.md`, "Bars". Warming raises saturation too; if it climbs past the
    bar, lower `sat` a little.
-6. Show the owner two strengths side by side (for example +0.5 and +1) on the same frame.
+6. Show the owner two strengths side by side (for example +0.5 and +1) on the same frame. Until the owner picks,
+   put the shot's old grade back in `production.json` (from the `rNpre` copy), so no full cut carries a strength
+   nobody chose (a rule for the next film: Tianmu had no such note).
+7. If the note names one shot, change that shot only, even if it then stands apart from its scene; list the
+   neighbours under "noticed, not changed" with the option of grading the scene (`12-review-loop.md`, rule 3).
+   Leave the shot out of any later `grade_match.py` run, which would pull it back toward its neighbours.
 
 - **Oversaturation is the common failure.** “Color is too saturated, and the scenes are not as aesthetically
   pleasing. Can we compare the version before the fix vs. the original version (before we initiate the auditing) +

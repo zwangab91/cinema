@@ -149,7 +149,15 @@ So it speaks the line in its own voice at its own pace, and our recording was 30
    sounds. A single continuous take with no cuts. Camera: static. Sound: only his voice, crickets and the quiet
    pavilion; no music. No subtitles, no captions and no on-screen text of any kind." The P07 prompt adds: "Only he
    speaks. Behind him the white-bearded elder and the stout man in crimson listen, silent with mouths closed". P08
-   take b's phrases landed within about 60 ms of our recording.
+   take b's phrases landed within about 60 ms of our recording. The whole P08 prompt as sent (`lipomni.py`): "Live-action,
+   cinematic, photorealistic historical epic set in Tang dynasty China, anamorphic lens, film grain. Close-up of Li
+   Bai, about forty-four, holding the small celadon bowl in the lantern-lit pavilion. For the first two seconds he
+   looks down into the wine, where the moon's reflection trembles; then he lifts his eyes to his friends just left of
+   the camera and speaks quietly and slowly in Mandarin Chinese, in a deep, calm, slightly hoarse male voice: at
+   about 2.2 seconds "诸君，" (unhurried, about half a second), a short breath, then at about 3.4 seconds, slowly and
+   warmly, "且听我一梦。" taking about one and a half seconds, drawing out the last word, with a small rueful
+   half-smile. Then he is silent, mouth calmly closed. He keeps exactly the face, futou, long thin goatee and drooping
+   moustache of the picture in every frame." followed by the ending quoted above.
 2. **P07, the friend (Tianmu decision): Omni's own voice.** The friend is heard only in P07, so his voice needs no
    continuity with anything else. Take P07r7b's own audio became the friend's line, cleaned and set to the old line's
    loudness: one take, mouth and voice made together. P07 was made from its new key frame after [O189].
@@ -197,15 +205,24 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
 1. **Mark the speaking shots when you write the shot list.** For each line, say whether a mouth is seen speaking it.
    Keep it to the few shots where the story needs it. Restage the rest as voice-over: lips closed, a breath, a blink.
 2. **Stage a speaking shot so the mouth can be read.** Use a close or medium shot with the face toward the camera and
-   only one speaker. Put everyone else's mouth closed in the prompt.
+   only one speaker. Put everyone else's mouth closed in the prompt. A speaker who is not the lead still needs an
+   identity check: against their own reference, and the lookalike check against the lead's sheet
+   (`05-characters-and-identity.md`, "Round 7: the friend looked foreign").
 3. **Make the narration first** ([10 · Voice, music and sound](10-voice-music-sound.md)). The narrator's lines give the
    speaking lines their pace and give the voice converter its target samples.
-4. **Measure the phrase timings of the line you want** (from a TTS take or the narrator's reading). Write them into the
+4. **Measure the phrase timings of the line you want** (from a TTS take or the narrator's reading; `lipfit.py`'s
+   `phrases()` finds them: the speech-band loudness over 6% of its peak, gaps under 0.25 s joined, bits under
+   0.08 s dropped). Write them into the
    Omni prompt as start times and lengths. Ask for a clip at least `vo_at` + the line + 1.5 s long: the shortest
    shot the timeline will cut (see "Timing dialogue to the cut").
 5. **Make two Omni takes per speaking shot.** Use the prompt ending quoted in stage 5 above.
 6. **Choose the voice.**
-   - A one-off speaker: keep Omni's audio as the line. Clean it and match the old line's loudness.
+   - A one-off speaker: keep Omni's audio as the line. Clean it and match the old line's loudness. Tianmu's recipe
+     (`lipparts.py`): cut the line from the clip at its place in the shot (P07: 1.583 s); ffmpeg
+     `highpass=f=70,afftdn=nr=10:nf=-45`; hold the crickets and fire between phrases 30 dB down (the mix lays the
+     shot's own ambience); match the speech RMS over the phrase spans to the old line's.
+   - A speaker heard in several shots (untested): don't keep Omni's voice, which changes from take to take. Give the
+     speaker a TTS voice first (`PRODUCTION["voices"]`) and convert every Omni take to it, as below.
    - A speaker heard elsewhere: convert Omni's audio to that voice with speech-to-speech. Give it about 15 s of the
      speaker's own voice as the target (Tianmu: narration parts 1a, 1b, 2a and 2b, 15.6 s in one file). Keep the
      converted line only if its phrase timing is within about 20 ms of Omni's, its transcript is right, and its timbre
@@ -225,7 +242,9 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
    (`synced_audio_hashes`). The recipe, where its attempt id comes from, and the known booking gap are in
    [14 · The pipeline as code](14-pipeline-architecture.md) (importing a take made outside the plan). The studio holds
    every speaking clip in `review` until a person has looked at it against the line.
-9. **Mend, then re-time the line** to the mended clip (`mendline.py`), and lay it at its new onset.
+9. **Mend, then re-time the line** to the mended clip (`mendline.py`), and lay it at its new onset. The re-timed line
+   is a new voice part, so import the take again against it (a new receipt; no generation, no spend) and mend it
+   again: that is why Tianmu's P07 has two imports and P08 three (14, "Importing a take made outside the plan").
 10. **Rebuild the timeline and check the knock-on effects:** the shot's new length, the music cue it sits under, every
     later shot (see below).
 11. **Score the line again on the cut**, with the dry line and with the voice stem. Save the curves and logs.
@@ -241,7 +260,7 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
 | Close or medium shot, one-off speaker | Omni speaks the line; keep its voice | P07 (0.213 → 0.465) |
 | Close or medium shot, speaker whose voice recurs (the narrator) | Omni speaks the line; convert its audio to the speaker's voice with speech-to-speech | P08 (0.21 → 0.236; the weaker shot) |
 | A fixed recording must be used unchanged | No tested route did well. Re-timing the recording onto Omni's mouth (`lipfit.py`) gave 0.146–0.148, rushed. Seedance reference + LatentSync gave 0.21. OmniHuman 1.5 and sync-3 scored lower. Untested: Kling 4.0, MiniMax H3, InfiniteTalk, Wan 3.0 (the owner's list). Avoid this case where you can. | P07/P08, clip rounds and round 7 |
-| Several people in frame, one speaks | Omni: name the speaker, and write "Only he speaks" and "silent with mouths closed" for the others. OmniHuman takes a `mask_url` box over the speaker. | P07 |
+| Several people in frame, one speaks | Omni: name the speaker, and write "Only he speaks" and "silent with mouths closed" for the others. OmniHuman takes a `mask_url` box over the speaker: a grayscale PNG the size of the key frame, black, with a white (255) rectangle over the speaker (P07: 1344×756, x 42–553, y 14–756), sent as a data URI (`lipcmp.py`). | P07 |
 
 ## Timing dialogue to the cut
 

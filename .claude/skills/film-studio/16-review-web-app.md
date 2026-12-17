@@ -182,6 +182,18 @@ version's object and the one file that changes.
 
 Drafts and locks live under `renders/`, the only place the store's service account may replace objects.
 
+**Before the owner's first review of a version** (a checklist; each step is described above or in the file named):
+
+1. Gate every new clip and the cut (`13-automated-eval.md`, "Bars"); never point the owner at an ungated take.
+2. Render the cut and the mix, and save the version with `--keep-renders`; check with `python -m studio.store show
+   films/<slug>@<N> --files` that `out/<slug>.mp4` is listed, and run `verify --download` (15).
+3. Open the site: the film is in the Library (if `STUDIO_FOLDERS` is set, it must match), version N plays in
+   06 Watch, and its strip shows every shot.
+4. Tell the owner the version number, what changed since the last one they saw, and what is still open; ask them to
+   press Sync when their notes are done and to say so in chat (the site sends no message).
+5. Read the notes with `python -m studio.webapp notes films/<slug>@<N+1>` and log each one word for word
+   (`12-review-loop.md`, "Method", step 1).
+
 ## Retakes from the site
 
 1. **Request.** On a shot, line, cue or character, **Retake…** opens one dialog, filled with the same model, the
@@ -200,6 +212,12 @@ Drafts and locks live under `renders/`, the only place the store's service accou
 
    Flags: `<ref>[@N] [--draft] --work DIR [--budget USD] [--yes] [--no-render] [--dependents] [--report FILE]`. Run the
    `--yes` form only after the owner has seen the plan and price (or has approved a budget).
+
+   `--dependents` also remakes what the asked requests make stale (`apply.py`, `_dependents`): the key frames of
+   shots whose sheet references changed or whose sheet is remade, and the clips of shots whose key frames are made in
+   this run. Without it those are made only when next asked. Use it when you remake a sheet or a key frame and want
+   the clips to follow; it can add many paid requests, so read the dry run's list and price first. Leave it off for
+   a clip, line or cue on its own.
 4. **Run** (`studio/webapp/apply.py`):
    1. pull the version into a new folder `DIR/<area>_<film>_v<N>_<time>/`;
    2. write the asks into its `production.json`: `overrides`, the next `takes`, `prompts`, `speech_takes`/
@@ -230,7 +248,11 @@ Drafts and locks live under `renders/`, the only place the store's service accou
   `python -m studio.store pull films/<slug>@<N> --work <folder>`.
 - The site sends you no message when the owner syncs notes. Ask the owner to press Sync and to say so in chat; then
   read them with `python -m studio.webapp notes films/<slug>` (`python -m studio.store history films/<slug>` shows
-  the new version).
+  the new version). It prints a header `<area>/<film> version N: <what> «<label>»`; then, per shot, `ID  [verdict]`
+  with `note:`, any proposed still or video prompt, and each `mark (film|clip m:ss.ff, render): note`; then the
+  LINE, CUE and CHARACTER notes (picked take, `level: ±dB`, `tagged in:`), each picked key frame or clip, THE LOOK,
+  and each `ASK id: kind target by route, n take(s) (done in version N): prompt`; "(no notes)" when there are none.
+  `--draft` reads the unsaved draft instead; `--studio URL` reads through a deployed site with `STUDIO_READ_TOKEN`.
 
 Where a run can happen:
 
@@ -255,7 +277,9 @@ How it is wired:
   Vercel every page and API call needs a sign-in; a site with no password opens to nobody; failed sign-ins are slowed.
 - Environment variables: `STUDIO_PASSWORD` (edit), `STUDIO_VIEW_PASSWORD` (look only, optional),
   `STUDIO_SESSION_SECRET` (at least 32 characters, required on Vercel: `openssl rand -hex 32`), `STUDIO_READ_TOKEN`
-  (a machine reads with `Authorization: Bearer`, GET only), `STUDIO_FOLDERS` (e.g. `films/*,experiments/tianmu_*`).
+  (a machine reads with `Authorization: Bearer`, GET only), `STUDIO_FOLDERS` (comma-separated patterns, e.g.
+  `films/*,experiments/tianmu_*`; a pattern with a `/` matches `<area>/<film>`, one without matches the film id alone;
+  unset, the Library lists every film: `studio/webapp/desk.py`, `listing`).
 - Storage without a key: Vercel's OIDC token → Google STS → IAM `generateAccessToken` for the store's service account,
   through a workload-identity pool and provider named in `studio/store.json`. `scripts/setup_site.sh` makes them,
   lets the account sign its own links, and adds the site's address to the bucket's CORS (the colour script, grade

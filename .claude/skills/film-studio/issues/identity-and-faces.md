@@ -243,7 +243,8 @@ undoing the face: every clip take blew his goatee and the strands at his temples
 
 **The fix.** The round 6 key frame (still air by the trunk) and the Seedance 2.5 first–last clip (journal attempt
 `6a983e622b63…`, accepted 16 Dec 18:23), restored in round 7; it is C04 in film v18–v20, with no `clip_in`. Round 7
-`idscan.py` on the round 6 cut gave C04 0.58; after the restore its three face checks were 0.55 / 0.56 / 0.65, above
+`idscan.py` on the round 6 cut gave C04 0.58; after the restore its three face checks (`idstill.py` on frames 40, 120 and 200 of the clip; 0.56 / 0.57 / 0.57
+before) were 0.55 / 0.56 / 0.65, above
 the same-person line of 0.363 but below the floor in 13, "Bars", and passed by eye. The owner's later C04 note ([O194]) was about softness only.
 
 **Before and after**

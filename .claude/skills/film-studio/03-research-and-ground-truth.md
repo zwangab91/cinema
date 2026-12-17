@@ -138,6 +138,8 @@ Older plans, for the record: the report's own table had "P02–P08, F04, E07: fu
 - **For a new film:** keep the climbing clogs for the whole climb, and name the footwear in every shot whose feet
   show (the boots that came back from C07 were a slip). Tianmu never showed his feet on waking: decide that look
   with the owner.
+- **Not in the record:** how the clogs are tied (B08's close-up shows "black cloth straps over the instep", nothing
+  more) and whether anything hangs from the dream belt. Decide them with the owner, or keep them out of the prompts.
 
 ### The costume sentences the final prompts used
 

@@ -285,7 +285,8 @@ $3.16, plus $0.21 for a first B08 request that was stopped. A07 rose from 3.23 t
 (about 3.5 times); framing and motion did not change. D02, F04 and the Omni clips were left alone, the 11 Omni
 clips under 0.8 included; none drew a softness note.
 
-**Re-check identity after a restore**: a generative restore can change faces. C04 0.55 / 0.56 / 0.65, F01 0.67 /
+**Re-check identity after a restore**: a generative restore can change faces. `idstill.py` on frames 40, 120 and 200
+of each restored clip (against the sheets; C04 was 0.56 / 0.57 / 0.57 before): C04 0.55 / 0.56 / 0.65, F01 0.67 /
 0.63 / 0.57, C08 0.42 / 0.49 / 0.47, B05 0.29 → 0.31: above SFace's same-person line (0.363) but below the identity
 floor in 13, Bars; each was passed by eye.
 

@@ -25,7 +25,9 @@
 1. **Split the poem.** Use units (couplets) and parts (lines). Tianmu has 22 units and 45 parts. Give each part an id ("5b"), the Chinese, an English line and the text the voice model reads (`tts_text`).
    - *A prose text (untested; Tianmu was a poem).* Prose has no couplets. Make a unit one scene or beat (one place, one
      action), and a part one sentence or clause short enough for one shot (see "Lengths and running time"). Keep the
-     author's words; don't paraphrase them into lines. Decide who tells it: the author as narrator, or a character. A
+     author's words; don't paraphrase them into lines. Speech quoted inside the text stays the narrator's, unless a
+     shot shows the speaker's mouth: then it is a speaking shot (`09-lipsync-and-dialogue.md`) and counts among the
+     few. Decide who tells it: the author as narrator, or a character. A
      lead who is not the author still needs the research of their own world and class
      (`03-research-and-ground-truth.md`, "Prose, or a lead who is not the author").
 2. **Choose the frame story.** Tianmu's frame:

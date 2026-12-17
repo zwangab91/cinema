@@ -83,7 +83,9 @@ workers: `CINEMA_STORE_WORKERS` (default 6).
 
 Tianmu's final film is `experiments/tianmu_full_gpt-image-2.6` only because it began on 14 Dec as one of two model
 trials and kept that id (`films/tianmu` holds the CPU prototype). Its id differs from its folders, so every save
-named `--work` and `--film-dir`.
+named `--work` and `--film-dir`: `--work /dev/shm/rt/work/tianmu --film-dir /dev/shm/rt/film/tianmu` (the patched
+copy of `films/tianmu`; the studio commands took that folder as `<film>`, with `CINEMA_WORK=/dev/shm/rt/work`). After
+a pull into a new container, use your own folders on the main disk (17, "Container restarts").
 
 **Layout:**
 
@@ -126,23 +128,30 @@ service account could not delete or overwrite outside `renders/`.
 make and check is a round and ends with the full record, even when one owner note caused it. Notes that arrive
 together are one round: Tianmu's round 7 worked the owner's notes O167–O195 and ended with one pair of saves (film
 v19, review v4). A change to the notes alone still got its own pair (v20 and review v5, the token decision). A note
-you only answer, changing nothing, goes into `owner_notes_rN.md` and is saved with the next round.
+you only answer, changing nothing, goes into `owner_notes_rN.md` and is saved with the next round. The quickstart
+applies the rule to every production stage too (00, step 11): a stage you make and check ends with the same record.
+**Numbering:** keep counting across a pause. Tianmu's round 7 began as a re-audit, was paused by the owner, and went
+on as the round of the owner's notes; v20 (the token decision) was saved inside round 7, not as a round 8.
 
 1. **Back up before you change.** Copy each file under a new, unique, round-named name: `fixes.r7pre.json`,
    `production.r6paidpre.json`, `decisions.round7_token_pre.md`, `store.r7keeppre.py`. Never reuse a name. Write
    changes to a temp file and rename it, because a deduplicated file may be a hard link (rule 6).
 2. **Write the round log** in `notes/ROUNDS.md`: one section per round with what each check found and where the
    evidence is, the free fixes, the paid retakes with their prompts and cost, every verdict, the spend table, and
-   "Still to do". Write decisions in `notes/decisions.md`, dated, marked "(director)" or "(my calls, within the
+   "Still to do" (a section template follows this list). Write decisions in `notes/decisions.md`, dated, marked "(director)" or "(my calls, within the
    director's brief)", with the owner's words quoted. Tianmu wrote the narrative by hand in `rounds_head.md` (with an
    `rNpre` copy before each change) and built `ROUNDS.md` from it with `round_log.py`, which appends every clip
    verdict per shot and round and the journal's spend by route (see 14, "Helper scripts"). Do the same, or write the
    two tables by hand.
-3. **Keep every cut.** Save renders with `--keep-renders`, so each cut is content-named and kept.
+3. **Keep every cut.** Save renders with `--keep-renders`, so each cut is content-named and kept. Without it the
+   new cut is uploaded under the same name as the last one and replaces it, so the earlier version loses its cut
+   (`studio/store.py`, `snapshot`).
 4. **Stage the companion review record** as a plain folder: verdicts with evidence (`eye/`, reviewers' `issues.json`,
    crops), every `*pre*` copy, every run log, the scripts as they are now, the briefs, comparison takes made outside
    the journal, and the conversation record (step 5). Add a `README.md` that says what each folder holds and what
-   this version added.
+   this version added. The record is cumulative: start from the last version (keep the same staging folder, or pull
+   it with `pull experiments/<slug>_review --work DIR`) and add this round's files, because a folder save is a
+   snapshot and a file left out drops out of the new version.
 5. **Regenerate the conversation record** with `session_log.py` (see 14, "Helper scripts"): `session_log.md`
    (owner's messages and replies), `session_summaries.md` (every compaction summary; 63 by 16 Dec 16:24),
    `session_subagent_reports.md`. It reads the session transcript, `$HOME/.claude/projects/<project dir>/<session id>.jsonl`
@@ -163,6 +172,20 @@ you only answer, changing nothing, goes into `owner_notes_rN.md` and is saved wi
    python -m studio.store save films/<slug> --keep-renders --what "Round N: <what changed>" --note "<the owner's words>"
    python -m studio.store save experiments/<slug>_review --folder <review folder> --what "Round N: <what it adds>"
    # optional on both: --by "Claude Code (cloud session)" --session <session id> --link "<review page>"
+   ```
+
+   A section of `notes/ROUNDS.md` (the headings Tianmu's log used, with the items `CLAUDE.md` asks for):
+
+   ```markdown
+   ## Round N: <what the round was for> (<date>)
+   - Asked by: <the owner's words, quoted, with [Oxxx]>, or the check that started it
+   - Checks and what each found: <check>: <finding>; evidence <file, frames or number>
+   - Fixed, and how: free fixes; paid retakes with route, prompt change and cost
+   - Verdicts: <take or issue>: use | trim | retake; fixed | still | changed
+   - Decisions: <who decided what>, the owner's words quoted (also in decisions.md)
+   - Spend: this round's journal estimates by route; bills if known
+   - Saved: film vN, review record vM, verify --download clean
+   - Still to do: <open items>
    ```
 
 9. **Verify both,** with the numbers each save printed:

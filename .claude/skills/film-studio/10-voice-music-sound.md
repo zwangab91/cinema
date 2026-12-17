@@ -194,7 +194,18 @@ M8_s1, M9_s1, M10_s2, M11_s2. M3 and M7 keep takes from an earlier round.
 
 1. **Place each effect on the picture event, in the final cut.** Each `sfx` entry is (name, seconds into the shot,
    gain). Time it to the frame where the thing happens: the cup touches the table, the doors part, the beak opens.
-2. **Use recordings, and pitch or reverb them to fit.** Tianmu's replacements (`studio/samples.py`):
+2. **Use recordings, and pitch or reverb them to fit.** To add one: put it in `SOURCES` in `studio/samples.py`
+   (key: Freesound id, FSD50K split, title, uploader; `samples.fetch()` downloads only FSD50K clips, so pick a CC0
+   one there), add the effect to `SFX` as variants of (source, start s, end s, options: `rate`, `hp`, `lp`,
+   `verb=(space, wet)`, `fin`, `fout`, `anchor`), and name it in the shot's `sfx` list; `samples.credits()` makes the
+   credits table. Try candidates first with `sfx_try.py <specs.json> [out dir]`, whose specs are
+   `[[label, wav, t0, t1, {rate, hp, lp, fin, fout, verb: [space, wet]}], …]`; it prints AST's top five labels for
+   each (the AST model's folder is written into the script: edit it first). For a new film, sound fixes go into its
+   `film.py` (per-shot `amb` and `sfx`); Tianmu's went into `fixes.json` only because its retake ran on a patched copy
+   (14, "The fix lists, the retake lists and the film patch"). A sound-only change leaves every frame as it was: check
+   that the shots and their lengths in `timeline.json` are unchanged, then run the sound checks (13, "Per sound
+   element") on the changed spans and the loudness of the whole mix; the frame audit is not needed.
+   Tianmu's replacements (`studio/samples.py`):
    - `bell_funeral`, Freesound 329324, CC0. `bell_temple` = its 21.75–28.9 s at rate 0.7 with valley reverb.
      `bell_bronze` = its 14.7–21.6 s at rates 0.8, 0.7 and 0.9 with hall reverb.
    - `door_heavy`, Freesound 367221 (402465 also scored Door .12–.35). `gate_boom` = door_heavy at rate 0.9, low-pass
@@ -202,7 +213,8 @@ M8_s1, M9_s1, M10_s2, M11_s2. M3 and M7 keep takes from an earlier round.
 3. **Drop an effect that has no convincing recording.** Tianmu dropped the stone chime (`chime_stone`) from P02, P04
    and E07 through `SFX_DROP` in `make_retake.py`: FSD50K has no CC0 stone chime, and the synthesised one read as a
    bicycle bell.
-4. **Re-time every effect after any re-cut, retake or mend.** Measure the onsets on the new effects stem (10 dB over
+4. **Re-time every effect after any re-cut, retake or mend.** Measure the onsets (no onset script was saved; Tianmu
+   measured them inline) on the new effects stem (10 dB over
    the floor) and compare with the picture event. Tianmu's round 5 re-sync (`SFX_SET` in `make_retake.py`):
 
    | Shot | Problem | Fix |
@@ -242,7 +254,16 @@ M8_s1, M9_s1, M10_s2, M11_s2. M3 and M7 keep takes from an earlier round.
    - timing: start 2 s before the line, go down over 2 s, come back over 4 s, and hold down through pauses of up to
      8 s (`RIDE_LEAD, RIDE_DOWN, RIDE_UP, RIDE_HOLD = 2.0, 2.0, 4.0, 8.0`);
    - a local voice margin: if the beds come within 7 dB of the voice, cut them, by at most 8 dB, smoothed over 3 s
-     (`VOICE_MARGIN`, `MARGIN_MAX_CUT`, `MARGIN_SMOOTH`).
+     (`VOICE_MARGIN`, `MARGIN_MAX_CUT`, `MARGIN_SMOOTH`). No script reports the margin after the mix (`duck_stats.py`
+     says so in its code), so it has no bar: open;
+   - the ride is one setting for the whole film: there is no per-scene ride. A cue raised with `cue_gain` is ridden a
+     little further down (`DUCK_MUSIC − 0.5 × gain`, `studio/mix.py`). To try other settings without editing the
+     code, `duck_curves.py` reads `LEAD`, `DOWN`, `UP`, `HOLD`, `SMOOTH` and `DUCKM` from the environment.
+   - **If the bars pass but the owner still hears pumping:** a dip under each line is by design (the ride; median
+     about −7.4 dB in Tianmu). Ask for the times. `duck_stats.py` covers the whole film and has no span option: slice
+     its arrays (one block per 10 ms, so `t × 100`) to read the ride there, and listen to the music stem alone over the
+     same span. The causes seen so far: returns in pauses longer than the hold, a cue join (380 s) and a hole (652 s);
+     see "What went wrong".
 4. **Master to −16 LUFS integrated** with a limiter (`limiter()`, ceiling −1.5 dBFS). Record LUFS, LRA, peak and
    the stem levels in `mix/mix.json`.
 5. **Mux the mix into every video you hand over**, the comparison clips included [O034].

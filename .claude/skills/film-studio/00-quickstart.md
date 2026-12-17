@@ -48,7 +48,9 @@
    python -m studio.produce plan films/<slug> --items
    ```
 
-   Shot lengths are estimates until the voice is measured (step 6). Show the owner the plan's total against the
+   Shot lengths are estimates until the voice is measured (step 6). If most shots are landscapes with no people, run
+   the small landscape test now, before the routes are fixed (`02-models-and-routes.md`, "A landscape-heavy film",
+   under $1), and price the plan with its pick. Show the owner the plan's total against the
    day-1 budget and wait for a yes. Then set `production_approved: true` and the budgets in `production.json`
    (`18-cost-and-time.md`).
 4. **Cast sheet first.** Make the lead's reference sheet before any key frame (`05-characters-and-identity.md`).

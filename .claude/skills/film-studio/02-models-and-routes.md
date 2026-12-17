@@ -256,14 +256,16 @@ used/” [O059]. On 14 Dec the three speaking shots stayed on the local LivePort
 −6..+6 frames, and reports mouth movement in silence relative to speech (lower is better). Check by eye too. The
 lip-sync bar, the wider lag scan and the score's limits are in 09, "Checks".
 
-| Approach | Price | P07 corr / silence motion | P08 corr / silence motion | Notes |
-|---|---|---|---|---|
-| Local LivePortrait (14 Dec) | free | — | — | Lips follow loudness only; owner: “awkward” [O119] |
-| Seedance 2.5 reference + guide audio, then LatentSync, retimed 25→24 fps (round 6) | $6–7.20 per take booked; LatentSync $0.20 per video | 0.213 / 1.18 | 0.21 / 0.45 | Seedance's mouth followed its own audio 1–2 s late; LatentSync opened the mouth in silence (P08 frames 0–2 restored by hand) |
-| Seedance raw | — | −0.08 | 0.272 at lag −6 | — |
-| sync-3 (`fal-ai/sync-lipsync/v3`) | $8/min | 0.086 / 1.00 | 0.21 / 0.97 | No better than what was there |
-| OmniHuman 1.5 | $0.16/s | 0.114 / 0.855 | −0.056 / 0.15 | P08: a pink blur enters from 6 s; he never lifts his eyes |
-| **Omni speaking the line itself** | ≈$0.76 a take | **0.273 / 0.31** (take b) | **0.413 / 0.014** | Best by measure and by eye; speaks in its own voice, 30–50% faster |
+Prices and outcomes here; the scores of each approach are in 09, "4. Round 7 comparison".
+
+| Approach | Price | Outcome |
+|---|---|---|
+| Local LivePortrait (14 Dec) | free | Lips follow loudness only; owner: “awkward” [O119] |
+| Seedance 2.5 reference + guide audio, then LatentSync, retimed 25→24 fps (round 6) | $6–7.20 per take booked; LatentSync $0.20 per video | Seedance's mouth followed its own audio 1–2 s late; LatentSync opened the mouth in silence (P08 frames 0–2 restored by hand) |
+| Seedance as made (before LatentSync) | (in the row above) | Not used |
+| sync-3 (`fal-ai/sync-lipsync/v3`) | $8/min | No better than what was there |
+| OmniHuman 1.5 | $0.16/s | P08: a pink blur enters from 6 s; he never lifts his eyes |
+| **Omni speaking the line itself** | ≈$0.76 a take | Best by measure and by eye; speaks in its own voice, 30–50% faster |
 
 Other fal prices found: lipsync-2-pro $5/min, lipsync-2 $3/min, veed $0.07/s. sync and OmniHuman refuse audio sent as a
 data URI (HTTP 422); `fal-ai/sync-lipsync/v2/pro` takes public URLs only; uploading to fal's storage host got 401

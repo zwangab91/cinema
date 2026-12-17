@@ -253,8 +253,10 @@ is extra, and needed only if the routes change (Tianmu's was $144.73).
 
 Tianmu's text was 45 lines of verse (22 units, 285 characters). It became 62 shots and 692 s of film (11.5 min with
 the titles and cards): about 1.4 shots and 15 s of film per line, 10.5 s a shot, 5.4 shots a finished minute.
-Untested for prose; there, count the narration's sentences as lines. By characters: 285 characters gave 692 s, about
-2.4 s of film a character (also untested for prose).
+Untested for prose. There, don't count raw sentences: split the text into parts first (04, step 1: a clause short
+enough for one shot), then shots ≈ parts + beats (title, cards, pauses) and film ≈ shots × 10.5 s. By characters:
+285 characters gave 692 s, about 2.4 s of film a character; use it only as a check. If the two estimates differ by
+more than a third, look at the split again, and price the longer one.
 
 | Per shot, by route (Tianmu's unit prices) | Per shot |
 |---|---|

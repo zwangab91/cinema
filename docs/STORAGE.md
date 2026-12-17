@@ -89,7 +89,9 @@ has paid outputs in the plain sense; they are kept the same way, with the journa
 - **A version is a deliberate checkpoint**: a cut that was delivered. It is a whole snapshot (it lists exactly what
   the film was made of), and a file that did not change keeps its object, so a second version uploads only what
   changed.
-- **Save**: `python -m studio.store save films/<id> --what "..."`. Files go up first, then renders, the version
+- **Save**: `python -m studio.store save films/<id> --keep-renders --what "..."`. With `--keep-renders` each cut is
+  stored by content beside the earlier ones; without it the new cut replaces the last under the same name, and the
+  earlier version no longer has its cut. Every round of a goal loop saves with it. Files go up first, then renders, the version
   record last, so no version ever points at a file that is not there. A save that is cut short (a dropped
   connection, an expired token) carries on from what reached the bucket when it is run again. The journal's
   records are read under the journal's own lock, so a version never holds a journal caught between two of its
