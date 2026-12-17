@@ -20,7 +20,7 @@
 
 ## Method
 
-1. **Choose the likeness with the owner.** Tianmu: “李白的形象可不可以多参考一下这张经典画像，就照着这个形象变成真人吧。” [O119 #7]. The portrait is a later painter's idea of him; no reliable likeness survives. Say so in the bible, and use it as the accepted face.
+1. **Choose the likeness; when the owner points to a portrait, use it.** Tianmu: “李白的形象可不可以多参考一下这张经典画像，就照着这个形象变成真人吧。” [O119 #7]. The portrait is a later painter's idea of him; no reliable likeness survives. Say so in the bible, and use it as the accepted face.
 2. **Write the identity text.** Use physical words only, and match the picture. Tianmu's `LIBAI`, in full:
    > "Li Bai, the Tang dynasty poet, as a real Chinese actor of about 44, with the face of the portrait: a full, rounded face with a broad nose, narrow almond-shaped eyes with lifted outer corners under level brows, healthy but not young, fine lines at the corners of the eyes and a little grey at the temples, a long drooping black moustache that hangs from the corners of his mouth down past his chin and a thin wispy black goatee to mid-chest with a few grey strands; he wears a black soft gauze futou with two long soft tails hanging behind, a plain off-white round-collared Tang robe with a narrow black leather belt, and plain black boots; his expression calm, tired and inward, quietly proud"
 
@@ -62,14 +62,15 @@ wrong in Tianmu.
 
 **A lead with no portrait** (a farmer, a fisherman, a woman no painter drew):
 
-1. Design the face in words with the owner: age, sex, build, face shape, nose, eyes, brows, beard or none, hair, skin,
+1. Design the face in words from the research: age, sex, build, face shape, nose, eyes, brows, beard or none, hair, skin,
    mood, and the period's dress (`03-research-and-ground-truth.md`). Use physical words only, and ban the words that
    would pull the face wrong (Method step 3).
 2. Make the sheet from the text alone: set no `LIBAI_PICTURE`, and give the film its own `REF_PROMPT` built like
    Tianmu's four-view sheet (Method step 4), with nothing in it about a picture. Without one, the studio's default is
    a single head-and-shoulders portrait that asks for a "proud, slightly amused" face (`studio/stills.py`). Make three
    or four takes.
-3. Show the owner the takes side by side and let them choose. Write their words and the take into the bible. That take
+3. Pick the take that best fits the text and the research, and show the owner all the takes side by side with your
+   pick; a note from them overrides it. Write the pick, and their words if any, into the bible. That take
    is now the likeness; from here, work as in Method step 5 (every other look is an edit of that sheet).
 
 **Crowds and many faces:**

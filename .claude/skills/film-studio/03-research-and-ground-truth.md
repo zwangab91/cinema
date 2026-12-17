@@ -137,9 +137,9 @@ Older plans, for the record: the report's own table had "P02–P08, F04, E07: fu
 - Waking: not named. E02 lies on the mat; E04 is framed from the waist up.
 - **For a new film:** keep the climbing clogs for the whole climb, and name the footwear in every shot whose feet
   show (the boots that came back from C07 were a slip). Tianmu never showed his feet on waking: decide that look
-  with the owner.
+  from the research and show it on the sheet.
 - **Not in the record:** how the clogs are tied (B08's close-up shows "black cloth straps over the instep", nothing
-  more) and whether anything hangs from the dream belt. Decide them with the owner, or keep them out of the prompts.
+  more) and whether anything hangs from the dream belt. Decide them from the research, or keep them out of the prompts.
 
 ### The costume sentences the final prompts used
 
@@ -297,14 +297,14 @@ Tianmu was a poem told by its own author, so the research followed the poet's li
 - **Date the story's world, not only the author's.** 桃花源记 was written by 陶渊明 (about 421) but is set "晋太元中" (376–396). Dress, buildings and objects follow the setting; the author's dates only limit what he could know.
 - **Research the lead's class and trade.** A fisherman, a soldier or a servant wears working dress, not a scholar's robe; ask the same questions per scene group (head, hair, robe, belt, feet, what is held), with the sumptuary rules for that class.
 - **Quote what the text itself says about dress and custom,** and note where readers disagree about a line; pick a reading, say why in the brief, and show it [S4].
-- **A lead with no portrait** needs a face designed with the owner (`05-characters-and-identity.md`, "A lead with no portrait").
+- **A lead with no portrait** needs a face designed from the research and shown to the owner as a sheet (`05-characters-and-identity.md`, "A lead with no portrait").
 - How to split prose into shots: `04-screenplay-and-shots.md`, Method step 1.
 
 ## Research checklist for a new poem
 
 - [ ] Date the poem and the events it frames. Note where scholars disagree, and choose card wording that avoids the disputed year (Tianmu: "两年后", not "天宝五载").
 - [ ] Write one line on the poet's situation and mood, with his age at the time.
-- [ ] Pick the face reference with the owner, a portrait or a description, and say plainly that it is an accepted image, not a likeness.
+- [ ] Pick the face reference, a portrait or a description (the owner's, if they name one), and say plainly that it is an accepted image, not a likeness.
 - [ ] For each scene group, answer: head, hair, robe cut, robe colour, belt, shoes, what is held, what is carried.
 - [ ] Check rank colours and sumptuary rules. Give a commoner no badge of office.
 - [ ] Decide what changes between worlds (reality vs dream, court vs road) and make the change visible.
