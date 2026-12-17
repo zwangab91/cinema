@@ -23,6 +23,11 @@
 ## Method
 
 1. **Split the poem.** Use units (couplets) and parts (lines). Tianmu has 22 units and 45 parts. Give each part an id ("5b"), the Chinese, an English line and the text the voice model reads (`tts_text`).
+   - *A prose text (untested; Tianmu was a poem).* Prose has no couplets. Make a unit one scene or beat (one place, one
+     action), and a part one sentence or clause short enough for one shot (see "Lengths and running time"). Keep the
+     author's words; don't paraphrase them into lines. Decide who tells it: the author as narrator, or a character. A
+     lead who is not the author still needs the research of their own world and class
+     (`03-research-and-ground-truth.md`, "Prose, or a lead who is not the author").
 2. **Choose the frame story.** Tianmu's frame:
    - a prologue in Chang'an: the decree, then he walks out of the palace;
    - a farewell banquet in Donglu, where a friend asks when they will meet again;
@@ -79,7 +84,7 @@ These fields are for the CPU 2.5D renderer of the prototype: `pose2`, `pre2`, `s
 
 The retake patch added these keys for each shot:
 - `ref_lead`: who in the frame is the man in the reference image (see `05-characters-and-identity.md`);
-- `sheet` and `fix_sheet`: which reference sheet a shot or a retouch uses;
+- `sheet` and `fix_sheet`: which reference sheet a shot or a face retouch uses (example under "Changing the film after notes");
 - `refs`: other shots' frames to pass as references (P06 was drawn from P07 and P08);
 - `black`: seconds of black before the shot, for a card;
 - `clip_in`: frames to skip at the start of the clip;
@@ -144,8 +149,29 @@ The retake patch added these keys for each shot:
    - `fixes.json`: key-frame text, retouches, `ref_lead`, `sheet`, `cam`, `trans`;
    - `clip_retakes.json`: clip text and motion;
    - `music_fix.json`: cues.
-   The apply keys are still, video, motion, add, replace, video_replace, motion_replace, grade, cam, trans, ref_lead, sheet and retouch.
-3. Run `make_retake.py` to build `retake.json`. It also holds `LIBAI`, `REF_PROMPT`, `LIBAI_PICTURE`, `STILL_LEAD`, `STILL_TAIL`, `GRADE_LINES`, gloss, shots, cues, `LIBAI_SHEETS` and `RETOUCH`.
+   The apply keys, as the final `make_retake.py` (`apply_fix`) reads them:
+   - whole texts: `still`, `video`, `motion`, `sound`;
+   - `add`: a sentence added to the key-frame text;
+   - `replace` (key frame), `video_replace`, `motion_replace`: [old, new] pairs; the old text must be there;
+   - shot settings: `grade`, `cam`, `trans`, `ref_lead`, `sheet`, `clip_in`, `amb`, `libai`, `reuse`;
+   - round 6: `vo_at` and `dur` (where the line starts in the shot, the shot's length), `sub_top` (the subtitle at the
+     top), `pose2` (the pose a first-last clip ends on);
+   - round 7: `fix_sheet` (the retouch is a face fix and also gets a sheet: a look name such as `"dream"`, or `true`
+     for the real-world sheet) and `flip` (the clip mirrored; no shot in the final `fixes.json` uses it);
+   - `retouch`: collected into `RETOUCH`. It makes `<id>_fix`, an edit of the shot's key frame; once accepted it
+     replaces that frame.
+   A shot's note in `clip_retakes.json` is added to the end of its clip text.
+   A face retouch, from the final `fixes.json` (C01, round 7 [O173]; its other keys `add`, `video` and `vo_at` left out;
+   the face words in full are `FACE` in `05-characters-and-identity.md`):
+   ```json
+   "C01": {
+     "fix_sheet": "dream",
+     "retouch": "Li Bai's face is the face of the man in the second reference image (the character sheet), seen from this angle: a man of about 44 with a full, rounded face, … hanging to mid-chest; his topknot and wooden hairpin as they are. On both feet his wooden climbing clogs now have only one tooth: a single crosswise wooden tooth under the heel; … Everything else in the frame stays exactly as it is"
+   }
+   ```
+   The first reference is C01's key frame and the second is `REF_libai_dream`, so "the second reference image" is the
+   sheet. With `"fix_sheet": true` (F03) it is `REF_libai`.
+3. Run `make_retake.py` to build `retake.json` (where the script is and what to edit in it: `14-pipeline-architecture.md`, "Helper scripts"). It also holds `LIBAI`, `REF_PROMPT`, `LIBAI_PICTURE`, `STILL_LEAD`, `STILL_TAIL`, `GRADE_LINES`, gloss, shots, cues, `LIBAI_SHEETS` and `RETOUCH`.
 4. The film loads it. In Tianmu, the work copy of `film.py` ends with a loader that lays `retake.json` over the base film. Cue changes can also be code: M7 split at C08 with a new M7b for C09–C10; M10's tail set to 9.5 s; M3's fade-in set to 0.6 s.
    The repository's `films/tianmu/film.py` is the base film, without that loader. Use the saved copy in the store for the retake.
 5. **Rewrite the whole clip prompt.** It is built as: video text + clip note + motion + "Camera: …" + sound. *Why:* notes appended to the end were ignored, so rewrite all of it together.
@@ -255,7 +281,7 @@ Before you send the screenplay to the owner, check:
 
 - The repository: `studio/cli.py` (export), `studio/timeline.py` (`XFADE`, `VO_TAIL`, `BLACK_OUT`, `FADE_FROM`, `SUB_LEAD`/`SUB_TAIL`), and `films/tianmu/film.py` (the base film, 937 lines, with the `S(...)` docstring).
 - `store://experiments/tianmu_full_gpt-image-2.6@20/film/`: `film.py` with the retake loader, `screenplay.md`, `shots.json`, `subtitles.srt`. The exports there are stale (see "Checks").
-- `store://experiments/tianmu_full_gpt-image-2.6@20/notes/film_patch/`: `retake.json`, `make_retake.py`, `fixes.json`, `clip_retakes.json`, `music_fix.json`, and every `*.rNpre.*` copy.
+- `store://experiments/tianmu_full_gpt-image-2.6@20/notes/film_patch/`: `retake.json`, `make_retake.py`, `fixes.json`, `clip_retakes.json`, `music_fix.json`, and the `*.rNpre.*` copies. This is an early copy, from before round 6 (no `vo_at`, `dur`, `pose2`, `sub_top` or `fix_sheet`). The final `fixes.json` and `make_retake.py` are with the helper scripts in the review record: `14-pipeline-architecture.md`, "Helper scripts".
 - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/bible.md`, the section "Story and timeline".
 - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/decisions.md`: the side chat; round 7 notes and what each led to.
 - Commits: `6f47abe` (black cards and fades), `5634f77` (titles), `1f5a4b1` (`clip_in`), `d7cc9f7` (`ref_lead`), `61fef75` (sheets for each look).

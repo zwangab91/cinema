@@ -10,8 +10,9 @@
   round (see 15) and check headroom before any heavy job.
 - **Keys live only as network secrets that the proxy adds to requests.** Never type a key into chat, a file, a
   commit or a log. Scripts carry placeholders. Never grep the environment for keys.
-- **Run the secrets scan before every commit and every save.** Keep the owner's name, email address, GitHub user
-  name, project id and the bucket's real name out of commits, saved records and any request to an outside service.
+- **Run the secrets scan before every commit and every save** (the commands and the one never-commit list are in
+  "The secrets scan"). Keep the owner's name, email address, GitHub user name, project id and the bucket's real name
+  out of commits, saved records and any request to an outside service.
 - **A refusal by the safety classifier or the permission system is final for that action.** Do not retry it by
   other means; find the sanctioned route (the owner runs the step, vendored code, a different tool) or ask.
 - **Work on the branch; merge to main only when the owner says so,** and read a narrow "merge" narrowly.
@@ -39,7 +40,7 @@ log. Nothing else lasts.
    status call with a dummy request id should answer 404 (authenticated, nothing charged); `python -m studio.store
    bucket` checks storage.
 5. **Run scripts through the wrapper** (`rt.sh <module>`, which sources the placeholder `keys.sh` and sets
-   `CINEMA_WORK`). A script run without it fails with "ERR GEMINI_API_KEY".
+   `CINEMA_WORK`; see 14, "Helper scripts"). A script run without it fails with "ERR GEMINI_API_KEY".
 6. **Before a heavy job,** stop or finish other heavy jobs, free RAM-disk space without losing anything (below), and
    start it in the background with a log file.
 
@@ -114,16 +115,37 @@ log. Nothing else lasts.
 
 ## The secrets scan
 
-Run it on every commit and on every record before it is saved (`CLAUDE.md`). The save scripts used this pattern on
-the session record and stopped with exit 5 on any hit (written here with brackets so this file does not match itself):
+Run it before every commit and on every record folder before it is saved (`CLAUDE.md`). The patterns below are
+written with brackets so that this file does not match itself; the brackets do not change what they match.
 
-```text
-y[a]29\.[A-Za-z0-9_-]{20}|A[I]za[0-9A-Za-z_-]{30}|s[k]-[A-Za-z0-9]{20}|BEGIN [A-Z ]*PRIVATE KEY|[A-Za-z0-9._%+-]+@g[m]ail\.com
+**Before a commit**, on the lines the commit adds (no output and exit 1 mean clean):
+
+```bash
+P=$(python3 -c "import json; print(json.load(open('studio/store.json'))['project'])")
+git diff --cached -U0 | grep '^+' | grep -nE "y[a]29\.|A[I]za|s[k]-[A-Za-z0-9]{8}|BEGIN [A-Z ]*KEY|g[m]ail\.com|/ro[o]t/|$P"
 ```
 
-Also scan commits for paths into the container's home folder (`/ro[o]t/`), and check by hand for the owner's name, the GitHub user name,
-the project id, the bucket's real name, environment ids and service-account addresses. The cinema repo is public;
-film outputs never go into git.
+`$P` is the project id, read from the repo so that it is never written here; it also catches the bucket's real name,
+which contains it. A commit that changes `studio/store.json` itself matches by design (that file already holds both).
+
+**Before a save**, on the staged record folder (the review record, or at least its `session/`); any file listed means
+stop. Tianmu's save waiter ran this on the session record and stopped with exit 5 on a hit:
+
+```bash
+grep -rIlE "y[a]29\.[A-Za-z0-9_-]{20}|A[I]za[0-9A-Za-z_-]{30}|s[k]-[A-Za-z0-9]{20}|BEGIN [A-Z ]*PRIVATE KEY|[A-Za-z0-9._%+-]+@g[m]ail\.com" <folder>
+```
+
+Then check by hand for what no pattern catches: the owner's name, their GitHub user name, environment ids and
+service-account addresses.
+
+**Never commit** (one list; the cinema repo is public):
+- generated media and renders (key frames, clips, voice, score, mixes, cuts), the work folder and model downloads:
+  they go to the bucket. The film's definition does go into git: `films/<slug>/film.py` and its exports
+  (`screenplay.md`, `shots.json`, `subtitles.srt`);
+- the work folder's `production.json`: it holds the owner's go-ahead and the budgets given on this machine;
+- keys and tokens (scripts carry placeholders only), and the raw session transcript;
+- the owner's name, email address and GitHub user name, the project id, the bucket's real name, environment ids,
+  service-account addresses, and paths into the container's home folder (`/ro[o]t/`).
 
 ## Privacy
 
@@ -173,13 +195,14 @@ Rule: never retry a refused action by another route. Choose a sanctioned route, 
   `aa4f2f4`, 102 tests); the other 19 commits were listed by group with a recommendation [O206] and merged on “Merge
   all to main” [O207] (`acd8137`, no conflicts, secrets scan clean).
 - Unclear: whether the studio site rebuilt after that merge; its deployment list would settle it.
-- Never commit film outputs, keys, tokens, account addresses or the bucket's real name.
+- Never commit anything on the list in "The secrets scan".
 
 ## Tokens that expire
 
 - **Storage:** one hour. Expiries seen: 14 Dec before 09:40 and about 13:54; 15 Dec before 00:17; 16 Dec by 04:56,
   about 12:23, 16:23, 17:27 and 21:12. Each time a save waited for the owner. Start a waiting saver that probes every
-  30 s and saves and verifies when the token works (see 15). `HOURS=12` may give 12 hours; unconfirmed on this project.
+  30 s and saves and verifies when the token works (see 15). `HOURS=12` may give 12 hours; unconfirmed on this
+  project (15, "Tokens and access", item 6).
 - **The secure credential form** was refused with "session too long" in long sessions; the owner then edits the
   network secret in the environment's settings.
 - **The session's own model allowance** ran out on 13 Dec at 15:17 ("You've hit your monthly spend limit"); the worker
@@ -255,7 +278,8 @@ Rule: never retry a refused action by another route. Choose a sanctioned route, 
 
 - `CLAUDE.md` (the record rule and the secrets scan), `docs/STORAGE.md` (tokens), `docs/MODELS.md` (keys, placeholders,
   scrubbing), `docs/CLOUD_RUN.md` (keys in Secret Manager for Cloud Run runs), `docs/SITE.md`.
-- Memory work: `store://experiments/tianmu_retake_review@4/rounds_5_7/fs/r7_fix/logs/` (`freed_ram_r7.log`,
-  `flacpack_r7.log`) and `rounds_5_7/scripts/` (`shm_owners.py`, `shm_dups.py`, `shm_link_dups.py`, `flacpack.py`).
+- Memory work: `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_fix/logs/` (`freed_ram_r7.log`,
+  `flacpack_r7.log`); the scripts (`shm_owners.py`, `shm_dups.py`, `shm_link_dups.py`, `flacpack.py`, `rt.sh`,
+  `drive.sh`, the save waiter): 14, "Helper scripts".
 - Save waiter and its log: `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_fix/logs/save19.log`.
 - Related: 13 (reviewer subagents), 15 (storage and records).

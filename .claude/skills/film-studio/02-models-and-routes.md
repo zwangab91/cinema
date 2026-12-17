@@ -162,6 +162,13 @@ and twice preferred NB3 for realism on landscapes (“For GPT A04 - A08, I think
 photorealistic than the NB counterpart.” [O041]; “B11 - B12b is less photorealistic for the GPT version compared to
 NB 3.” [O048]). Expect GPT to need prompt work; see the failure table below.
 
+**A landscape-heavy film: test before you commit.** Reuse this stack without a full comparison, but if most shots are
+landscapes with no people, make one small paid test first: draw four to six of those shots with both GPT Image 2.6
+and Nano Banana 3 (about $0.07 and $0.05 a picture, so under $1) and let the owner pick on a before/after page. If
+NB3 wins on landscapes only, give those shots NB3 with per-request `overrides` (as `image:F06_fix` was) and keep GPT
+for the shots with people. Untested: Tianmu mixed the two models in one frame only, so check that the two looks sit
+together in the cut.
+
 ## Failure modes by model
 
 ### Stills
@@ -246,7 +253,8 @@ used/” [O059]. On 14 Dec the three speaking shots stayed on the local LivePort
 1.2 Flash, Seedance 2.5, OmniHuman.” [O169].
 
 **Measure:** `lipscore.py` correlates LivePortrait landmark lip openness with 150–3500 Hz loudness at the best lag in
-−6..+6 frames, and reports mouth movement in silence relative to speech (lower is better). Check by eye too.
+−6..+6 frames, and reports mouth movement in silence relative to speech (lower is better). Check by eye too. The
+lip-sync bar, the wider lag scan and the score's limits are in 09, "Checks".
 
 | Approach | Price | P07 corr / silence motion | P08 corr / silence motion | Notes |
 |---|---|---|---|---|
@@ -269,7 +277,8 @@ because the proxy injects no key there.
 3. For the narrator, whose voice runs through the film, keep Omni's timing and convert Omni's audio to the narrator's
    voice with speech-to-speech (chatterbox; Tianmu P08: timing kept within 20 ms; timbre distance 38.7, where the
    actor's own readings measure 36–40 and Omni's voice 64).
-4. Import the take with a receipt naming the matched audio (`produce import`, `synced_audio_hashes`).
+4. Import the take with a receipt naming the matched audio (`synced_audio_hashes`); the recipe is in 14 (importing
+   a take made outside the plan).
 5. Any later length change (mend, retime) moves the line too: re-time it by the same factor (`mendline.py`).
 
 The owner's own idea, “Why don't we just use Omni to narrate, and then feed the sound into Omni again to get lipsync”
@@ -298,7 +307,8 @@ The owner saw it: “这有点模糊” (A07) [O192] and “这里稍微有点�
   `clips/restored.json` under a file lock so parallel runs are safe. The journal chains retouch → mend → restore by
   sha, so the clip stays accepted.
 - **Which clips:** score fine detail with `detail_scan.py` (Seedance 0.49–0.73, Omni mostly 0.75–1.0) and restore
-  everything under 0.8. Tianmu restored the 13 Seedance clips A07, B05, B08, C03, C04, C05, C08, C09, C10, D08, E06,
+  every clip under the softness bar (`13-automated-eval.md`, "Bars"; 0.8 today). Tianmu left the 11 Omni clips under
+  0.8 (lowest B03 0.59) unrestored, and they drew no note. Tianmu restored the 13 Seedance clips A07, B05, B08, C03, C04, C05, C08, C09, C10, D08, E06,
   F01, F07 for $3.16. Restoring all 62 clips (about $14) was planned but dropped for lack of memory; a second film
   with enough RAM should restore all clips so Omni and Seedance shots match.
 - **Check identity after restoring** (SFace after restore: C04 0.55 / 0.56 / 0.65, F01 0.67 / 0.63 / 0.57; B05 0.29 → 0.31). Restored files are
@@ -324,7 +334,7 @@ The owner saw it: “这有点模糊” (A07) [O192] and “这里稍微有点�
 |---|---|---|
 | Keep a `local:` route and a $0 baseline in every slot. | Comparisons need it; free stand-ins for shots no paid route can take. | [O020]; speaking shots stayed local on 14 Dec. |
 | Check route limits against the film before paying, and let the plan refuse. | A 30 s music route can't score 90 s cues; a start-frame route won't reach a second pose; a route without audio input can't lip-sync. | `lyria-3-clip-preview` refused for M8; Omni refused for P07, P08, F05. |
-| Tune prompts per model after the comparison, not during it. | Same prompts are fair for comparing but wrong for production. | GPT needed its own lead, tail and grade lines (12 rounds on 14 Dec). |
+| Tune prompts per model after the comparison, not during it. | Same prompts are fair for comparing but wrong for production. | GPT needed its own lead, tail and look lines (12 rounds on 14 Dec). |
 | Reroute after two failures of the same kind. | Omni retakes passed ≈29%; Seedance first takes on those shots 10/10. | Round 3. |
 | When every model fails the same detail, edit the still. | The model can't do the motion; don't ask for it. | C04 beard, D02 side falls. |
 | Prefer a model that speaks the line itself for lip sync, then fix the voice. | Mouth-only models scored worse than the take they replaced. | Lip-sync table above. |
@@ -361,8 +371,7 @@ four runs in parallel.
   `store://experiments/tianmu_compare_sound_gemini-tts_lyria@1/`.
 - Final routes and journal: `store://experiments/tianmu_full_gpt-image-2.6@20/production.json`,
   `…@20/journal/`, `…@20/clips/restored.json`, `…@20/clips/mended.json`, `…@20/notes/ROUNDS.md`.
-- Lip-sync evidence: `store://experiments/tianmu_retake_review@3/rounds_5_7/lipcmp/` (receipts, takes) and
-  `…review@4/rounds_5_7/fs/r7_lip/`. Upscaler test: `r7_upscale/` in the review record (exact version unclear; look in
-  review @4).
-- Scripts (review record, `own/retake/`): `lipcmp.py`, `lipscore.py`, `lipomni.py`, `lipfit.py`, `mendline.py`,
-  `detail_scan.py`, `clipcheck.py`, `ears.py`, `ast_tag.py`.
+- Lip-sync evidence: `store://experiments/tianmu_retake_review@5/rounds_5_7/lipcmp/` (receipts, takes) and
+  `…review@5/rounds_5_7/fs/r7_lip/`. Upscaler test: `…review@5/rounds_5_7/fs/r7_upscale/`.
+- Scripts (not in the repo): `lipcmp.py`, `lipscore.py`, `lipomni.py`, `lipfit.py`, `mendline.py`, `detail_scan.py`,
+  `clipcheck.py`, `ears.py`, `ast_tag.py`. Where each is saved and how to run it: 14, "Helper scripts".

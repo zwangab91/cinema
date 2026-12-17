@@ -1,6 +1,6 @@
 # 03 · Research and ground truth
 
-> **Read this when** you start a new poem and need to know what the poet wore, carried and looked like in each scene, and what his world looked like, before you write a single prompt.
+> **Read this when** you start a new film and need to know what the lead (in Tianmu, the poet) wore, carried and looked like in each scene, and what that world looked like, before you write a single prompt. For a prose text, or a lead who is not the author, also read "Prose, or a lead who is not the author".
 
 **In short**
 - Do the research before the first key frame. List the questions for each scene group: headwear, hair, robe, colour, belt, shoes, hand props, age, mood, buildings, vessels and lights. Answer each from sources, not from memory or from a costume drama.
@@ -22,7 +22,7 @@
 ## Method
 
 1. **Date the poem and place the poet.** Tianmu: the poem dates from 745–746, when Li Bai left 东鲁 (Donglu, his home in Shandong) for 吴越 (Wu-Yue, the south-east). He had been sent away from court in spring 744: 赐金放还 (cì jīn fàng huán, "given gold and sent home"). That makes him about 44–45. His mood, as the owner and the research put it, is 失意而不失傲骨 ("disappointed, but his pride unbroken").
-2. **List the questions by scene group.** For each group, ask what is on his head, what he wears, what colour it is, what is at his belt, what is on his feet and what he holds. Also ask about the buildings, furniture, vessels and lights. Tianmu's groups were court (P02–P05), the Donglu banquet (P06–P08), falling asleep (B01), the dream (B03–D09), waking (E01–E04), the morning walk (E05) and the farewell on the road (F01–F07).
+2. **List the questions by scene group.** For each group, ask what is on his head, what he wears, what colour it is, what is at his belt, what is on his feet and what he holds. Also ask about the buildings, furniture, vessels and lights. Tianmu's groups were court (P02–P05, and F04, which returns to the hall), the Donglu banquet (P06–P08), falling asleep (B01), the dream (B03–D09, and E01, which starts on D09's last frame), waking (E02–E04), the morning walk (E05) and the farewell on the road (F01–F07).
 3. **Search the primary texts first.** These are dynastic histories, the treatises on dress (舆服志, 车服志), legal codes, religious dress codes, and the poet's own poems and those of his friends. Read them in the original (Tianmu used Wikisource) and quote the line.
 4. **Cross-check.** Compare editions (《宋书》 has 木履 where 《南史》 has 屐). Check each claim against a period rule. Mark anything that rests on an encyclopedia or a news story as secondary.
 5. **Label each finding** 【史载】, 【推断】 or 【艺术】, and give the reason for every 【艺术】 choice.
@@ -76,7 +76,7 @@ The report arrived by 11:29. Its verdict was 基本同意，并作四点小修�
 1. **He does not sleep in the cap.** E02 took the futou off. The support is his own line “脫巾挂石壁，露頂洒松風” (I hang my cap on the rock wall and bare my head to the pine wind), Du Fu on Zhang Xu, “脫帽露頂王公前”, and the Daoist rule “寢息休暇，當脫法服” (take off ritual dress to sleep).
 2. **He holds no court tablet (笏).** He had no rank: “卿是布衣” (you are a commoner; 李阳冰), “俗傳白衣入翰林” (《雍录》). Commoners wore white: “庶人以白” (《新唐书·车服志》).
 3. **On the road he carries a sword, not a gourd.** “學劍來山東” (I came to Shandong to learn the sword; his own poem), and 崔宗之 writes that he had “袖有匕首劍”. The gourd is 【艺术】 with no basis: his poems name 壶 (a pot), 杓 (a ladle), 铛 (a warming pan), 樽 (a wine vessel) and 杯 (a cup). A small wine pot fits better.
-4. **No lotus crown (莲花冠).** The Tang “冠象蓮花” was ritual dress for higher ordination ranks. The ornate crown with a crosswise 卯酉簪 hairpin is Ming–Qing. At most he might wear a plain deep blue-green cape (帔), from 魏颢: “曾受道籙於齊，有青綺冠帔一副” (he had a set of blue silk crown and cape). That was ritual dress he owned.
+4. **No lotus crown (莲花冠).** The Tang “冠象蓮花” was ritual dress for higher ordination ranks. The ornate crown with a crosswise 卯酉簪 hairpin is Ming–Qing. At most he might wear a plain deep blue-green cape (帔), from 魏颢: “曾受道籙於齊，有青綺冠帔一副” (he had a set of blue silk crown and cape). That was ritual dress he owned. (Not used in the film; see "The cape" below.)
 
 ### What else the report settled
 
@@ -85,11 +85,13 @@ The report arrived by 11:29. Its verdict was 基本同意，并作四点小修�
   - Robe: a round-collared robe (圆领袍) suits every scene.
   - Belt: narrow black leather with iron plaques (“庶人並銅鐵帶”).
   - Boots: black leather. He wore boots at court; that is the story of Gao Lishi pulling them off.
-  - Hairpin: “牙角、竹玉” (《科戒营始》), so wood or horn is right.
+  - Hairpin: “簪用牙角、竹玉” (ivory, horn, bamboo or jade; 《科戒营始》), plain and uncarved. The film used plain wood.
+  - Pin direction: the 子午簪 (lengthwise, front to back) vs 卯酉簪 (crosswise) point is about **crowns**. Before the Yuan, Daoist crowns were mostly pinned lengthwise; a crosswise pin through an ornate crown is Ming–Qing (中新网 2019, citing a Tang statue in Boston). The film has no crown. Its bare topknot takes “a plain wooden hairpin pushed through it sideways” (the dream sheet and every hair retouch), that is, crosswise. Unclear: no source in the report gives the direction of a pin through a bare topknot; nobody flagged it. If a new film uses a crown, pin it lengthwise.
+  - Tablets (笏): ivory for the fifth rank and up, bamboo or wood below (“六品已下，執竹木為笏”, 《旧唐书·舆服志》), none for a man without office.
 - **Colours to avoid on him.** 紫, 绯, 绿 and 青 (purple, crimson, green and blue: the rank colours), 黄 or 赭黄 (yellow or ochre: the emperor's), and 缁 (black-brown: a monk's). Use ivory or undyed off-white.
-- **谢公屐 (Xie Lingyun's mountain clogs).** “上山則去前齒，下山去其後齒” (going uphill he took out the front tooth, downhill the back one; 《宋书》). The B08 close-up of a hand drawing out the front tooth matches this.
+- **谢公屐 (Xie Lingyun's mountain clogs).** 《宋书·谢灵运传》 (卷67): “登躡常著木履，上山則去前齒，下山去其後齒” (for climbing he wore wooden clogs; going uphill he took out the front tooth, downhill the back one). 《南史》 and other editions write 屐 for 木履. The B08 close-up of a hand drawing out the front tooth matches this.
 - **Age and face.** He was about 45: “秋髮已種種” (my autumn hair is thin; he was grey at the temples). His eyes were “眸子炯然” (魏颢) and “雙眸光照人” (崔宗之).
-- **Season.** The dismissal was in spring 744 (傅璇琮). The snow in P01 and P05 is poetic licence, a Tianmu decision that was kept.
+- **Season.** The dismissal was in spring 744 (傅璇琮). The first GPT film (v13/v14) had snow in P01 and P05. The report said that snow, if kept, would be poetic licence, and Claude's stated default was to keep it. But the rewritten prologue (key frames of 16 Dec 10:10, before the report) had already made it a spring morning. Final film: no snow. P01's prompt says “No snow or frost”; P02, P04 and P05 say “no snow”.
 
 ### Testing another AI's answer
 
@@ -105,17 +107,40 @@ The report arrived by 11:29. Its verdict was 基本同意，并作四点小修�
 | Gourd | No basis | His poems name 壶, 杓, 铛, 樽 and 杯 |
 | “黄冠” (yellow crown) | A general term | His crown and cape were 青 (blue-green) |
 
-### The on/off table (Tianmu decision, after the report)
+### Looks by shot (the on/off table)
 
-| Shots | Head |
-|---|---|
-| P02–P08, F04, E07 | Futou on |
-| B01 | Takes the futou off and sets it on the table, an empty cap as a visual signal |
-| B03–D09 | Bare topknot, plain wooden hairpin |
-| E01–E04 | Topknot half loose, robe unbelted; futou and belt on the table |
-| E05, F01–F07 | Futou on |
+The plan (Tianmu decision, from O143 and the report): the futou in reality, off in B01, bareheaded from sleep to waking. This is the home of the per-shot look. The table is the final film (v19/v20), checked against every accepted key frame's prompt and reference sheet in the journal:
 
-The owner agreed with all of it: “I like your recommendations, agree with all of them.” [O148]
+| Look | Shots | How the final frames got it |
+|---|---|---|
+| **Reality:** futou, off-white round-collared robe, narrow black leather belt; black boots on the sheet | P02–P08, E05, F01, F03–F07 | The real-world sheet (REF_libai, no `sheet` key). F04 is the court again (P02's hall as a reference), his hands in his sleeves |
+| **Going to sleep** | B01 | Bareheaded with the topknot from the first frame; the futou already lies on the table beside the cup. Made with REF_libai, then a hair-only retouch |
+| **Dream:** bare topknot, plain wooden hairpin, the same robe and belt | B03–B06, B08–B10, B12, C01, C02, C04, C07–C10, D01, D03, D09, E01 | `sheet: "dream"` (REF_libai_dream) on B03, B04, B05, B08, B10, C04, C08, C10, D01, D03, D09 and E01. Frames kept from before the rule were made with REF_libai and given a hair-only retouch: B06, B09, B12, C01, C02, C07, C09 (C09's retouch also passes the dream sheet: `fix_sheet: "dream"`). E01 is D09's last frame, so it keeps the dream look |
+| **Waking:** topknot loosened by sleep but still pinned; robe unbelted; futou and belt on the table | E02, E04 (E03 shows only his hand on the mat) | `sheet: "dream"`, with B01 as the room reference; the text says "unbelted" |
+| No Li Bai | P01, TITLE, A01–A08, B02, B07, B11, C03, C05, C06, D02, D04–D08, E06, E07, F02 | — |
+
+Older plans, for the record: the report's own table had "P02–P08, F04, E07: futou on" and "E01–E04: bare". E07 was then a court vision on the river; it lost the palace and has no one in it [OWN-224]. The owner's “I like your recommendations, agree with all of them.” [O148] came at 12:19, after both this plan and the fairyland picks, and was taken as approval of both.
+
+**The sword.** On the road only: F01, F03, F06 and F07, a plain Tang straight sword in a dark lacquered scabbard at the left hip, the cloth bundle on his back, no gourd. F01's frame was redrawn with it; F03 and F07 got it by retouch; F06's was moved to the left hip with Nano Banana 3. No sword at court (P02–P05, F04), in the Donglu pavilion (P06–P08; the report's "sword laid on the mat beside him" was not used), in B01, in the dream (C04, C08, C09 and C10 say "no sword"), on waking, or in E05 ("nothing hanging from the belt"). F05 is framed from mid-chest up; its text names only the bundle's knot.
+
+**Footwear.**
+- Reality: the shot texts do not name footwear; the sheet (and `LIBAI`) carries plain black boots.
+- The dream before the climb: black boots, named in B03, B04 and B06.
+- B08: the clog close-up: white cloth socks, black cloth straps over the instep, two crosswise teeth; his hand draws out the front one.
+- B09, B10 and C01: clogs with only the heel tooth, on both feet (round 7, [O191]). Checked on B09 and B10; C01's feet are too small to read in the clip.
+- B11 has no Li Bai. B12 is framed from the knees up. C02, C04 and C08 neither show nor name his feet.
+- From C07 the texts name black boots again (C07, C09, C10, and D03 and D09), though the report kept the clogs to C10. Nobody flagged it; he is small in those frames. A known slip.
+- Waking: not named. E02 lies on the mat; E04 is framed from the waist up.
+
+### The costume sentences the final prompts used
+
+Use these words, one look each. The report's own 40–70-word sentences per scene group (`costume_research.md`, section 4) were drafts; the prompts left out its small wine flask, the open collar at the banquet and on waking (E02's text keeps the collar "closed at the throat"), the horn pin in B01 and the sword on the banquet mat.
+- **Reality:** “in his black soft gauze futou with its two long soft tails hanging down his back, his plain off-white round-collared robe and narrow black leather belt” (E05, F03, F06, F07). Court and pavilion shots use the shorter “in his black futou and white round-collared robe … a black leather belt”.
+- **The road, added:** “a cloth bundle tied diagonally across his back and knotted at the front of his left shoulder, a plain Tang straight sword in a dark lacquered wooden scabbard at his left hip, its hilt wrapped in dark cord, no tassel, no gourd” (F06).
+- **Court, no tablet:** “His two hands are joined loosely in front of him at the height of his belt, hidden inside his wide sleeves, so no tablet, fingers or object show” (the F04 retouch).
+- **Dream (hair retouch):** “Li Bai wears no futou and no cap: the black futou and its two hanging tails are gone, and his own black hair, a little grey at the temples, is combed up and tied in a compact topknot on the crown of his head, held by a plain wooden hairpin pushed through it sideways.” The dream sheet's change text is nearly the same (in full in `05-characters-and-identity.md`). A regenerated dream frame: “bareheaded, his black hair tied up in a compact topknot held by a plain wooden hairpin, in his plain off-white round-collared robe, a narrow black leather belt and black boots” (B03).
+- **The clogs:** “white cloth socks with black cloth straps crossing the instep and tied at the ankle, on dark weathered wooden soles raised on thin crosswise wooden teeth” (B10). After B08, the `ONE_TOOTH` clause (in full in `06-key-frames.md`, "Continuity clauses") leaves each clog one tooth, under the heel.
+- **Waking:** “bareheaded, his topknot a little loosened by sleep but still held by its plain wooden hairpin … unbelted, the robe hangs loose around him … his black futou lies on the table beside it, his black leather belt coiled next to it” (E02).
 
 ### How the verdicts became rules
 
@@ -123,20 +148,22 @@ The bible's first headwear rule was Claude's own guess, written at about 09:30 b
 
 > “awake, at court, in the Donglu pavilion and on the road (P01-P08, B01 until he sets the cap on the table, E05-E07, F01-F07), a black soft gauze futou (软脚幞头) with two long soft tails hanging behind. In the dream, from falling asleep to waking (B01 after the cap comes off, through E01-E04), bareheaded: a small topknot held by a plain wooden hairpin, the Li Bai "不为礼法所拘" (costume_research.md agrees). Each look has its own reference sheet (REF_libai, REF_libai_dream).”
 
+These ranges are wider than the shots he is in (P01, E06 and E07 have no Li Bai); the table above is the final list.
+
 The robe rule became “an off-white round-collared Tang robe (圆领袍), plain, with a black leather belt; plain black boots. He holds no court tablet (卿是布衣). On the road (F01, F03, F06, F07) a plain Tang straight sword in a dark lacquered scabbard at his left hip … no gourd. No sword in the dream.”
 
 These changes were applied to frames between 11:39 and 12:00 on 16 Dec:
-- B01: he takes the cap off and leaves it on the table.
-- B through D and E01–E04: a topknot with a wooden hairpin.
+- B01: the cap off and lying on the table, the topknot showing (the frame does not show him taking it off).
+- B through D and E02–E04: a topknot with a wooden hairpin (E01 reused D09's frame).
 - E05 keeps the futou.
 - F01, F03, F06 and F07: swords replace the gourds, all at the left hip.
   - The F06 sword would not move with a GPT Image 2.6 edit; an NB3 edit moved it.
   - The F07 sword first landed on the right and was reworded to “LEFT”.
 - F04: the ivory tablet was removed and his hands went into his sleeves. This was Claude's call, from the research and from P03's continuity.
-- P02's bamboo tablets were left alone.
+- The officials' tablets: bamboo for the green-robed ranks was planned for P02 and skipped. The tablets are tiny, and a P02 retouch would cascade into F04, which is drawn from P02. Round 7's redrawn P02 still gives every official, green robes included, "an ivory hu tablet": a small slip nobody flagged. Li Bai holds none anywhere.
 - The lotus crown was never used.
 
-The optional blue-green cape: unclear. No record says it was tried. The final frames and the bible do not mention it.
+**The cape: not used.** The report offered a plain deep blue-green cape (帔) in the fairyland as optional, from 魏颢's 青綺冠帔, while also listing 青 among the rank colours to keep off him. Claude's stated default after the report was "no cape unless wanted"; the owner never asked for one. No request in the journal puts a cape on him, and C09's text says "no cape".
 
 <!-- media: id=b01-cap-table kind=stills shot=B01 before="film v14 +3.0s" after="film v17 +3.0s" caption="B01: the futou comes off and stays on the table, the line between reality and dream" -->
 *Media:* [Before · film v14 · B01 +3.0 s](media/gen/b01-cap-table-before.jpg) · [After · film v17 · B01 +3.0 s](media/gen/b01-cap-table-after.jpg) — B01: the futou comes off and stays on the table, the line between reality and dream <!-- media-links -->
@@ -214,7 +241,7 @@ The first nine rows come from the 12 Dec CPU prototype (FLUX.2 klein frames, ite
 | F01 | Kimono-like dress; a canvas rucksack | "round-collared Tang robes and black futou gauze hats"; "a cloth-wrapped bundle tied across his back" |
 | P03 | Bowing officials carrying pole weapons | "with empty hands clasped in their sleeves" |
 | P02/P03, P04 | Ming/Qing court dress; the eunuch in a Ming cap | Tang dress named in the rewritten prompts (v15) |
-| P01 | Snow, though the dismissal was in spring | Kept as poetic licence (Tianmu decision) |
+| P01, P05 | Snow, though the dismissal was in spring | Removed: the rewritten prologue (v15 on) is a spring morning; P01 says "No snow or frost", P02, P04 and P05 "no snow" |
 | E05 | A radio mast | Frame remade in v15 |
 | E07 | A palace on the river [O120] | Palace taken out (v16) |
 | E01 | Shattering glass [O119 #20] | A cup slip and a ripple; later D09's last frame |
@@ -223,7 +250,7 @@ The first nine rows come from the 12 Dec CPU prototype (FLUX.2 klein frames, ite
 ## Checks
 
 - **By eye, at head zoom, on every frame with the lead.** After the topknot round, all 10 dream topknots were checked and were correct.
-- **Props across a cut.** Check the shots after a prop changes. The O191 one-tooth fix was confirmed on B09 and B10 (`r7_fix/restore/feet_check.jpg`). C01's clogs are too small to read in the clip, so it was not confirmed.
+- **Props across a cut.** Check the shots after a prop changes. The O191 one-tooth fix was confirmed on B09 and B10 (`rounds_5_7/fs/r7_fix/restore/feet_check.jpg` in the review record). C01's clogs are too small to read in the clip, so it was not confirmed.
 - **Reviewer briefs carry the bible.** The subagent reviewers checked each key frame against the bible's costume and look rules (see `06-key-frames.md`).
 - **No automatic costume or anachronism check exists.** All of it was done by eye. Treat it as a review step, not a measurement.
 
@@ -234,7 +261,7 @@ The first nine rows come from the 12 Dec CPU prototype (FLUX.2 klein frames, ite
 | Hat on in one shot, off in the next (P02→P03, B03–B05) [O119 #1, #8] | No headwear rule; GPT added a futou on its own in P02 and B04 | The on/off table, written into the bible and every prompt | Fixed in v16 [OWN-201] |
 | Hairpin missing or half drawn [O119 #4] | The look was not pinned; it came out as a gold crown in p27 and a ribbon in p33 | The dream sheet with a wooden hairpin | 10 of 10 dream topknots correct [OWN-204] |
 | Li Bai triumphant and too young [O119 #7] | Prompt words "bright lively eyes", "proud defiant radiant face" | Words banned; the portrait sheet; age about 44 | Fixed in v15–v16 [OWN-207] |
-| The gourd can come back | The F03 and F07 key-frame text in `retake.json` still says "one small gourd at his belt, no sword"; the sword lives only in a `RETOUCH` fix | Change the base text when the research changes a prop | Still open in the patch: regenerating F03 or F07 from text would bring the gourd back |
+| The gourd and the futou can come back | The F03 and F07 key-frame text still says "one small gourd at his belt, no sword"; the sword lives only in a `RETOUCH` fix. Likewise the base text of B01, B06, B09, B12, C01, C02 and C07 still puts the futou on him; only the hair retouch takes it off | Change the base text when the research changes a prop or a look | Still open in the final patch: regenerating any of these from text would bring the gourd or the cap back |
 | Glass in a Tang scene [O119 #20] | The prompt asked for shattering to show the shock | A cup slipping and a ripple | Fixed in v16 [OWN-220] |
 | Lost side-chat reasoning [O123] | It happened in another chat | Two screenshots recorded | Only p53 and p54 survive |
 
@@ -246,8 +273,17 @@ The first nine rows come from the 12 Dec CPU prototype (FLUX.2 klein frames, ite
 ## Cost and time
 
 - **Research:** one research subagent, about half an hour of text work (11:00 to 11:29 on 16 Dec), with no paid image jobs.
-- **Applying it:** the topknot round (11:34–11:52) retouched 17 frames and regenerated 12. It cost about $10 of a $60 fal cap, plus about $2 on Gemini. Each GPT Image 2.6 request is $0.06, plus $0.008 per reference image.
-- **Later fixes:** a Han Chinese face for the friend and the one-tooth clogs came in round 7, at about $0.068 a frame.
+- **Applying it:** the topknot round (11:34–11:52) retouched 17 frames and regenerated 12. It cost about $10 of a $60 fal cap, plus about $2 on Gemini. Unit prices: `06-key-frames.md`, "Cost and time".
+- **Later fixes:** a Han Chinese face for the friend and the one-tooth clogs came in round 7, one retouch each.
+
+## Prose, or a lead who is not the author (untested)
+
+Tianmu was a poem told by its own author, so the research followed the poet's life and the face came from his classic portrait. None of this was tried; treat it as a starting plan.
+- **Date the story's world, not only the author's.** 桃花源记 was written by 陶渊明 (about 421) but is set "晋太元中" (376–396). Dress, buildings and objects follow the setting; the author's dates only limit what he could know.
+- **Research the lead's class and trade.** A fisherman, a soldier or a servant wears working dress, not a scholar's robe; ask the same questions per scene group (head, hair, robe, belt, feet, what is held), with the sumptuary rules for that class.
+- **Quote what the text itself says about dress and custom,** and note where readers disagree about a line; let the owner choose the reading.
+- **A lead with no portrait** needs a face designed with the owner (`05-characters-and-identity.md`, "A lead with no portrait").
+- How to split prose into shots: `04-screenplay-and-shots.md`, Method step 1.
 
 ## Research checklist for a new poem
 
@@ -273,13 +309,14 @@ The first nine rows come from the 12 Dec CPU prototype (FLUX.2 klein frames, ite
 - The 宫锦袍 (court brocade robe) belongs to 753–754, not this film.
 - How the clogs were tied: inferred, not documented.
 - The dates of several of his poems used as evidence.
-- Whether the optional cape was ever tried: unclear; no record of it.
+- The direction of a hairpin through a bare topknot: unclear (the sources speak only of crowns; see "Robe and kit").
 
 ## Pointers
 
 - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/costume_research.md`: the report, in Chinese, 253 lines. Its sections ★, 0–8 are a good template. A copy is in the companion review record.
 - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/bible.md`: "Li Bai, every shot he is in", "Story and timeline", "Look".
 - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/decisions.md`: the side-chat section and "2026-12-16 — dress, reality and dream (director)".
-- `store://experiments/tianmu_full_gpt-image-2.6@20/notes/film_patch/retake.json`: `LIBAI`, `RETOUCH` (the sword fixes).
-- `store://experiments/tianmu_retake_review@5/r7_fix/restore/feet_check.jpg`: the clog check.
+- `store://experiments/tianmu_full_gpt-image-2.6@20/notes/film_patch/retake.json`: `LIBAI`, `RETOUCH` (the sword fixes). It is an early copy; the final `fixes.json` is in the review record (see `14-pipeline-architecture.md`, Helper scripts).
+- `store://experiments/tianmu_full_gpt-image-2.6@20/journal/`: every key frame's accepted prompt and reference sheet, the source of the looks table.
+- `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_fix/restore/feet_check.jpg`: the clog check.
 - Issues: OWN-201, OWN-204, OWN-207, OWN-220, OWN-224, OWN-234, OWN-242, OWN-277.

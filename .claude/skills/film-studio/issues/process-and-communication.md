@@ -6,8 +6,22 @@ change, running and pausing the fix → audit loop, spending, merging, and answe
 Claude worked long stretches in silence, hardened code no one had asked it to harden, reviewed its own work less
 closely than the owner did, and "improved" shots and frames the owner had already approved. Each time, the owner had
 to step in. The review loop (gates, verdicts, what a fix may touch, when to bring the owner in) is taught in
-`12-review-loop.md`; keys, deployment, merging, budget and progress reports are in `17-operations-and-safety.md`.
-Times are UTC. OWN-004 (the storage token) was moved to `storage-and-records.md`.
+`12-review-loop.md` (with the round report); keys, deployment and merging in `17-operations-and-safety.md`; money
+approvals in `18-cost-and-time.md`. Times are UTC. OWN-004 (the storage token) was moved to `storage-and-records.md`.
+
+**Contents:**
+- Changing what was not asked: [OWN-002](#own-002) the photoreal frames · [OWN-027](#own-027) P01 retake ·
+  [OWN-029](#own-029) revert B04 · [OWN-241](#own-241) edit or regenerate · [OWN-245](#own-245) stop the
+  segmentation · [OWN-285](#own-285) the 仙境 scene
+- Reporting and answering: [OWN-007](#own-007) a simple ask took too long · [OWN-008](#own-008) jargon ·
+  [OWN-248](#own-248) progress · [OWN-283](#own-283) summarize my notes · [OWN-284](#own-284) why Seedance
+- Comparisons and showing work: [OWN-009](#own-009) Qwen TTS missing · [OWN-011](#own-011) show the clips ·
+  [OWN-013](#own-013) all key frames first
+- Who finds the flaws: [OWN-026](#own-026) the owner was the QA · [OWN-232](#own-232) watch every frame
+- The loop, money and priorities: [OWN-233](#own-233) the goal not tracked · [OWN-235](#own-235) the budget ·
+  [OWN-257](#own-257) visuals first · [OWN-274](#own-274) pause the loop
+- Keys, deployment and git: [OWN-010](#own-010) entering keys · [OWN-039](#own-039) deploying the web app ·
+  [OWN-256](#own-256) merge to main
 
 **The owner's standing rules that came out of these issues** (each also quoted in its entry):
 

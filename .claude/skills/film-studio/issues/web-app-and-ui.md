@@ -12,6 +12,15 @@ balance simplicity / minimalism, don't make the tool overcomplicate / too steep 
 [O072] and “don't complicate the UI if their function can already be achieved without them.” [O105]. Prevention is
 taught in `16-review-web-app.md`. Times are UTC. Commits are in the cinema repo.
 
+**Contents:** [OWN-036](#own-036) films report thumbnail · [OWN-037](#own-037) not like Paperwing ·
+[OWN-038](#own-038) departments, kept simple · [OWN-040](#own-040) "[object Object]" · [OWN-041](#own-041) no key
+frame · [OWN-042](#own-042) restructure like Paperwing · [OWN-043](#own-043) polish · [OWN-044](#own-044) "Picture
+Text" repeated · [OWN-045](#own-045) review as a director · [OWN-046](#own-046) strip under the picture ·
+[OWN-047](#own-047) thumbnails on lines and cues · [OWN-048](#own-048) handscroll strip · [OWN-049](#own-049)
+duplicate review panel · [OWN-050](#own-050) "Mark frame", "Open shot" · [OWN-051](#own-051) strip restyles ·
+[OWN-052](#own-052) Animatic tab · [OWN-053](#own-053) Sound renders panel · [OWN-054](#own-054) frame marks; review
+panel place
+
 ### OWN-036 · The films report needed a thumbnail {#own-036}
 
 **Raised** [O061] 14 Dec 16:25 (follow-up [O062] 21:03) · **Area** Films report page · **Status** fixed
@@ -243,7 +252,8 @@ style constants `STYLE_STILL`, `LIBAI_FAR` and `NEGATIVE` are defined in `film.p
 - Each step has a "How this step is made" panel. `film/film.py` is the only hand-written file. `screenplay.md`,
   `shots.json` and `subtitles.srt` are exports nothing reads back. `timeline.json` comes from the voice lengths, so
   Clips depends on Sound. `notes/clip_prompts.json`, `notes/prompts.json` and `journal/attempts.json` are records only.
-  A key frame's prompt is LEAD + picture text + grade + TAIL; a clip's is STYLE_VIDEO + motion + camera + sound.
+  A key frame's prompt is LEAD + picture text + look line (`film.py` `grade`) + TAIL; a clip's is STYLE_VIDEO +
+  motion + camera + sound.
 - Storage follows Paperwing: a Google Cloud panel with Sync (red when there are unsynced edits), Browse and "Version N
   · time", a "Confirm & Sync to Google Cloud" step, and a "Saved Productions (N)" Library of cards (new cached
   `/api/cards`).

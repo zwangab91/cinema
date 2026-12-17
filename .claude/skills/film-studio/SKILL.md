@@ -38,8 +38,9 @@ the owner's words (`[O123]`, see `appendix/owner-voice.md`) or an issue (`[OWN-2
 4. **Make the reference sheet first, then the key frames, then the clips.** Spend review time on stills: they cost
    about $0.07 each, clips $0.8–6.
 5. **Gate everything before the owner sees it.** Signal QC, identity, lookalikes, softness, dropped frames, lip sync,
-   sound, then an every-frame audit by subagents (`13-automated-eval.md`). The first cut had no gates, and the owner's
-   first review held 31 notes [O119] [O120].
+   sound, then an every-frame audit by subagents. Every bar and pass mark has one home, `13-automated-eval.md`,
+   "Bars"; other files only point there. The first cut had no gates, and the owner's first review held 31 notes
+   [O119] [O120].
 6. **Measures make hints; frames make verdicts.** Scripts and model judges point. You or a reviewer confirms each
    claim with frames before money is spent.
 7. **Change only what the note names.** Keep what the owner approved. “Why are you modifying the 仙境scene? Existing
@@ -54,29 +55,68 @@ the owner's words (`[O123]`, see `appendix/owner-voice.md`) or an issue (`[OWN-2
     during this session.
 11. **Follow the owner's priorities and pauses.** "Let's focus on the visual aspects right now, and then the voiceover
     and score?" [O164]. Once the owner pauses the loop [O188], work from their notes only.
-12. **Keep secrets out of everything.** Keys live as proxy secrets; run the secrets scan before every commit; never
-    commit films, generated media or `production.json` (`17-operations-and-safety.md`).
+12. **Keep secrets out of everything.** Keys live as proxy secrets. Run the secrets scan before every commit, and
+    commit nothing on the never-commit list; both are in `17-operations-and-safety.md`, "The secrets scan".
 
 ## The stages
 
-Each stage has an automatic gate and, where marked, an owner gate. Costs and times are Tianmu's measured figures, or
-estimates for the next film where marked (`18-cost-and-time.md`).
+The order is the order of the commands (`14-pipeline-architecture.md`, "Commands, in order"; one page of it in
+`00-quickstart.md`). Each stage has an automatic gate and, where marked, an owner gate. The numbers in the Gate column
+live in `13-automated-eval.md`, "Bars". Costs and times are Tianmu's measured figures, or estimates for the next film
+where marked (`18-cost-and-time.md`).
 
 | # | Stage | Read | Produces | Gate | Cost · time |
 |---|---|---|---|---|---|
-| 0 | Day-1 brief, budget | `19-scaling-playbook.md`, `18-cost-and-time.md` | `BRIEF.md`, `notes/decisions.md`, approved total and cap | **Owner** approves the brief and the total | free · 1 h |
-| 1 | Research and ground truth | `03-research-and-ground-truth.md` | `notes/costume_research.md`, `notes/bible.md` | Every dress, prop and building rule has a source | free · 1–2 h |
+| 0 | Day-1 brief, budget | `19-scaling-playbook.md`, `18-cost-and-time.md` | `BRIEF.md`, `notes/decisions.md`, an approved total and cap | **Owner**, approval 1 of 2: the total and the cap (18, "Caps and approvals") | free · 1 h. Before film #2, also the pipeline fixes in 19 (about two days, estimate) |
+| 1 | Research and ground truth | `03-research-and-ground-truth.md` | `notes/costume_research.md`, `notes/bible.md`, the looks-by-shot table | Every dress, prop and building rule has a source | free · 1–2 h |
 | 2 | Screenplay and shots | `04-screenplay-and-shots.md` | `films/<slug>/film.py`, `screenplay.md`, `shots.json`, `subtitles.srt` | Every shot shows its line; checklists written | free · 2–3 h |
-| 3 | Characters and identity | `05-characters-and-identity.md` | Reference sheets per look (`REF_<lead>`, `REF_<lead>_<look>`) | Face matches the owner's picture; **owner** approves the likeness | ≈$1 · 30 min |
-| 4 | Key frames | `06-key-frames.md` | One still per shot (two for first-last routes) | Identity ≥ 0.70, no lookalikes ≥ 0.36, key-frame reviewer passes, **owner** approves the look | $10–15 · 2–3 h (estimate) |
-| 5 | Clips and motion | `07-clips-and-motion.md`, `02-models-and-routes.md` | `clips/<id>.mp4` per shot | QC, identity, softness, dropped frames, eye reviewer's `use` | $140–180 · 4–5 h (estimate) |
-| 6 | Speaking shots | `09-lipsync-and-dialogue.md` | Lip-synced takes for on-camera lines | Lip score ranks takes; **owner** signs off | ≈$5 (estimate) |
-| 7 | Voice, music and sound | `10-voice-music-sound.md` | `voice/`, `score/`, effects, `mix/` | 0 wrong syllables; AST instrument gate; −16 LUFS, peak ≤ −1 dBFS | ≈$5–10 · 1 h |
-| 8 | Continuity and coherence | `08-continuity-and-coherence.md` | Continuity notes per scene in the bible | Same place, props, dress, light and screen direction across each scene | free |
-| 9 | Edit and finishing | `11-edit-and-finishing.md` | Mended, restored, graded clips; the cut `out/<slug>.mp4` | Every frame of the used spans clean; titles and cards right | ≈$14 restore · 1.5 h |
-| 10 | Automated evaluation | `13-automated-eval.md` | Per-clip verdicts; full-cut audit `issues.json` | 0 blockers before the owner watches | free · 20–40 min per audit |
-| 11 | Owner review and fix rounds | `12-review-loop.md`, `16-review-web-app.md`, `issues/INDEX.md` | Round fixes; a new cut per round | **Owner** notes, until they are satisfied or pause | ≈$60–70 · 2–4 h per round (estimate) |
-| 12 | Records and storage | `15-storage-and-records.md` | Two bucket versions per round, verified | `verify --download` passes on both | free · 15 min |
+| 3 | Plan and price | `18-cost-and-time.md`, `14-pipeline-architecture.md` | `produce plan --items`: every request with a route and a price | **Owner**, approval 2 of 2: set `production_approved` only after a yes | free |
+| 4 | Characters and identity | `05-characters-and-identity.md` | Reference sheets per look: `REF_libai`, `REF_libai_<look>` (the lead's id is hard-coded today; `REF_<lead>` after the `CAST` change in 14) | Face matches the owner's picture; **owner** approves the likeness | ≈$1 · 30 min |
+| 5 | Key frames | `06-key-frames.md` | One still per shot (two for first-last routes) | Identity and lookalike bars; key-frame reviewer passes; **owner** approves the look | $10–15 · 2–3 h (estimate) |
+| 6 | Voice | `10-voice-music-sound.md` | `voice/`, measured shot lengths, `timeline.json` | 0 wrong syllables. Before any clip: the journal refuses a clip while the lengths are estimates | $0.1–1.5 · ≈1 h with the score (estimate) |
+| 7 | Clips and motion | `07-clips-and-motion.md`, `02-models-and-routes.md` | `clips/<id>.mp4` per shot | QC, identity, softness, dropped frames; the eye reviewer's `use` | $140–180 · 4–5 h (estimate) |
+| 8 | Speaking shots | `09-lipsync-and-dialogue.md` | Lip-synced takes for on-camera lines | The lip-sync bar (09, "Checks"); **owner** signs off | ≈$5 (estimate) |
+| 9 | Music, sound and mix | `10-voice-music-sound.md` | `score/`, effects, `mix/` | AST instrument gate; mix rides; loudness. The score can run beside stages 7–8 | score $4–7 (estimate) |
+| 10 | Continuity and coherence | `08-continuity-and-coherence.md` | Continuity notes per scene in the bible; a check of every join | Same place, props, dress, light and screen direction across each scene | free |
+| 11 | Edit and finishing | `11-edit-and-finishing.md` | Mended, restored, graded clips; the cut `out/<slug>.mp4` | Every frame of the used spans clean; `timeline` re-run after any grade, cue or length change | ≈$14 restore · 1.5 h |
+| 12 | Automated evaluation | `13-automated-eval.md` | Per-clip verdicts; the full-cut audit's `issues.json` | The audit pass bar before the owner watches | free · 20–40 min per audit |
+| 13 | Owner review and fix rounds | `12-review-loop.md`, `16-review-web-app.md`, `issues/INDEX.md` | Round fixes, the lock list, the round report, a new cut | **Owner** notes, until they are satisfied or pause | ≈$60–70 · 2–4 h per round (estimate) |
+| 14 | Records and storage | `15-storage-and-records.md`, `17-operations-and-safety.md` | Two bucket versions per round (`films/<slug>`, `experiments/<slug>_review`), verified | `verify --download` passes on both; the secrets scan before any commit | free · 15 min |
+
+## Find it fast
+
+Go straight to the files for the task in hand; don't read the others first.
+
+| Task | Read |
+|---|---|
+| Plan a new film, or many | `19-scaling-playbook.md`, `18-cost-and-time.md`, then `00-quickstart.md` |
+| The owner sent notes | `12-review-loop.md`, then grep `issues/*.md` for each shot id |
+| A face is wrong or drifts | `05-characters-and-identity.md`, 13 "Bars", `06-key-frames.md`, `07-clips-and-motion.md` |
+| Dress, headwear or props | `03-research-and-ground-truth.md`, "Looks by shot (the on/off table)"; then 05 and `08-continuity-and-coherence.md` |
+| A shot with someone speaking | `09-lipsync-and-dialogue.md`; 14, "Importing a take made outside the plan"; `20-dead-ends.md` |
+| Colour, warmth or light | `11-edit-and-finishing.md`, "Grade"; 13 "Bars" (look regression); `16-review-web-app.md` |
+| Narration, score, effects or mix | `10-voice-music-sound.md`; 13 "Bars" |
+| Before the owner watches a cut | 13: "Per clip (as it lands)", "Per cut (every cut the owner might see)", "Bars", Template C; 08, "Whole-film continuity checklist" |
+| End of a round | `15-storage-and-records.md`, `17-operations-and-safety.md`, 12 "The round report" |
+| Run a helper script | 14, "Helper scripts" (what each does, where it is saved, its command line) |
+| Prices and approvals | `18-cost-and-time.md`; per model, `02-models-and-routes.md` |
+
+**Where each fact lives.** Each of these has one home; other files give at most a reminder and point to it. If two
+files seem to disagree, the home wins.
+
+- Every gate and pass bar: `13-automated-eval.md`, "Bars" (the lip-sync bar: `09-lipsync-and-dialogue.md`, "Checks").
+- Dress and looks by shot: `03-research-and-ground-truth.md`, "Looks by shot (the on/off table)".
+- The order of the commands: `14-pipeline-architecture.md`, "Commands, in order".
+- Helper scripts and their command lines: `14-pipeline-architecture.md`, "Helper scripts".
+- The three grades (the film's look line, a shot's grade, the site's grade) and which wins: `11-edit-and-finishing.md`,
+  "Grade".
+- The lock list and the round report: `12-review-loop.md`.
+- Save and verify commands, names for a new film, and what counts as a round: `15-storage-and-records.md`.
+- The secrets scan and the never-commit list: `17-operations-and-safety.md`, "The secrets scan".
+- Prices and the two money approvals: `18-cost-and-time.md`.
+
+Don't read `issues/` or `appendix/owner-voice.md` whole: grep them for a shot id (`C04`), an issue id (`OWN-207`) or a
+message number (`O123`).
 
 ## Files
 

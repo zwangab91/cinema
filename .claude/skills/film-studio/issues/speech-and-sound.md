@@ -17,6 +17,11 @@ they watched the ACE-Step one [O119]; which voice variant they heard (v13 Qwen T
 v18 and v19 are the cuts of rounds 5, 6 and 7 (v19 is the final cut). The v16 cut was never saved, so a fix made in
 v16 is first heard in v17.
 
+**Contents:** [OWN-012](#own-012) clips without sound · [OWN-035](#own-035) when Omni cannot be used ·
+[OWN-206](#own-206) P08 awkward · [OWN-212](#own-212) M5 cheerful · [OWN-217](#own-217) M7 at the gate ·
+[OWN-226](#own-226) M10 modern · [OWN-227](#own-227) F05 drama and lip sync · [OWN-230](#own-230) music level jumps ·
+[OWN-231](#own-231) music too modern · [OWN-258](#own-258) lip sync compared
+
 ### OWN-012 · Downloaded clips had no score or narration {#own-012}
 
 **Raised** [O034] 14 Dec 04:14 · **Shots** the 12 videos of the model-comparison report · **Status** fixed
@@ -317,7 +322,7 @@ where the music goes 7 dB under by design. The owner has not reacted; sound was 
 
 **Caught by** the owner only. `duck_curves.py` and `duck_stats.py` now count how often and how fast the music returns
 to full level; suggested go: no return faster than about 5 dB/s, and holds across pauses shorter than 8 s. Loudness is
-checked against −16 ±1 LUFS and a peak at or below −1 dBFS (`13-automated-eval.md`).
+checked against the loudness bar (`13-automated-eval.md`, "Bars").
 
 **Lesson.** Duck by passage, not by line: hold the dip through the breaths inside a passage, and move slowly.
 
@@ -399,7 +404,7 @@ mouth movement in silence relative to speech, lower is better): P07 0.21 (1.18),
 found that P07's friend kept mouthing for 1 s after his line.
 
 **What was tried.**
-1. The owner's three-way comparison [O169], plus a sync-3 pass (`own/retake/lipcmp.py`, receipts in
+1. The owner's three-way comparison [O169], plus a sync-3 pass (`lipcmp.py`, see 14 "Helper scripts"; receipts in
    `lipcmp/receipts.json`; about $8.5: Omni 3 clips $2.36, sync-3 2 × about $1.4, OmniHuman 21.1 s $3.37). sync and
    OmniHuman refuse audio sent as a data URI (HTTP 422), so files were hosted through fal's ffmpeg-api.
 
@@ -442,10 +447,10 @@ the film looks pretty good now.” [O208]
 <!-- media: id=own-258-p08 kind=clip-seq shot=P08 before="film v17" after="film v19" caption="P08, 诸君，且听我一梦: Seedance with LatentSync, 0.21 (v17) against Omni with the line converted to Li Bai's voice, 0.236 (v19)" -->
 *Media:* [clip](../media/gen/own-258-p08.mp4) · [still](../media/gen/own-258-p08.jpg) — P08, 诸君，且听我一梦: Seedance with LatentSync, 0.21 (v17) against Omni with the line converted to Li Bai's voice, 0.236 (v19) <!-- media-links -->
 
-**Caught by** the owner. `lipscore.py`, built during this comparison, now ranks routes and takes; suggested go:
-correlation ≥ 0.4 at a lag within ±3 frames and silence movement ≤ 0.5 (inferred from this film's numbers, not
-validated). `ears.py` (Gemini watching with sound) is not reliable for lip sync: it gave 10/10 to everything, and A/B
-results flipped when the order was swapped. A person signs off (`13-automated-eval.md`).
+**Caught by** the owner. `lipscore.py`, built during this comparison, now ranks routes and takes; the lip-sync bar
+(lag against the take's native lag, then correlation and silence movement) and its limits are in
+`09-lipsync-and-dialogue.md`, "Checks". `ears.py` (Gemini watching with sound) is not reliable for lip sync: it gave
+10/10 to everything, and A/B results flipped when the order was swapped. A person signs off (`13-automated-eval.md`).
 
 **Lesson.** Choose the lip-sync route by a mouth–loudness score on your own shots, and get voice and mouth from the
 same pass; if the voice must change, convert it afterwards and keep the timing.

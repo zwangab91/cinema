@@ -3,18 +3,23 @@
 > **Read this when** you set up the checks for a film: before paying for clips, as each clip lands, on every cut, and
 > before the owner watches anything.
 
+**Contents:** In short · Inputs and outputs · Bars · Method: where each check runs · Catalogue of checks · The
+subagent audits · Gap analysis · Recommended design for mass production · Brief templates · Rules · What went wrong
+in Tianmu, and the fix · Cost and time · Pointers
+
 **In short**
 
 - **Gate before delivery.** Run signal QC, identity, softness, dropped-frame, lip-sync and sound checks on every
   clip before the owner sees a cut. Tianmu's first film had no automatic clip QC, and the owner's first 31 notes
-  were the result.
+  were the result. Every gate and pass bar, with its number, is in **Bars** below; other files point there.
 - **Measures make hints; frames make verdicts.** Scripts, Gemini watches and Gemini listening only point. A reviewer
   subagent confirms or dismisses each claim with frames it pulls itself, or a measurement settles a sound claim
   (AST, Whisper, RMS), before any money is spent.
-- **Audit every frame of every cut** with about 8 shot-group reviewers plus 1 continuity reviewer, on 8×6 contact
-  sheets. In Tianmu this found 273 issues in about 30 minutes; the round 5 re-audit found 117.
+- **Audit every frame of every cut** with one shot-group reviewer per about 8 shots plus 1 continuity reviewer
+  (Tianmu: 8 + 1), on 8×6 contact sheets. In Tianmu this found 273 issues in about 30 minutes; the round 5 re-audit
+  found 117.
 - **Compare with the last approved take, not only with the prompt,** and make every threshold escalate: a face too
-  small to measure goes to a reviewer; a low identity score keeps the take out of the cut.
+  small to measure goes to a reviewer; a low identity score keeps the take out of the cut until a reviewer passes it.
 - **Ask about taste and realism in every brief** (fake extras, pasted-on subjects, wooden figures, cartoon moves,
   oversaturation). Reviewers rate defects; they rate "looks fake" only when asked.
 
@@ -31,6 +36,47 @@
 - per cut: `frames.npz`, `flags.json`, the face lineup, contact sheets, and each reviewer's `issues.json`, merged
   into one issue list (`new_issues_*.json`);
 - per sound element: AST scores, Whisper/pinyin suspects, ducking statistics, loudness.
+
+## Bars
+
+The one home of every gate and pass bar. Other files give at most a reminder and point here; change a number here
+only. Most bars were set after the film from its own numbers and were never enforced while it was made: the last
+column says how far Tianmu tested each. Gemini watches and listens have no bar: they are hints only.
+
+| Check | Scorer | Go | Below the bar | Tested in Tianmu |
+|---|---|---|---|---|
+| Signal faults | `studio/qc.py` over the used span (head + dur + tail) | no `cut`, `dissolve` or `replay` inside the used span | a stop: retake, or trim to `usable_until`. Its other kinds (`change`, `jump`, `jolt`, `flicker`, `held`, `mouth`, `beat`) are hints for the eye reviewer, although `qc` exits 1 on any of them | 17 of 22 known timing faults (18 with the replay); 4 misses and many false alarms (see Signal QC) |
+| Frozen clip | `motion_check.py` (`late_change`, `late_area`) | **no floor was recorded**; values were judged by eye | suggested, untested: `late_area` under 5% → eye review | fine clips scored low (P04 5.67, B02 4.30, A02 6.06); a camera move inflates it (D08) |
+| Dropped frames, after the mend | `mend_verify.py` | 0 double steps and 0 half steps | mend again (`--redo`, `--lone`). Real flashes, and steps of 0.3–0.6 px on near-still frames, pass (the residues Tianmu kept are in 07) | the owner never saw the beat; reviewers g4, g6 and g8 did; audit3 caught the first mend 4 frames off |
+| Softness | `detail_scan.py`: mean \|Laplacian\| of clip frames 12 and 48 against the key frame, whole frame, both at 1920×1080 | ratio ≥ 0.8 | look at a crop first (see Softness, "What the ratio cannot tell"); then restore with Topaz Starlight, frame count unchanged; re-measure and re-check the face | set from two owner notes on clips with detail ratios A07 0.49 and C04 0.73 (C04's 0.73 here is softness; its identity scores are under Identity). Only the 13 Seedance clips under 0.8 were restored; 11 Omni clips under 0.8 (lowest B03 0.59) were left and drew no note |
+| Lead identity, key frame | `idstill.py`: the best SFace cosine of any face in the frame against both sheets | ≥ 0.70 | 0.50–0.70: a stop until a reviewer compares the face with the sheet and passes it in writing. Under 0.50: retake (a `FACE` retouch with the sheet first). No face found: a reviewer judges it against the sheet | proposed after the film. Final frames passed by eye in the review band: D01 0.68, F03 0.64, C01 0.55. B03 (0.34) and B05 (0.35) were kept under 0.50, by eye |
+| Lead identity, clip or cut | `idscan.py` on the used span, a frame every 12 | median ≥ 0.70 and low ≥ 0.50 | a stop: the take stays out of the cut until a reviewer passes it against the sheet in writing, or it is retaken. No retake line below the floor was tested | proposed after the film. The owner called out E01 (0.47) and D01 (0.59). Shipped under the floor after an eye check: C08 0.42–0.49, F03 0.49, B03 0.46, D01 0.55, E01 0.54, C01 0.58, C04 0.55–0.65. C01's take 1 (median 0.34) was retaken |
+| Faces under 70 px | `idscan.py` skips them | — | a shot with the lead and no measurable face goes to an eye review against the sheet; never a silent pass | C01 and F03 were skipped; the owner caught both |
+| Lookalikes | SFace of every face other than the lead's against the sheets. **No script:** `idscan.py` keeps only the face closest to the sheet; write it | every other face < 0.36 | retake: describe the other person by who they are, and set the shot's `ref_lead` | never run. P07's friend [O127] and D08's two doubles were caught by eye |
+| Look regression | **No script: write it.** Per shot, mean and 95th-percentile HSV saturation and mean luminance of the frames the cut shows, against the last approved take of the same shot and the film's look reference (`frames.py` already stores each frame's mean saturation and luminance) | each within +25% | a stop: show the owner the two side by side before anything moves on | not run. The one tested point: the owner rejected 32–61 → 69–106, about +80% [O131]. The 25% line is a guess |
+| Lip sync | `lipscore.py` | the bar is in `09-lipsync-and-dialogue.md`, "Checks" (it is relative to the take's own lag) | a person signs off | see 09 |
+| Recitation | Whisper + pinyin (`studio/voicecheck.py`) | 0 wrong syllables | a person's pick in `voice/choices.json` | blind to tones and homophones (see 10) |
+| Score instruments | AST, 10 s windows | every forbidden class under its threshold (Music instruments, below) | reject the take | calibrated on 61 real instruments |
+| Mix rides | `duck_curves.py`, `duck_stats.py` | no return to full level faster than about 5 dB/s; held through pauses under 8 s | change the ride settings in `studio/mix.py` | 45 → 15 returns, fastest 8.7 → 4.7 dB/s |
+| Loudness | `studio/mix.py` `lufs()` (ffmpeg `ebur128=peak=true`), written to `mix/mix.json`; the method is in 10 | −16 ±1 LUFS integrated; true peak ≤ −1 dBFS | master again | every Tianmu mix met it (v20 −16.1 LUFS, peak −1.7 dBFS); never pushed |
+| Binding clip verdict | eye reviewer (Template B) | `use`, or `trim` with `usable_until` past the shot's span | retake | the only check that decides; round 1: 39 of 60 Omni takes |
+
+**SFace's own line, 0.363, is not a pass mark.** It is the model's same-person threshold (cosine): above it, two faces
+are probably the same person. A younger man with a short beard can clear it. Use it only as the lookalike line (0.36)
+and as a sign that a face is him at all. Two references appear in the record: against the sheets (`idstill.py`,
+`idscan.py`; the bars above) the nine best shots scored 0.71–0.89; against the mean face of those nine shots (the
+round 5 grid and the round 6 stills only) they scored 0.84–0.90. Don't compare numbers across the two.
+
+**Audit pass bars** (the full-cut audit, Template C):
+
+- **Before the owner watches a cut:** the latest every-frame audit of that cut has 0 blockers, each checked with
+  frames; every major is checked and either fixed or shown to the owner with stills; the cut is saved
+  (`15-storage-and-records.md`). Tianmu did not meet it: the owner watched round 5's cut (v17), whose audit had 0
+  blockers and 11 majors, while round 6's fixes sat unsaved (the storage token had expired).
+- **To end a goal loop:** an audit with no blocker and no major, and the owner's sign-off; or the owner pauses the
+  loop. Tianmu's goal, "until all issues are resolved", could not end that way: minors never reached zero (106 of
+  the round 5 audit's 117). The owner paused it after round 7's audit [O188]; rounds after a pause follow
+  `12-review-loop.md`.
 
 ## Method: where each check runs
 
@@ -90,7 +136,8 @@ period) is judged by eye against the shot's checklist."
   - jolt: flow > median + 12·MAD + 0.6;
   - flicker: |Δlum| > 5 and back within 2 frames;
   - mouth: lip-to-rest ratio < 1.3.
-- **Run:** `python -m studio.qc films/<id> [--only ...] [--out ...]`. Exit 1 if any fault falls inside the used span.
+- **Run:** `python -m studio.qc films/<id> [--only ...] [--out ...]`. Exit 1 if any fault (any kind but `flash`)
+  falls inside the used span; only `cut`, `dissolve` and `replay` are stops (Bars).
 - **Tests:** `tests/test_qc.py` (100 lines), on a synthetic 260x700 σ=4 blurred texture panned at 0.25 px/frame with a
   0.6 px sway: clean take, hidden cut, hidden dissolve, lightning, the 1-in-25 beat, a held still, a fault outside
   the cut, a replay, a mouth.
@@ -98,7 +145,7 @@ period) is judged by eye against the shot's checklist."
   B02, B06, C01, C02, C05, C09, D01, D02, D05, E03, E04, E05, F01, B10, E06, and E01 (replay: E01 opened on D09's
   first frame at correlation 0.87, against 0.50 for D09's last frame). Later it located A07's cross-fade (10.17 s;
   the reviewer measured the start at frame 241 = 10.04 s) and the start step from key frame to model picture, which
-  led to the `clip_in` field (commit `1f5a4b1`: C04 1, E06 1, D02 6, later E01 30).
+  led to the `clip_in` field (commit `1f5a4b1`: C04 1, E06 1, D02 6, later E01 30; v20 keeps C10 51, D02 6, E06 1).
 - **Misses (4 of 22):** B08 whip (flow 1.30 under the 2.61 threshold); C10 slow transparency (slower than any
   window); D08 end dissolve (ratio 1.8 under 2.4); E02 snap at the very start of the clip.
 - **False positives:** lightning as cuts (before the flash rule); storm noise as `jump` (before the Δlum rule); in
@@ -114,14 +161,14 @@ period) is judged by eye against the shot's checklist."
   pixels changing by more than 12 levels; per-second steps printed. Output `motion.json`. Seconds per clip.
 - **Record:** low motion in P04 (5.67), B02 (4.30), A02 (6.06). It confirmed the Gemini gate's "P04 is frozen". The
   frozen toast in the delivered film (P07 [O119]) predates it. No fixed pass threshold was recorded; values were
-  judged by eye (unclear).
-- **Use:** a cheap gate on every clip, with a per-route floor (for example `late_area` < 5% means review).
+  judged by eye.
+- **Use:** a cheap pointer on every clip; set a floor per route before trusting it (Bars).
 
 ### Gemini watching each clip: `clipcheck.py` + `ears.py` (the "Gemini gate")
 
 - **How:** `ears.ask(path, question, model="gemini-pro-latest", want_json=True, fps=None, width=854)` sends the clip
   inline to `generateContent`; clips over 18 MB are re-encoded at `width`, crf 26; temperature 0.2; JSON answer.
-  `clipcheck.py <IDs>` runs `qc`, then asks with `clip_q.md` filled with the clip prompt, its used length and its
+  `clipcheck.py` runs `qc` on the listed clips, then asks with `clip_q.md` filled with the clip prompt, its used length and its
   `clip_checks`, six clips in parallel; it prints `gemini=<verdict> <usable_until> qc=[...]`. Per-shot CHECKS lines
   were hard-coded for D01–D09 and the round 6 shots, e.g. `NO_CUT` = "No cut, dissolve, crossfade or transition
   inside the clip". `gate_loop.sh` checks each clip once it has sat unchanged for 30 s.
@@ -150,32 +197,41 @@ period) is judged by eye against the shot's checklist."
 
 - **How:** one pass over the cut, a frame every `step` frames (default 12, every half second). YuNet
   (`face_detection_yunet_2023mar.onnx`, score 0.8) finds faces; SFace (`face_recognition_sface_2021dec.onnx`) embeds
-  them. Per frame it keeps the face closest to either sheet, so a crowd does not hide the lead. **Faces narrower than
-  70 px are skipped.** Per shot: median, low, frame of the low. SFace's same-person threshold is 0.363 (cosine).
-  `idstill.py` does the same on stills (`identity_stills_r6.txt`). The earlier `lineup.py` wrote `face_lineup.jpg`
-  (24 faces; 23 in audit3) for reviewers.
+  them. Its `shots.json` is the audit's (from `shots.py`: id and frames), not the film's export. Per frame it keeps the
+  face closest to either sheet, so a crowd does not hide the lead. **Faces narrower than 70 px are skipped.** Per shot:
+  median, low, frame of the low. SFace's same-person threshold is 0.363 (cosine). `idstill.py` scores stills: the best
+  face in the frame against both sheets, with no size limit. The earlier `lineup.py` wrote `face_lineup.jpg` (24 faces;
+  23 in audit3) for reviewers.
 - **Record:** audit 1 lineup: "the identity drift shows plainly across B12, C02, C04, C08, D01, E02 and F01". Round 5
-  grid: C08 0.72, D01 0.69. Round 6 stills: B10 0.64, C04 0.73, C08 0.58, D01 0.76, F01 0.61, E02 0.33. Round 7 scan of
-  the round 6 cut: good P08 0.89, P03 0.81; low E01 0.47, D01 0.59 (low 0.46), E02 0.58, C04 0.58, B10 0.64, D03 0.72
-  (low 0.52). D01's round 5 take: key frame 0.59, clip 0.27–0.57. C01 take 2 0.58 (take 1 0.34). F01 face 0.37 in
-  audit 1. **Good shots score 0.84–0.90.**
+  grid and round 6 stills, **against the mean face of the nine best shots, not the sheet**
+  (`identity_stills_r6.txt`): C08 0.72, D01 0.69 (round 5); B10 0.64, C04 0.73, C08 0.58, D01 0.76, F01 0.61, E02 0.33
+  (round 6; the same stills against the sheets: 0.73, 0.63, 0.55, 0.74, 0.74, 0.42). Good shots score 0.84–0.90 on
+  that mean, 0.71–0.89 against the sheets. Round 7 scan of the round 6 cut, against the sheets: good P08 0.89, P03
+  0.81; low E01 0.47, D01 0.59 (low 0.46), E02 0.58, C04 0.58, B10 0.64, D03 0.72 (low 0.52). D01's round 5 take: key
+  frame 0.59, clip 0.27–0.57. C01 take 2 0.58 (take 1 0.34). F01 face 0.37 in audit 1.
 - **Misses:** C01 and F03 were "too small or turned for the scan", and the owner flagged exactly these (“C01看着不像
   李白” [O173]; “这个scene有点不像李白” [O185]). SFace is weakly discriminative: P04 and F01 read low because of other
   faces. It cannot see a lookalike: P07's friend with Li Bai's face [O127] would score *high*.
-- **Use:** on every clip and every cut, with three additions: a minimum face size that escalates to an eye review
-  when no face is measurable; a lookalike check (other faces must score below about 0.36 against the sheet); a
-  per-shot floor (median ≥ 0.70 and low ≥ 0.50, else review). The owner complained at 0.47–0.64.
+- **Use:** on every clip and every cut, with three additions, all in Bars: an eye review when no face is measurable;
+  a lookalike check on every other face; a per-shot floor that stops the take until a reviewer passes it.
 
 ### Softness: `detail_scan.py` and `studio/restore.py`
 
 - **How:** frames 12 and 48 at 1920x1080 against the key still resized to 1920x1080; score = ratio of mean
   |Laplacian| energy. Output `detail_scan.json`. Seconds per clip.
-- **Record:** Seedance 0.49–0.73; Omni 0.75–1.0. **13 clips under 0.8 were restored** with Topaz
-  (`fal-ai/topaz/upscale/video`, "Starlight Precise 2.5", upscale_factor 1, $0.02/s; refused unless frame count and
-  fps are unchanged) for **$3.16**. A07 sharpness 3.2 → 11.3 (about 3.5x). C04's face after the restore: 0.55 / 0.56 /
-  0.65. `restore.py`: "a Seedance 2.5 clip keeps about half of what a Gemini Omni clip keeps".
+- **Record** (`r7_fix/detail_scan.json`): Seedance 2.5, 15 clips, 0.49–0.90; **all 13 under 0.8 (0.49–0.73) were
+  restored** with Topaz (`fal-ai/topaz/upscale/video`, "Starlight Precise 2.5", upscale_factor 1, $0.02/s; refused
+  unless frame count and fps are unchanged) for **$3.16**. Omni, 45 clips, 0.59–1.07; **11 were under 0.8 (A02, B02,
+  B03, C06, C07, D01, D03, D07, E07, F05, F06) and none was restored**: the session chose to "restore only the soft
+  clips (Seedance-route clips with low ratios…)". A07 sharpness 3.2 → 11.3 (about 3.5x). C04's face after the restore:
+  0.55 / 0.56 / 0.65. `restore.py`: "a Seedance 2.5 clip keeps about half of what a Gemini Omni clip keeps".
+- **What the ratio cannot tell.** It compares the whole frame. Shallow depth of field, motion blur, rain or mist, a
+  push-in that changes the framing, or a subject that turns away all lower it, just as model softness does. So a low
+  ratio is a pointer, not a verdict: before paying for a restore, compare the same full-resolution crop of the subject
+  in the key frame and the clip. A measure inside the face box was never written (unclear whether it would separate
+  the two).
 - **Gap:** built after the owner's notes “这有点模糊” [O192] (A07) and “这里稍微有点模糊” [O194] (C04).
-- **Use:** every clip; ratio < 0.8 means restore or retake; send Seedance clips to restore by default.
+- **Use:** every clip; the restore line is in Bars.
 
 ### Dropped frames: `judder.py`, `mend.py`, `mend_verify.py`
 
@@ -195,27 +251,18 @@ period) is judged by eye against the shot's checklist."
   C02 9→0, C06 6→0, D01 10→0, E06 13→0, P06 4→0, D04/D07/E03 4→0, C03 3→0; residuals B01 1, B06 1, B07 1, B08 2, C07 3
   (real flashes), E02 6, F01 1, F04 1, F06 3, F07 8, P02 1.
 - **The owner never flagged stutter.** The automation caught it first.
-- **Use:** every provider clip: detect, mend, verify. A mend is done only when `mend_verify` shows no half steps.
+- **Use:** every provider clip: detect, mend, verify. A mend is done only when `mend_verify` passes (Bars).
 
 ### Lip sync: `lipscore.py` (with `lipcmp.py`, `lipcurve.py`, `lipfit.py`)
 
-- **How:** LivePortrait's 203-point landmark model tracks mouth opening; the line's loudness is band-passed at
-  150–3500 Hz and taken per frame at 24 fps. Output: correlation at the best lag (−6..+6 frames; + = mouth late) and
-  the mouth's spread in silence against its spread while speaking (near 0 = a still mouth in the pauses).
-
-  | Version (corr / spread in silence) | P07 | P08 |
-  |---|---|---|
-  | Current (before round 7) | 0.21 / 1.18 | 0.21 / 0.45 |
-  | sync-3 | 0.09 / 1.00 | 0.21 / 0.97 |
-  | OmniHuman | 0.11 / 0.86 | −0.06 / 0.15 |
-  | Omni | 0.27 / 0.31 | 0.41 / 0.01 |
-
-  Final takes: P07 0.465, P08 0.236. On the cut: P07 0.463 at −3 frames; P08 0.239 at −8 frames.
+- **How:** LivePortrait's 203-point landmark model tracks the mouth's opening; the line's loudness, band-passed at
+  150–3500 Hz, is taken per frame. The score is their correlation at the best lag, plus the mouth's spread in silence
+  against its spread in speech. `lipcurve.py` gives the full lag curve.
 - **Context:** built after “Visual flaw: The lipsync is still far from realistic” [O167] and the three-way comparison
   the owner asked for [O169]. The `qc` `mouth` rule only catches a closed mouth. Gemini's lip-sync judgments were
   recorded as unreliable.
-- **Use:** every speaking shot. Suggested go: correlation ≥ 0.4 at |lag| ≤ 3 frames and silence spread ≤ 0.5. These
-  thresholds come from this film's numbers and are not validated (unclear). A person signs off on lip sync.
+- **Use:** every speaking shot, on the clip and again on the cut. The bar, the Tianmu scores and what the score
+  cannot tell are in `09-lipsync-and-dialogue.md`, "Checks"; a person signs off.
 
 ### Colour: `grade_match.py`, and the missing saturation check
 
@@ -224,9 +271,8 @@ period) is judged by eye against the shot's checklist."
 - Misses: “Color is too saturated, and the scenes are not as aesthetically pleasing.” [O131] (saturation measured
   afterwards: **69–106 against the original's 32–61**, caused by the new "celestial" grade wording plus GPT Image's
   own saturation); and again “It's so ornated and saturated.” [O187].
-- **Add:** mean and 95th-percentile HSV saturation and luminance per shot, against the approved previous take and the
-  film's look reference. A rise above about 25% means stop and show the director side by side. The 25% is a
-  suggestion; only the 32–61 → 69–106 jump was tested by the owner (unclear below that).
+- **Add:** the look-regression check in Bars (no script yet; `frames.py` already stores each frame's mean saturation
+  and luminance). The 32–61 → 69–106 figures were measured by hand after the owner's note.
 
 ### Recitation: Whisper with pinyin (`studio/voicecheck.py`, `audio.py`, `pinyin_check.py`)
 
@@ -277,13 +323,14 @@ time it to the picture event.
 - **Record:** before, **45 returns**, fastest **8.7 dB/s**. Fix `RIDE_HOLD 8`, `RIDE_UP 4`. After, **15 returns**,
   fastest 4.7 dB/s, median ride −7.4 dB. Test `test_a_breath_between_lines_of_a_passage_is_held`; 355 tests pass.
   Earlier (phase 4), the ride-under cut the median dip from 13.7 to 7.9 dB.
-- **Use:** every mix: no return faster than about 5 dB/s; hold across pauses shorter than 8 s.
+- **Use:** every mix; the bar is in Bars.
 
 ### Loudness
 
-- Integrated LUFS, LRA and true peak of the mix and each stem. mix8: −16.2 LUFS, LRA 9.9, peak −1.7 dBFS; stems vo
-  −28.2, music −34.1, amb −37.3, sfx −37.3. mix12: −16.1 LUFS. The exact command is not in the sources (presumably
-  ffmpeg `loudnorm`/`ebur128`; unclear).
+- Integrated LUFS, LRA and true peak of the mix and each stem, by `studio/mix.py` `lufs()` (ffmpeg
+  `ebur128=peak=true`), written to `mix/mix.json`. mix8: −16.2 LUFS, LRA 9.9, peak −1.7 dBFS; stems vo −28.2, music
+  −34.1, amb −37.3, sfx −37.3. mix12: −16.1 LUFS. The bar is in Bars; the method and the final values are in
+  `10-voice-music-sound.md`.
 - Limit, from the audit2 film reviewer: "Audio statuses come from a loudness measurement only. I did not listen".
 
 ### Gemini listening: `mix_check.py`, `music_check.py`, `take_ears.py`, `cue_ears.py`, `stem_check.py`
@@ -317,13 +364,14 @@ time it to the picture event.
   stills (audit 1), 340 sheets and 186 stills (audit2). A bug made one sheet per frame (`-frames:v` limited the
   output, not the input); fixed with `-t` and trim, and all 360 sheets verified. `clipsheets.py` makes per-clip
   sheets: every frame of the used span + 1 s at 240×135, spare frames marked red.
-- **Use:** yes; these make "every frame" reviewing possible. Drop or recalibrate `check2`'s camera-only metric.
+- **Use:** `frames.py`, `flags.py` and the sheets, yes; they make "every frame" reviewing possible. Drop `check2`:
+  `studio/qc.py`'s `held` and `replay` rules now do its jobs, and it is not an input to Template C.
 
 ### Key-frame checks
 
 Per-shot `key_frame_checks` (from the prompt writers), the bible and the key-frame brief, reviewed by subagents. No
 script check on key frames except `idstill.py` and the face lineup. Missing: a saturation or look check [O131] and a
-lookalike check [O127].
+lookalike check [O127] (both are rows in Bars, with no script yet).
 
 ## The subagent audits
 
@@ -448,9 +496,9 @@ the bible; reviewers followed the bible).
 | Owner note | Shot | Why missed | Check that would catch it |
 |---|---|---|---|
 | O119 #1–#21, O120 (08:38/08:47) | delivered film | no clip QC existed | all of the above; `qc.py` later caught 18/22 timing faults |
-| “P07这个敬酒的是友人吗？跟李白撞脸了？” [O127] | P07 key frame | checks asked "is it him?", not "does anyone else look like him?" | lookalike rule: other faces < 0.36 SFace |
-| “Color is too saturated…” [O131] | D01–D06 round 2; 69–106 vs 32–61 | no look metric; reviewers judged wonder and realism | saturation delta vs the approved take |
-| “Visual flaw: The lipsync is still far from realistic” [O167] | P07/P08 | `mouth` finds only a closed mouth; Gemini unreliable | lipscore floor + human sign-off |
+| “P07这个敬酒的是友人吗？跟李白撞脸了？” [O127] | P07 key frame | checks asked "is it him?", not "does anyone else look like him?" | lookalike check (Bars) |
+| “Color is too saturated…” [O131] | D01–D06 round 2; 69–106 vs 32–61 | no look metric; reviewers judged wonder and realism | look regression (Bars) |
+| “Visual flaw: The lipsync is still far from realistic” [O167] | P07/P08 | `mouth` finds only a closed mouth; Gemini unreliable | lip-sync bar (09, Checks) + human sign-off |
 | “手臂姿势像个superman” [O170] | B03–B05 | the pose was in the prompt (r3 flagged the pose ×4, but as repetition) | "does the body fit the mood in the bible?" |
 | “左手手臂是不是有点awkward” [O171] | B10 | audit3 g4 flagged B10 only for identity | anatomy and pose in the checklist |
 | “C01看着不像李白” [O173] | C01 | idscan skips faces < 70 px; take 2 scored 0.58 | escalate unmeasurable faces to an eye review |
@@ -458,9 +506,9 @@ the bible; reviewers followed the bible).
 | “C07人有点飘在背景上 … 雨水得更真实一些” [O175] | C07, C08 | compositing and fake rain have no score | compositing/contrast check; realism score |
 | “人得大一些，原来这个比例就挺好” [O176, O177] | C09 | the scale came from Claude's own dream-scale rewrite (figure about a sixth of the frame) | regression check against the approved take |
 | “C10这里突然有个glitch” / “龟派气功吗？！” [O178, O179] | C10 | one of `qc`'s 4 misses (slow transparency); the gesture is taste | slow-dissolve detector; "cartoon move?" question |
-| “又有identity issue” [O180] | D01 | idscan measured 0.59 (low 0.46) but the take stayed | identity as a hard stop |
+| “又有identity issue” [O180] | D01 | idscan measured 0.59 (low 0.46) but the take stayed | identity floor as a stop (Bars) |
 | “神仙们看着像木头人” [O181] | D08 | stillness of background figures has no metric | per-region motion |
-| “开头又播放了D09的一小段片段” [O182] | E01 | `replay` caught it on clips (0.87), not on the final cut | replay rule as a hard stop on the cut |
+| “开头又播放了D09的一小段片段” [O182] | E01 | `replay` caught it on clips (0.87), not on the final cut | replay as a stop on the cut (Bars) |
 | “有点不像” [O183, O185] | E01, F03 | E01 at 0.47 stayed; F03 too small for the scan | as for O173 and O180 |
 | “realism可以再加强一些” [O184] | F01 | realism and natural motion have no score | realism question in the brief |
 | “way worse than round 5's D01” [O187] | D01 | the fix rewrote the shot; no comparison with the approved take | smallest-change rule + look regression |
@@ -470,7 +518,7 @@ the bible; reviewers followed the bible).
 | “这有点模糊” / “这里稍微有点模糊” [O192, O194] | A07, C04 | no softness metric until after these notes | `detail_scan` on every clip |
 | “屋顶的雨水滴的有点假了” [O193] | B06 | audit3 g3 rated the drip minor | "looks fake" = major |
 | “背景人物有点假 … 人像Photoshop到背景上去的” [O195] | P02, P04 | not in any checklist, though O119 #3 had flagged AI-looking extras | extras and pasted-on questions in every brief |
-| “Why are you modifying the 仙境scene?” [O199] | D chapter | approved shots were reworked unasked | lock list |
+| “Why are you modifying the 仙境scene?” [O199] | D chapter | approved shots were reworked unasked | the lock list (12, "The lock list") |
 | “D06b (GPT) is a good flag of too little motion” [O045] | D06b (14 Dec) | no motion check then | `motion_check` |
 
 ### What the checks caught before the owner
@@ -498,48 +546,47 @@ one-tooth logic (audit3 g4, about 40 minutes before O191).
 
 ## Recommended design for mass production
 
+Run these in order at each stage. Every go and stop line is in Bars; the scripts and how to run them are in
+`14-pipeline-architecture.md`, "Helper scripts".
+
 ### Per key frame (before paying for clips)
 
-| Check | Tool | Stop / go |
-|---|---|---|
-| Lead identity | `idstill.py` (SFace vs the sheets) | go ≥ 0.70; 0.50–0.70 review; < 0.50 retake; no face ≥ 70 px → a reviewer judges against the sheet |
-| Lookalike | SFace of every other face vs the sheet | any other face ≥ 0.36 → retake |
-| Look | mean and p95 HSV saturation, luminance vs the look reference and the previous approved take | rise > 25% → stop, show side by side |
-| Checklist | key-frame reviewer (template A) | pass / minor / retake |
-| Locked shots | lock list | changing one needs the owner's yes |
+1. Lead identity: `idstill.py` against the sheets; no face ≥ 70 px → a reviewer judges against the sheet.
+2. Lookalikes: every other face against the sheets.
+3. Look regression against the look reference and the last approved frame.
+4. The checklist: key-frame reviewer (Template A): pass, minor or retake.
+5. The lock list (`12-review-loop.md`, "The lock list"; `notes/locks.md`): changing a locked shot needs the owner's
+   yes.
 
 ### Per clip (as it lands)
 
-| Check | Tool | Stop / go |
-|---|---|---|
-| Hidden cut / dissolve / change / replay | `studio.qc` | any fault inside the used span → retake or trim (`usable_until`) |
-| Flicker, jolt, jump | `studio.qc` | hint for the reviewer |
-| Frozen | `motion_check.py` | `late_area` under the route's floor → review |
-| Dropped-frame beat | `judder.py`/`mend.py` → `mend_verify.py` | after the mend, 0 double and 0 half steps (real flashes excepted) |
-| Softness | `detail_scan.py` | < 0.8 → restore (frame count unchanged), re-measure |
-| Identity | `idscan.py` on the used span | median ≥ 0.70 and low ≥ 0.50, else review; no measurable face → review |
-| Lip sync | `lipscore.py` | corr ≥ 0.4 at abs(lag) ≤ 3 frames, silence spread ≤ 0.5 (suggested, not validated) |
-| Semantic hints | Gemini at ≥6 fps, ≥1280 px with `clip_checks` | hints only |
-| Binding verdict | eye reviewer (template B) | use / trim / retake with `usable_until` |
+1. `studio.qc` on the used span: a `cut`, `dissolve` or `replay` is a stop (retake, or trim to `usable_until`); its
+   other kinds are hints for the reviewer.
+2. Frozen clips: `motion_check.py` (a hint until a floor is set per route).
+3. Dropped-frame beat: `judder.py` / `mend.py`, then `mend_verify.py`.
+4. Softness: `detail_scan.py`; restore after a look at a crop, then re-measure.
+5. Identity: `idscan.py` on the used span; no measurable face → review.
+6. Lip sync on speaking shots, per `09-lipsync-and-dialogue.md`, "Checks".
+7. Gemini at ≥ 6 fps and ≥ 1280 px with the shot's `clip_checks`: hints only.
+8. The binding verdict: eye reviewer (Template B): use, trim or retake, with `usable_until`.
 
 ### Per sound element
 
-| Element | Check | Stop / go |
-|---|---|---|
-| Recitation take | Whisper + pinyin, special-readings list | 0 wrong syllables, or a person's pick |
-| Score take | AST, 10 s windows | every BAD class under its threshold; then Gemini for mood and fit only |
-| SFX | AST label vs intended class; timing to the picture | top label in the intended family |
-| Mix | `duck_curves`/`duck_stats`; LUFS / LRA / peak | no return faster than about 5 dB/s; −16 ±1 LUFS; peak ≤ −1 dBFS (the targets this film met) |
-| Mix listening | `mix_check.py`, 62 s pieces never ending inside a line | hints; measure every claim |
+1. Recitation take: Whisper + pinyin, with the film's special-readings list, or a person's pick.
+2. Score take: AST over 10 s windows; then Gemini for mood and fit only.
+3. SFX: the AST label against the intended class; timed to the picture event.
+4. Mix: `duck_curves` / `duck_stats`; loudness (LUFS, LRA, peak).
+5. Mix listening: `mix_check.py`, 62 s pieces never ending inside a line; hints, and measure every claim.
 
 ### Per cut (every cut the owner might see)
 
-1. Run `frames.py`, `flags.py`, the replay rule across cuts, `idscan.py` on the cut, `sheets.sh` (every frame, 8×6)
-   and the face lineup.
-2. Run the audit: N shot-group reviewers (about 8 shots each) plus 1 continuity reviewer (template C), each given the
-   previous round's issues to re-check.
+1. Run `frames.py`, `flags.py`, the replay rule across cuts, `idscan.py` on the cut, the **look regression** per shot
+   against the last approved cut, `sheets.sh` (every frame, 8×6) and the face lineup. Lip sync on the cut (09).
+2. Run the audit: one shot-group reviewer per about 8 shots plus 1 continuity reviewer (Template C), each given the
+   previous round's issues to re-check and the film's `known.md` (below Template C).
 3. Verify each blocker and major yourself with frames or measurements before fixing.
 4. Label each finding with the cut version and frame (for example "v18 frame 12757").
+5. Apply the audit pass bars in Bars before the owner watches.
 
 ### When to bring in the director
 
@@ -602,7 +649,7 @@ hints_checked:[{hint, true|false, why}], retake_note}.
 You audit cut <VERSION> (<FILE>, <N> frames) of <FILM>. Your shots: <IDS> (frames <a>-<b>), plus the sheets at each
 cut into and out of them. [Continuity reviewer: the whole film, across shots and scenes.]
 Watch EVERY frame: all <k> contact sheets (8x6, labelled with frame numbers), the stills, and full-resolution frames
-you pull for anything doubtful. Machine flags (flags.json, check2.json, idscan.json, face_lineup.jpg, transcripts) are
+you pull for anything doubtful. Machine flags (flags.json, the qc report, idscan.json, face_lineup.jpg, transcripts) are
 hints: confirm or dismiss each with frames.
 Re-check each earlier issue in <old_issues.json>: fixed | still | changed | n/a, with frames.
 Find new issues in these dimensions: identity and lookalikes; costume and headwear; period accuracy; hidden cuts,
@@ -611,9 +658,24 @@ picture vs line; set, light and prop continuity across shots of one scene (is it
 props?); screen direction (crossing the line); lip sync; captions; realism and taste (fake extras, pasted-on subjects,
 cartoon moves, wooden figures, oversaturation); AI-looking artefacts; sound (listen if audio is provided, and say
 plainly if you only measured).
-Known decisions you must not re-litigate: <bible excerpts, locked shots, the director's choices>.
+Read <known.md> first: confirm what is already flagged, and never count a decided choice as an error.
 Write <OUT>/<NAME>/issues.json: {"old":[{n, status, frames, note}], "new":[{id, shot, frames, seconds, severity
 blocker|major|minor, dimension, what, evidence, fix}]}. Report the five most important findings first.
+```
+
+**`known.md` for Template C.** One file per audit, written by the lead before the reviewers start. Audit 1's version
+held only the owner's notes; audits 2 and 3 put the other two parts in the brief itself (BRIEF4: "Director's choices
+you may note but must not count as errors").
+
+```
+# Known before audit <N> of cut <VERSION>
+## Already flagged (confirm with exact frames and rate them, but spend your effort on what is NOT on this list)
+- <shot> <frames>: <the owner's note or an earlier audit's issue, quoted>
+## Decided (you may note these, but never count them as errors)
+- <shot>: <the choice> (e.g. D02's sun and moon together are intended; the fairyland keeps its original frames)
+- Locked shots: <ids from notes/locks.md>
+## Known from this round's own checks
+- <shot>: <what the scripts found, with the numbers and frames>
 ```
 
 **Template D: listening check (hint generator).** Model it on `mix_check.py`'s prompt: give the scene, lines, cues,
@@ -630,16 +692,18 @@ a piece inside a line.
 3. **Never run a video judge at 1 fps.** Use ≥6 fps and ≥1280 px; even then distrust it on cross-fades and lip sync.
 4. **Never let Gemini name instruments.** AST, calibrated on real instruments, is the gate. CLAP is not evidence.
 5. **Every threshold escalates.** No measurable face → a reviewer or a person (C01, F03).
-6. **Low scores are stops, not notes** (D01 0.59, E01 0.47 should not have entered the cut).
+6. **Low scores are stops, not notes.** Below a bar the take stays out of the cut until a reviewer passes it or it
+   is retaken (D01 0.59, E01 0.47 should not have entered the cut).
 7. **Check for lookalikes as well as for the lead** (P07).
-8. **Compare with the last approved version, not only with the prompt** (O131, O187, O199). Lock approved shots.
+8. **Compare with the last approved version, not only with the prompt** (O131, O187, O199). Lock approved shots (12, "The lock list").
 9. **Make the smallest change that fixes the fault** (“Please go back and just fix the identity issue.” [O187]).
 10. **Ask about realism and taste in every brief;** "looks fake" is at least major.
 11. **The picture must show the line** (dragon, rose clouds, sun count).
 12. **Audit every frame, in groups, with a continuity reviewer;** carry old issues forward as fixed, still, changed
     or n/a.
 13. **Verify a mend before trusting it** (the first mend was 4 frames off).
-14. **Measure softness on every provider clip;** restore below 0.8 with the frame count unchanged.
+14. **Measure softness on every provider clip;** below the Bars line, look at a crop, then restore with the frame
+    count unchanged.
 15. **Label every finding with the cut version and frame or time.**
 16. **Isolate reviewer workspaces:** one folder per agent, no deletes outside it, watch the disk.
 17. **The checklist is code:** review the writers' `key_frame_checks` and `clip_checks` against the bible; record
@@ -653,7 +717,7 @@ a piece inside a line.
 | 31 owner notes on the delivered film | no clip QC | `qc.py`, eye reviewers, every-frame audit | 18/22 known timing faults caught by `qc` |
 | The gate called almost every clip "morphing" | Gemini default 1 fps, 854 px | 6 fps, 1280 px, calibrated severities | still unreliable; reviewers decide |
 | P07's friend wore Li Bai's face | default `REF_LEAD` on a shot with Li Bai from behind | per-shot `ref_lead`; lookalike rule | fixed; then the friend looked foreign [O189] |
-| Fairyland oversaturated | new grade wording; no look check | back to the original frames | saturation check recommended |
+| Fairyland oversaturated | new grade wording; no look check | back to the original frames | look-regression check (Bars) |
 | Stutter once a second in 14 clips | providers drop 1 frame in 25 | `mend.py`, then `follow ±5` and `mend_verify` | most clips 0 double steps |
 | Soft Seedance clips | Seedance keeps about half the detail | Topaz restore of 13 clips, $3.16 | A07 3.2 → 11.3 |
 | Reviewers deleted each other's files | shared tmp cleanup | one folder per agent | rule 16 |
@@ -671,11 +735,12 @@ a piece inside a line.
 
 - Code: `studio/qc.py`, `studio/mend.py`, `studio/restore.py`, `studio/voicecheck.py`, `studio/score.py`,
   `tests/test_qc.py`.
-- Briefs, verdicts and evidence: `store://experiments/tianmu_retake_review@1/audit/` (BRIEF.md, issues_all.json,
-  agents r1–r9), `store://experiments/tianmu_retake_review@2/clip_round/review/` (eye/, kf_*, clipcheck*),
-  `store://experiments/tianmu_retake_review@3/rounds_5_7/audit2/` and `rounds_5_7/audit3/`.
-- Scripts as they were: `store://experiments/tianmu_retake_review@4/rounds_5_7/scripts/` (idscan.py, lipscore.py,
-  mend_verify.py, detail_scan.py and the rest).
+- Briefs, verdicts and evidence: audit 1 is only in `store://experiments/tianmu_retake_review@1/audit/` (BRIEF.md,
+  known.md, issues_all.json, agents r1–r9). Everything else is in version 5:
+  `store://experiments/tianmu_retake_review@5/clip_round/review/` (eye/, kf_*, clipcheck*), `…@5/rounds_5_7/audit2/`
+  and `audit3/`, and the checks in `…@5/rounds_5_7/fs/r6_checks/`, `r7_checks/` and `r7_fix/` (detail_scan.json,
+  cutcheck, the restore logs).
+- Scripts, with how to run them: `14-pipeline-architecture.md`, "Helper scripts".
 - Round logs: `store://experiments/tianmu_full_gpt-image-2.6@20/notes/ROUNDS.md`.
 - Commits: `1f5a4b1` (clip_in), `3554643` and `116a8de` (mend), `fff03d5` (restore), `704be78` (bells, doors, ride
   holds), `d7cc9f7` (which man is Li Bai from behind), `6f47abe` (automatic clip check).

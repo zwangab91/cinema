@@ -19,9 +19,17 @@ the friend in round 7. The common causes were these:
 
 Prevention is taught in `05-characters-and-identity.md`: one canonical picture agreed with the owner, one reference
 sheet per look, a per-shot `ref_lead`, and staging that hides a face that cannot be held. The checks (`idstill.py`,
-`idscan.py`, the lookalike rule, escalation to an eye review) are in `13-automated-eval.md`. Times are UTC. "film vN"
-is a saved cut (v13/v14 the first GPT Image 2.6 film, v17 round 5, v18 round 6, v19 round 7); "kf vN" is a 14 Dec
-key-frame set.
+`idscan.py`, the lookalike rule, escalation to an eye review) and every identity bar are in `13-automated-eval.md`,
+"Bars". Scores below are against the sheets unless marked "against the film's mean face" (the mean of the nine best
+shots, used only by the round 5 grid and the round 6 stills; good shots score 0.84–0.90 there and 0.71–0.89 against the
+sheets). Times are UTC. "film vN" is a saved cut (v13/v14 the first GPT Image 2.6 film, v17 round 5, v18 round 6, v19
+round 7); "kf vN" is a 14 Dec key-frame set.
+
+**Contents:** [OWN-016](#own-016) D04 deities · [OWN-202](#own-202) P03 → P04 · [OWN-207](#own-207) too young and sure
+· [OWN-209](#own-209) B06 turn · [OWN-213](#own-213) C04 · [OWN-215](#own-215) C08 · [OWN-218](#own-218) D01 ·
+[OWN-221](#own-221) E02 · [OWN-223](#own-223) E05 · [OWN-237](#own-237) P07 lookalike · [OWN-238](#own-238) fairyland
+emotion · [OWN-261](#own-261) C01 · [OWN-267](#own-267) D01 laugh · [OWN-270](#own-270) E01 · [OWN-272](#own-272) F03
+· [OWN-275](#own-275) P07 friend
 
 Terms used below: 幞头 (futou, the soft black cap Tang men wore in public); 发髻 (the topknot); 仙境 (the fairyland,
 chapter D).
@@ -64,8 +72,7 @@ under a gold crown, and the clip was remade (film v18).
 
 **Caught by** the owner, on the key-frame review page; no check looked at key frames on 14 Dec. The round 6 lookalike
 was found first by the round 5 reviewer g6. Now: the key-frame reviewers' checklist (`KF_BRIEF.md`) and the proposed
-lookalike check (any face other than the lead's scoring 0.36 or more against his sheet means a retake), in
-`13-automated-eval.md`.
+lookalike check on every face other than the lead's, in `13-automated-eval.md`, "Bars".
 
 **Lesson.** Give every person in a group an age, sex and look of their own. A retake must keep what the owner liked
 about the take it replaces.
@@ -96,7 +103,7 @@ phase notes say P02–P04).
    $4.11), each face judged against the sheet by key-frame reviewer subagents; then about $48 of Omni clips from 12:22.
 2. Face checks with SFace: the round 5 identity grid (`fs/r6_checks/identity_grid.jpg`), round 6
    `identity_stills_r6.txt`, and round 7 `idscan.py` on every half second of the round 6 cut against the two sheets:
-   P08 0.89 and P03 0.81 at best, against SFace's same-person line of 0.36.
+   P08 0.89 and P03 0.81 at best (SFace's own same-person line is 0.363; the floors are in 13, "Bars").
 3. Round 7: P04's key frame re-lit, because the sheet's studio light made him look pasted in ([OWN-282]).
 
 **The fix.** The reference sheet passed to every Li Bai still and clip, the identity sentence in every prompt, and a
@@ -109,8 +116,8 @@ owner's later identity notes were all on other shots (C01, D01, E01, F03), each 
 *Media:* [Before · film v14 · P04 +2.8 s](../media/gen/own-202-before.jpg) · [After · film v19 · P04 +2.8 s](../media/gen/own-202-after.jpg) — P04: a different man behind the eunuch (v14) → the reference sheet's face, re-lit in the gallery's daylight (v19) <!-- media-links -->
 
 **Caught by** the owner. The first full-film audit (O121) then confirmed it on its face lineup. Now `idstill.py` scores
-every key frame and `idscan.py` every clip and cut against the sheets; the proposed floors are a median of 0.70 and a
-low of 0.50 (`13-automated-eval.md`).
+every key frame and `idscan.py` every clip and cut against the sheets; the proposed floors are in
+`13-automated-eval.md`, "Bars".
 
 **Lesson.** Score identity per shot with a face-embedding check against the reference sheet. A prompt alone does not
 hold a face.
@@ -227,16 +234,17 @@ undoing the face: every clip take blew his goatee and the strands at his temples
    r8).
 3. Round 4: the key still was edited instead (GPT Image 2.6 edit: the beard hangs straight down in still air,
    everything else kept), and the clip shelters him by the trunk while the branches above toss. Take r9 was used, with
-   `clip_in` 1 to skip a one-frame start step.
+   `clip_in` 1 to skip a one-frame start step; it was C04 in film v16–v17.
 4. Round 5 re-audit: C04's face did not match C08's (a major). Round 6: a new key frame (0.73 against the film's mean
-   face, where good shots score 0.84–0.90) and a Seedance clip. The first Seedance take lost the goatee, so the shot
+   face, where good shots score 0.84–0.90; 0.63 against the sheet) and a Seedance clip. The first Seedance take lost the goatee, so the shot
    got an end frame as well and went to Seedance with both frames; the end frame C04b was redone once because he
    looked into the lens.
 5. Round 7: restored with Topaz Starlight for softness ([OWN-280]).
 
-**The fix.** The round 6 key frame and first–last clip, restored in round 7. Round 7 `idscan.py` on the round 6 cut
-gave C04 0.58; after the restore its three face checks were 0.55 / 0.56 / 0.65, all above the same-person line of
-0.363. The owner's later C04 note ([O194]) was about softness only.
+**The fix.** The round 6 key frame (still air by the trunk) and the Seedance 2.5 first–last clip (journal attempt
+`6a983e622b63…`, accepted 16 Dec 18:23), restored in round 7; it is C04 in film v18–v20, with no `clip_in`. Round 7
+`idscan.py` on the round 6 cut gave C04 0.58; after the restore its three face checks were 0.55 / 0.56 / 0.65, above
+the same-person line of 0.363 but below the floor in 13, "Bars", and passed by eye. The owner's later C04 note ([O194]) was about softness only.
 
 **Before and after**
 
@@ -275,7 +283,7 @@ face and the headwear.
    real rain, a collapse at real scale), then restored.
 
 **The fix.** The round 7 frame and clip. Face checks after the restore were 0.42 / 0.49 / 0.47, all above the
-same-person line of 0.363 but below the proposed 0.70 floor, so the status is "fixed by measure". The owner's later C08
+same-person line of 0.363 but below the proposed floor (13, "Bars"), so the status is "fixed by measure". The owner's later C08
 note was about realism, not his face.
 
 **Before and after**
@@ -310,10 +318,11 @@ the owner loved, and two of them did not.
 1. v15 round 1–2: D01 redrawn "real but wondrous"; it came out over-saturated and was dropped ([OWN-240]).
 2. v15 pick: the original v14 frame edited with GPT Image 2.6 and the dream sheet, so only Li Bai changes, then resized
    back to 1344×756 with a light sharpen (SFace 0.54; [OWN-243]).
-3. Round 5 re-audit: the reviewers flagged D01's face (lean, upturned moustache; grid 0.69); reviewer g6 said he looks
-   50 to 55. On that take SFace gave the key frame 0.59 and the clip 0.27–0.57, lowest while he throws his head back.
-4. Round 6: a new key frame (0.76) and an Omni clip. The face improved but the whole look changed; the owner rejected
-   it [O187].
+3. Round 5 re-audit: the reviewers flagged D01's face (lean, upturned moustache; grid 0.69 against the film's mean
+   face); reviewer g6 said he looks 50 to 55. On that take SFace gave the key frame 0.59 and the clip 0.27–0.57, lowest
+   while he throws his head back.
+4. Round 6: a new key frame (0.76 against the film's mean face; 0.74 against the sheet) and an Omni clip. The face
+   improved but the whole look changed; the owner rejected it [O187].
 5. Round 7: round 5's take with only the face corrected ([OWN-267]).
 
 **The fix.** Round 5's frame, look and motion (its prompts pinned in `production.json`), with a face-only retouch that
@@ -325,7 +334,7 @@ carries the dream sheet: idstill 0.61 → 0.68, the new Omni clip 0.55. Checked 
 *Media:* [Before · film v14 · D01 +2.3 s](../media/gen/own-218-before.jpg) · [After · film v19 · D01 +2.3 s](../media/gen/own-218-after.jpg) — D01: a different man on the cliff (v14) → the sheet's face in round 5's look (v19) <!-- media-links -->
 
 **Caught by** the owner. `idscan.py` later measured D01 low (0.59, low 0.46) but the take stayed in the cut; the
-proposed rule makes identity a hard stop (`13-automated-eval.md`).
+proposed floor makes a low score a stop until a reviewer passes the shot (`13-automated-eval.md`, "Bars").
 
 **Lesson.** Fix only the face, on the approved take, with the reference sheet in the edit (see [OWN-267] and
 [OWN-273]).
@@ -351,7 +360,7 @@ different sets for the same waking room.
 
 **The fix.** Round 6: a new key frame seen from behind and the side (0.33 against the film's mean face, where earlier
 takes scored about 0.17), an Omni clip, mended for the provider's dropped frame. Round 7 `idscan.py` on the round 6 cut:
-E02 0.58, above the 0.36 line. Not raised again.
+E02 0.58, above SFace's 0.363 line but below the floor in 13, "Bars". Not raised again.
 
 **Before and after**
 
@@ -431,8 +440,7 @@ No picture: the lookalike existed only in a round 1 key frame of the retake (the
 clip was made, so no saved cut shows it. The fixed friend is in film v17 P07; [OWN-275] shows v17 → v19.
 
 **Caught by** the owner only; the key-frame reviewers missed it. Now the lookalike rule in the reviewers' brief, and the
-proposed SFace check that every face other than the lead's scores below 0.36 against his sheet
-(`13-automated-eval.md`).
+proposed SFace lookalike check on every face other than the lead's (`13-automated-eval.md`, "Bars").
 
 **Lesson.** When the lead faces away, tell the model which figure the reference picture is for, and check that no
 other face matches the sheet. Describe the other men by who they are, not only "not like him".
@@ -526,8 +534,8 @@ lowest while he throws his head back laughing; reviewer g6 had said he looks 50 
 6 cut: D01 0.59, low 0.46.
 
 **What was tried.**
-1. Round 6 (already made when the note came): a new key frame (0.76) and an Omni clip. The face was closer, but the
-   whole look changed, and the owner rejected it [O187] ([OWN-273]).
+1. Round 6 (already made when the note came): a new key frame (0.76 against the film's mean face) and an Omni clip. The
+   face was closer, but the whole look changed, and the owner rejected it [O187] ([OWN-273]).
 
 **The fix.** Round 7: round 5's prompts pinned in `production.json` (image attempt `f9822af5ad59…`, video attempt
 `8c1dcb683898…`), so its frame, look and motion stay; a face-only retouch with `fix_sheet` "dream", which hands the
@@ -540,7 +548,7 @@ Checked by eye; no further note.
 *Media:* [Before · film v17 · D01 +6.2 s](../media/gen/own-267-before.jpg) · [After · film v19 · D01 +6.2 s](../media/gen/own-267-after.jpg) — D01: the laugh with the wrong face (round 5) → the same laugh and look with the sheet's face (round 7) <!-- media-links -->
 
 **Caught by** the owner. `idscan.py` measured D01 low, but low scores were notes, not a stop; the proposed floor makes
-them a stop (`13-automated-eval.md`).
+them a stop (`13-automated-eval.md`, "Bars").
 
 **Lesson.** A face correction must carry the reference sheet and touch only the face; an edit without the sheet drifts
 the face.
@@ -577,7 +585,7 @@ would confirm it on the cut.
 *Media:* [Before · film v17 · E01 +4.5 s](../media/gen/own-270-before.jpg) · [After · film v19 · E01 +4.5 s](../media/gen/own-270-after.jpg) — E01: a gaunt stranger waking (v17) → D09's face carried into the waking (v19) <!-- media-links -->
 
 **Caught by** the owner, and also by `idscan.py` and the round 7 film reviewer, whose findings were not enforced. Now
-the proposed identity floor stops the shot (`13-automated-eval.md`).
+the proposed identity floor stops the shot (`13-automated-eval.md`, "Bars").
 
 **Lesson.** Starting a clip from a frame with a good face carries that face through the clip. A low identity score must
 stop a shot, not just be logged.

@@ -14,6 +14,12 @@ Versions: "GPT kf vN" are the 14 Dec key-frame rounds; film v14 is the first ful
 the owner reviewed on 16 Dec; v17, v18 and v19 are the cuts of rounds 5, 6 and 7 (v19 is the final cut). The v16 cut
 was never saved, so a fix made in v16 is first seen in v17.
 
+**Contents:** [OWN-031](#own-031) stone lions in C10 · [OWN-208](#own-208) the 镜湖 shots; B05 a ghost ·
+[OWN-210](#own-210) the B06 → B07 glitch · [OWN-219](#own-219) E01 replays D09 · [OWN-225](#own-225) F01 glitch and
+scene change · [OWN-228](#own-228) F06 suddenly bigger · [OWN-234](#own-234) the side chat on image, age and timeline ·
+[OWN-262](#own-262) where is the dragon · [OWN-264](#own-264) 洞天石扉 with Li Bai bigger · [OWN-269](#own-269) E01
+opens on D09 again · [OWN-276](#own-276) one pavilion or two · [OWN-277](#own-277) one clog tooth after B08
+
 ### OWN-031 · Stone lions appear in C10 but not in C09b {#own-031}
 
 **Raised** [O047] 14 Dec 08:49; [O049] 08:55 · **Shots** C09b → C10 (key frames) · **Status** fixed (GPT kf v12); the C09/C10 pair came back in the film
@@ -176,7 +182,7 @@ seems to jump back. Measured at 09:45: E01 opens on D09's **first** frame (corre
    before the cup leaves the frame.
 5. The owner then found the replay on the round 5 cut [O182]. Checked against round 6: it still shows, even 30 frames
    in (`lipcmp/e01_r6_sheet.jpg`), and reviewer g7 found a four-eyed double image in the dissolve.
-6. Round 7: a new E01 key frame (face match 0.85), with feathered capes and a deep blue sky. The owner objected to any
+6. Round 7: a new E01 key frame (face match 0.85, `idstill.py` against the sheets), with feathered capes and a deep blue sky. The owner objected to any
    change to the fairyland [O199] ([OWN-285]), and the frame was dropped.
 
 **The fix.** v19: E01's key frame is D09's own last frame as the cut leaves it (`clips/D09.mp4` frame 143, imported
@@ -504,7 +510,7 @@ cuts. Don't mirror a frame to fix direction when the set itself differs.
 *Media:* [the owner's picture p90](../media/owner/p90_148208ee6411.webp) — The owner's screenshot of B08 +0.63 s (v18, frame 5998): a hand pulls one tooth from a clog; the app shows 62 shots, 11:32.3 <!-- media-links -->
 
 **What was wrong.** The owner was right. 谢公屐 (Xie's clogs, the mountain clogs of the poet Xie Lingyun, 谢灵运) had
-removable teeth: “上山则去前齿，下山去其后齿” (《南史·谢灵运传》: uphill, take off the front tooth; downhill, the back).
+removable teeth: “上山则去前齿，下山去其后齿” (《宋书·谢灵运传》, where the clog is 木履; 《南史》 writes 屐: uphill, take off the front tooth; downhill, the back).
 B08 shows the front tooth pulled for the climb, but B09 (the stairs), B10 (the ledge, both clogs plainly two-toothed)
 and C01 (the cliff path) still showed two teeth. Nothing tracked a prop's state from shot to shot.
 

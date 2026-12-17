@@ -2,6 +2,10 @@
 
 > **Read this when** you record the narration, score the film, lay ambience and spot effects, or mix and check the
 > soundtrack. It also covers what to do when the owner says the music is "too modern" or "comes and goes".
+>
+> **Contents:** Inputs and outputs · The owner's notes on sound · Method (1. Narration, 2. Score, 3. Ambience, 4. Spot
+> effects, 5. The mix, 6. Memory when mixing long buses) · Rules · Checks · What went wrong in Tianmu, and the fix ·
+> The round 7 sound list the owner parked · Cost and time · Unclear points · Pointers
 
 **In short**
 
@@ -225,6 +229,12 @@ M8_s1, M9_s1, M10_s2, M11_s2. M3 and M7 keep takes from an earlier round.
 
 1. **Set each bus's level.** Voice parts at −20 dBFS. Music at `MUSIC_RMS` −30 dBFS per cue before the cue's own
    gain, about 2 dB under the recitation. Effects trimmed by `SFX_TRIM` −6 dB, ambience by `AMB_TRIM`.
+   - **Music has one level per cue, not per shot.** A cue's gain is `gain` in `CUES`, or `cue_gain` in
+     `production.json` (dB; the site's Sound page sets it, −24 to +12), and the only other movement is the automatic
+     ride under spoken lines (step 3). To lower the music under one shot inside a cue (Tianmu: D07 sits under M8, which
+     spans D01–D09 at +1.5 dB), change the whole cue; or split the cue in `CUES` at that shot (new takes and a new join
+     to check; Tianmu split M7 this way, giving C09–C10 their own cue M7b [OWN-217]); or add a per-shot music gain to
+     `studio/timeline.py` and `studio/mix.py` (not built).
 2. **Put the voice in its room.** `VERB`: the recitation in a hall at −15 dB, the eunuch in a hall at −9, the friend
    and Li Bai's intro in a room at −11.
 3. **Ride the beds under the voice** instead of ducking them hard:
@@ -295,7 +305,7 @@ WavLM speaker model, the mend encoder, grade matching, Whisper loading, the full
 | Score take | AST over 10 s windows (thresholds above), then Gemini for mood and fit only | every forbidden class under its threshold | whole music stem: piano .153, choir .001, synth .006, bowed .155 (M4, accepted after a fine scan) |
 | Effect | AST label against the intended class; onset against the picture event | top label in the intended family; onset on the event frame | see "What went wrong" |
 | Mix rides | `duck_curves.py` rebuilds the fader rides per 10 ms; `duck_stats.py` counts returns to full level and their speed | no return faster than about 5 dB/s; holds through pauses under 8 s | 45 → 15 returns, fastest 8.7 → 4.7 dB/s |
-| Loudness | integrated LUFS, LRA, peak of the mix and of each stem | −16 ±1 LUFS, peak ≤ −1 dBFS | −16.1 LUFS, LRA 9.8, peak −1.7 dBFS |
+| Loudness | integrated LUFS, LRA, peak of the mix and of each stem | the loudness bar (`13-automated-eval.md`, "Bars") | −16.1 LUFS, LRA 9.8, peak −1.7 dBFS |
 | Cue joins | the music stem's RMS across every join, and the cue fades in the timeline | no cut from full level; no hole under about −40 dB unless intended | 380 s fixed; 498 s intended; 652 s raised from −50 to −35 dB |
 | Whole-mix listen | `mix_check.py`: Gemini hears 62 s pieces every 58 s, with the shots, captions, cues and effects described | hints only; measure each | most claims false (see below) |
 
@@ -405,9 +415,9 @@ When the owner returns to sound, start from this list.
   - `films/tianmu/film.py` (`DELIVERY`, `CUES`, per-shot `amb` and `sfx`).
 - **Commits:** d88f550 (ride-under), 704be78 (bell, door, ride holds; 355 tests), 1f5a4b1 (`score pick` on unranked
   takes), 530cf1d (mix frees its buses), 6ee86cf (piecewise mix, atomic score).
-- **Scripts (scratch, saved in the review record):** `ast_tag.py`, `ast_events.py`, `sfx_try.py`, `duck_curves.py`,
-  `duck_stats.py`, `mix_check.py`, `music_check.py`, `take_ears.py`, `cue_ears.py`, `stem_check.py`, `tone_check.py`,
-  `flacpack.py`, `briefs.py`.
+- **Scripts (not in the repo):** `ast_tag.py`, `ast_events.py`, `sfx_try.py`, `duck_curves.py`, `duck_stats.py`,
+  `mix_check.py`, `music_check.py`, `take_ears.py`, `cue_ears.py`, `stem_check.py`, `tone_check.py`, `flacpack.py`,
+  `briefs.py`. Where each is saved and how to run it: [14](14-pipeline-architecture.md), "Helper scripts".
 - **Store:**
   - `store://experiments/tianmu_full_gpt-image-2.6@20/voice/voice.json`
   - `store://experiments/tianmu_full_gpt-image-2.6@20/score/choices.json` and `score/score.json`
@@ -418,9 +428,9 @@ When the owner returns to sound, start from this list.
     (Music section)
   - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/film_patch/make_retake.py` (`SFX_SET`, `SFX_DROP`) and
     `fixes.json` (per-shot `amb`)
-  - `store://experiments/tianmu_retake_review@2/clip_round/sfx_trials/`
-  - `store://experiments/tianmu_retake_review@3/rounds_5_7/revoice/`
-  - `store://experiments/tianmu_retake_review@4/rounds_5_7/fs/r7_fix/logs/`
+  - `store://experiments/tianmu_retake_review@5/clip_round/sfx_trials/`
+  - `store://experiments/tianmu_retake_review@5/rounds_5_7/revoice/`
+  - `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_fix/logs/`
   - The first full films' Gemini voice and Lyria takes: `store://experiments/tianmu_full_sound_gemini-tts_lyria@1`
 - **Issues:** OWN-009, OWN-012, OWN-037, OWN-047, OWN-053, OWN-212, OWN-217, OWN-226, OWN-230, OWN-231, OWN-257.
 - **Related:** [09 · Lip sync and on-screen speech](09-lipsync-and-dialogue.md) for spoken lines on camera;

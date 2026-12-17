@@ -51,8 +51,9 @@
    look). Per shot, the fix list can set `sheet` (which look), `ref_lead` (what the reference is for; commit
    `d7cc9f7`), `fix_sheet` (a face fix that carries the sheet), `flip`, `libai`, `reuse` and the replace keys.
 4. **Write each state change into every later shot.** After B08 the clogs keep only the heel tooth: the ONE_TOOTH
-   clause went into B09, B10 and C01 (`r7_notes_patch.py`). After B01 the cap is on the table: every dream shot
-   uses the dream sheet.
+   clause went into B09, B10 and C01 (`r7_notes_patch.py`). After B01 the cap is on the table: every shot from falling
+   asleep to waking has the topknot, from the dream sheet or from a hair-only retouch of a kept frame (which shots:
+   `03-research-and-ground-truth.md`, "Looks by shot").
 5. **Check screen direction** on every cut inside a scene: who is on which side, facing which way. Draw the next
    shot to keep the line, or cut away before crossing it.
 6. **Make continuing shots from the previous clip.** Export the last usable frame of the shot before (for E01:
@@ -219,7 +220,7 @@
 - **Owner:** “谢公屐这里抽掉了一根木板，后面的scene就应该只有一个木板对吧？” [O191] [OWN-277] (谢公屐, Xie Gong ji, the
   climbing clogs of the poet Xie Lingyun)
 - **Cause:** the source says 上山则去前齿，下山去其后齿 ("going uphill he took out the front tooth, downhill the back
-  one", 《南史·谢灵运传》). B08 pulls the front tooth for the climb, but B09, B10 and C01 still showed two teeth.
+  one", 《宋书·谢灵运传》, where the clog is 木履; 《南史》 writes 屐; see `03-research-and-ground-truth.md`). B08 pulls the front tooth for the climb, but B09, B10 and C01 still showed two teeth.
   Earlier: reviewer g4 found B08's tooth changing shape at frames 6060–6165; round 5 found it not fitting its slot.
 - **Fix:** a ONE_TOOTH clause (heel tooth only, both feet) added to B09, B10 and C01 (`r7_notes_patch.py`). B09's
   frame edited and re-animated; B10 and C01 retaken for their own notes with the clogs changed. B08 itself remade as
@@ -259,7 +260,9 @@
 
 ### Light, weather and season
 
-- **P01** was snowy, though the dismissal was in spring (audit). The P01 prompt now says "no snow".
+- **P01** was snowy in the first GPT film (v13/v14), though the dismissal was in spring (audit). Final film: no snow.
+  P01's prompt says "No snow or frost"; P02, P04 and P05 say "no snow" (the decision is in
+  `03-research-and-ground-truth.md`, "What else the report settled", Season).
 - **C08 → C09/C10:** his robe was drenched in C08 and dry at the gate (reviewer g5). C09's replace clause now reads
   "still damp from the storm".
 - **B10:** a rainbow facing the sun (audit). How it was fixed is unclear; viewing v19 B10 and its fix entry in
@@ -307,21 +310,21 @@ Identity is its own topic: see `05-characters-and-identity.md`. Two continuity p
 
 ## Cost and time
 
-Most continuity fixes are cheap when caught at the key-frame stage: a local edit costs about $0.07 with GPT Image
-(the C10 lions, $0.068). Caught after the clip, each costs a new key frame plus a clip (an Omni clip about $0.70 for
-10 s; Seedance about $4.70). The P06 pavilion, the clogs and E01 were all round 7 fixes, inside round 7's about $68.
+Most continuity fixes are cheap when caught at the key-frame stage: one local edit (the C10 lions cost $0.068).
+Caught after the clip, each costs a new key frame plus a new clip, which costs many times more (unit prices:
+`06-key-frames.md` and `07-clips-and-motion.md`, "Cost and time"). The P06 pavilion, the clogs and E01 were all round 7 fixes, inside round 7's about $68.
 
 ## Pointers
 
 - The bible: `store://experiments/tianmu_full_gpt-image-2.6@20/notes/bible.md`; decisions with the owner's words:
   `notes/decisions.md`; costume sources: `notes/costume_research.md`.
 - Prompt builder: `make_retake.py` (`REFS`, `LIBAI`, `LIBAI_SHEETS`, `apply_fix`) and the round 7 patches
-  `r7_notes_patch.py` (ONE_TOOTH), `r7_notes_patch2.py`, in
-  `store://experiments/tianmu_retake_review@5/rounds_5_7/scripts/`.
+  `r7_notes_patch.py` (ONE_TOOTH), `r7_notes_patch2.py`. Where they are and how to run them:
+  `14-pipeline-architecture.md`, "Helper scripts".
 - Evidence: `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_fix/` (`pavilion.jpg`, `e01/`,
   `restore/feet_check.jpg`, `c09_*`, `why_c09c10.txt`).
-- Audits: `store://experiments/tianmu_retake_review@5/audit/issues_all.json` (the first full audit) and
-  `rounds_5_7/audit2/`, `rounds_5_7/audit3/` (rounds 5 and 7).
+- Audits: the first full audit (`issues_all.json`) is in review record version 1, rounds 5 and 7 (`audit2/`,
+  `audit3/`) in version 5; the paths are in `13-automated-eval.md`, "Pointers".
 - Commits: `61fef75` (two sheets), `d7cc9f7` (`ref_lead`), `fff03d5` (`flip`, `fix_sheet`), `6f47abe` (`qc.py`,
   dips to black).
 - Related files: `05-characters-and-identity.md`, `07-clips-and-motion.md`, `11-edit-and-finishing.md`,

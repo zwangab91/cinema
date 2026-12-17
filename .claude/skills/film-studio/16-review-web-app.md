@@ -2,6 +2,10 @@
 
 > **Read this when** you set up the studio site for a new film, read the owner's notes from it, run the retakes they
 > asked for there, deploy it, or change its UI.
+>
+> **Contents:** What it is for · Inputs and outputs · How it is built (API) · The pages · Checkpoints · Retakes from
+> the site · Deployment on Vercel, sign-in and storage access · The Cloud Run runner (written, never deployed) · UI
+> lessons · Checks · What went wrong in Tianmu, and the fix · Cost and time · Scaling to many films · Pointers
 
 **In short**:
 - The studio site (private, on Vercel) is where the owner watches a saved version of a film scene by scene and frame
@@ -137,6 +141,18 @@ the takes set aside; the clip stepped frame by frame; the voice parts heard in i
 (exposure, warmth, tint, midtones, blacks, saturation) over an ASC CDL, a hold-for-before preview on the key frame, an
 RGB parade, and "Match to shot" within the act. The browser's arithmetic (`studio/ui/src/cdl.ts`) and
 `studio.edit`'s agree on all 3,072 values tested.
+
+This is the **site grade** (11, "Grade", names the three meanings of "grade"). It is kept per shot in the draft;
+`apply` copies it into `production.json` `grade`, the **shot grade**, which `studio.edit` applies to the clip when the
+film is rebuilt: free, no new picture. It never touches the **look line** (`film.py` `grade=`), which is sent with the
+key-frame prompt and redraws the frame. The sliders are a face on the CDL's slopes (`cdl.ts`, `fromSimple`):
+exposure e stops multiplies all three slopes by 2^e; **warmth w (−3 to +3, step 0.1) sets the red slope to ×(1 + w/10)
+and the blue to ×(1 − w/10)**, green unchanged, so +1 is about 10% more red and 10% less blue; tint t sets green
+×(1 + t/10); midtones m sets the power to 2^(−m/2); blacks is the offset; saturation is the CDL's own. Read back from a
+CDL, warmth is 10 × (red − blue) / (red + blue) of the slopes. "Match to shot" sets the slopes (clamped 0.5–2) so this
+frame's average colour meets the other's. For "a little warmer", show two strengths side by side (for example +0.5
+and +1) with the measures in 12, Method step 8 (a suggestion; Tianmu's shot grades came from `grade_match.py`, not the
+sliders).
 
 **Queue** (not a step): the asks and picks waiting to run with model and price, the budget, and the run. Below it,
 **Spend** (by department, model and shot, against the budgets) and **Delivery** (each deliverable and where it is made;

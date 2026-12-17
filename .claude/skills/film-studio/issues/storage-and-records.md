@@ -12,6 +12,17 @@ KEEP DETAILED RECORD OF EVERYTHING in every iteration to Google Cloud.” [O156]
 `15-storage-and-records.md`. Times are UTC. OWN-004 (the token) was moved here from the process file, to sit with
 the other two token entries, OWN-247 and OWN-255.
 
+**Contents:**
+- Delivery and the bucket: [OWN-001](#own-001) Google Drive · [OWN-003](#own-003) save all artifacts ·
+  [OWN-005](#own-005) only JSON files · [OWN-006](#own-006) the story and prompts · [OWN-033](#own-033) edit history
+  as versions · [OWN-034](#own-034) links and storage used
+- Tokens: [OWN-004](#own-004) the hourly token · [OWN-247](#own-247) it keeps expiring · [OWN-255](#own-255) a
+  longer token
+- Every round recorded: [OWN-246](#own-246) save before clips · [OWN-249](#own-249) the rule · [OWN-250](#own-250)
+  the conversation record
+- Cuts and renders: [OWN-251](#own-251) intermediate cuts · [OWN-252](#own-252) no render per version ·
+  [OWN-253](#own-253) v16's cut · [OWN-254](#own-254) earlier versions
+
 ### OWN-001 · Save the film in Google Drive {#own-001}
 
 **Raised** [O002] 12 Dec 16:21 · **Area** Delivery of prototype film v2 · **Status** partly fixed (14 parts); superseded by bucket
@@ -294,8 +305,8 @@ network-secret settings by hand. While the round 6 cut waited to be saved, the o
 in the app and flagged several things round 6 had already fixed.
 
 **What was tried.** Each time: the owner ran `scripts/setup_storage.sh` in Cloud Shell and replaced the secret
-("Cinema bucket one-hour token"). In round 7 a background waiter (`save_when_token19.sh`) probed every 30 s for two
-hours and saved and verified as soon as a token arrived (23:35).
+("Cinema bucket one-hour token"). In round 7 a background waiter (`save_when_token19.sh`; see 14, "Helper scripts")
+probed every 30 s for two hours and saved and verified as soon as a token arrived (23:35).
 
 **The fix.** Mitigated by the waiter; then a 12-hour option [OWN-255]. Still recurring at the end.
 
@@ -363,7 +374,7 @@ the container, so it is lost with the container.
 **What was tried.** The raw transcript was not saved, because it holds the owner's email address and environment
 internals.
 
-**The fix.** `session_log.py` extracts `session_log.md` (1,345 messages then), the compaction summaries (63) and the
+**The fix.** `session_log.py` (see 14, "Helper scripts") extracts `session_log.md` (1,345 messages then), the compaction summaries (63) and the
 subagent reports (49), with emails and keys removed. Saved with review v2, and made again for review v4 (1,697
 messages, 78 summaries, 71 reports).
 
@@ -516,7 +527,8 @@ proxy adds, and would be long-lived secrets.
 for the longer token; if refused, it names only the store's account in that policy on this project; otherwise it
 falls back to one hour and shows Google's reason. Tested against a stand-in `gcloud` only. It probably fails for a
 project with no organization above it (AI Studio projects usually have none). And a token is needed only while a
-save is waiting [OWN-247].
+save is waiting [OWN-247]. On 17 Dec the token the owner refreshed at 00:56 [S3], after Claude asked for
+`HOURS=12`, was refused under three hours later, so it is still unconfirmed (15, "Tokens and access").
 
 **Before and after.** Before: one hour, always. After: up to 12 hours where the org policy allows it; unverified on
 the real project.

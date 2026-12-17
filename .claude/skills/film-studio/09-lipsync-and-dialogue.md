@@ -2,6 +2,10 @@
 
 > **Read this when** a shot shows someone saying a line on camera, or when you write the shot list and have to decide
 > which lines are seen spoken and which are only heard over the picture.
+>
+> **Contents:** Inputs and outputs · The owner's notes on lip sync · How Tianmu got here: five stages · Method for a
+> new film · Which approach for which shot · Timing dialogue to the cut · Rules · Checks (the lip-sync bar) · What
+> went wrong in Tianmu, and the fix · Cost and time · Unclear points · Pointers
 
 **In short**
 
@@ -128,8 +132,8 @@ the second is the mouth's movement in silence relative to its movement in speech
 - Prices found on fal: sync-3 $8/min, lipsync-2-pro $5/min, lipsync-2 $3/min, veed $0.07/s, LatentSync $0.20 per
   video, OmniHuman 1.5 $0.16/s.
 
-<!-- media: id=09-lipcmp kind=clip-seq shot=P08 before="store://experiments/tianmu_retake_review@3/rounds_5_7/lipcmp/sync3_P08.mp4" after="store://experiments/tianmu_retake_review@3/rounds_5_7/lipcmp/omni_P08.mp4" labels="sync-3|Omni lip take (used)" caption="Round 7 lip-sync comparison on P08: sync-3, then the Omni lip take that went into the film. The review record also holds the Seedance + LatentSync and OmniHuman 1.5 takes." -->
-*Media:* [clip](media/gen/09-lipcmp.mp4) · [still](media/gen/09-lipcmp.jpg) — Round 7 lip-sync comparison on P08: sync-3, then the Omni lip take that went into the film. The review record also holds the Seedance + LatentSync and OmniHuman 1.5 takes. <!-- media-links -->
+<!-- media: id=09-lipcmp kind=clip-seq shot=P08 before="store://experiments/tianmu_retake_review@3/rounds_5_7/lipcmp/sync3_P08.mp4" after="store://experiments/tianmu_retake_review@3/rounds_5_7/lipcmp/omni_P08.mp4" labels="sync-3|Omni, comparison take (not the one used)" caption="Round 7 lip-sync comparison on P08: sync-3, then Omni's comparison take (the route chosen; the film uses a later Omni take, r7b). The review record also holds the Seedance + LatentSync and OmniHuman 1.5 takes." -->
+*Media:* [clip](media/gen/09-lipcmp.mp4) · [still](media/gen/09-lipcmp.jpg) — Round 7 lip-sync comparison on P08: sync-3, then Omni's comparison take (the route chosen; the film uses a later Omni take, r7b). The review record also holds the Seedance + LatentSync and OmniHuman 1.5 takes. <!-- media-links -->
 
 ### 5. Round 7 result (film v19): Omni's mouth, with the right voice
 
@@ -160,7 +164,8 @@ So it speaks the line in its own voice at its own pace, and our recording was 30
    - the transcript is 诸君，且听我一梦;
    - timbre distance to the narration 38.7, against 36–40 for the actor's own readings and 64 for Omni's voice;
      F0 114.6 Hz;
-   - mouth score 0.243, the same as with Omni's own voice (0.235);
+   - mouth score 0.243, the same as with Omni's own voice (0.235); both at the search window's edge, and far below the
+     comparison's 0.413, which was another take (see "What the mouth score measures");
    - cost about $0.001 ($0.015/min).
    The WavLM speaker check was killed for lack of memory, so these lighter pitch and timbre measures were used. The
    rubberband-fitted line is kept as `voice/parts/old/libai_intro.r7fit.wav`.
@@ -196,17 +201,30 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
 3. **Make the narration first** ([10 · Voice, music and sound](10-voice-music-sound.md)). The narrator's lines give the
    speaking lines their pace and give the voice converter its target samples.
 4. **Measure the phrase timings of the line you want** (from a TTS take or the narrator's reading). Write them into the
-   Omni prompt as start times and lengths. Ask for a clip a little longer than line + 1.5 s.
+   Omni prompt as start times and lengths. Ask for a clip at least `vo_at` + the line + 1.5 s long: the shortest
+   shot the timeline will cut (see "Timing dialogue to the cut").
 5. **Make two Omni takes per speaking shot.** Use the prompt ending quoted in stage 5 above.
 6. **Choose the voice.**
    - A one-off speaker: keep Omni's audio as the line. Clean it and match the old line's loudness.
-   - A speaker heard elsewhere: convert Omni's audio to that voice with speech-to-speech. Use 3–4 of the speaker's
-     own lines as the target. Keep the converted line only if its phrase timing is within about 20 ms of Omni's, its
-     transcript is right, and its timbre distance lies inside the range of the speaker's own lines.
-7. **Score and watch each take** (see Checks). Pick the take; retake if it fails by eye.
-8. **Import the take over the handoff with a receipt** naming the voice line it matches
-   (`python -m studio.produce import films/<film> --job ATTEMPT --file FILE --receipt FILE`). The studio holds every
-   speaking clip in `review` until a person has looked at it against the line.
+   - A speaker heard elsewhere: convert Omni's audio to that voice with speech-to-speech. Give it about 15 s of the
+     speaker's own voice as the target (Tianmu: narration parts 1a, 1b, 2a and 2b, 15.6 s in one file). Keep the
+     converted line only if its phrase timing is within about 20 ms of Omni's, its transcript is right, and its timbre
+     distance lies inside the range of the speaker's own lines. A speaker with only one short earlier line (untested):
+     if the voice is a TTS voice, make two or three more sentences in the same voice and delivery, for the target and
+     for the range.
+7. **Score and watch each take** (see Checks) and pick one. If neither take passes:
+   - Check the lag first. A lag away from the take's native lag is a placement fault: re-lay or re-time the line.
+   - On a line too short for the number to rank takes, the eye decides.
+   - Otherwise make one more pair of takes with the fault named in the prompt (about $1.5). Untested: Tianmu never
+     made a third pair.
+   - If that fails too, give the owner the choice, with prices: ship the better take as the weaker shot, or restage
+     the shot as voice-over (F05 passed that way and never came back [OWN-227]). Tianmu: P08 stayed under the bar,
+     was accepted by eye as the best available, and was called "still the weaker shot" in the round report; the
+     owner raised no further lip-sync note [O208].
+8. **Import the take over the studio's handoff with a receipt** naming the voice line it matches
+   (`synced_audio_hashes`). The recipe, where its attempt id comes from, and the known booking gap are in
+   [14 · The pipeline as code](14-pipeline-architecture.md) (importing a take made outside the plan). The studio holds
+   every speaking clip in `review` until a person has looked at it against the line.
 9. **Mend, then re-time the line** to the mended clip (`mendline.py`), and lay it at its new onset.
 10. **Rebuild the timeline and check the knock-on effects:** the shot's new length, the music cue it sits under, every
     later shot (see below).
@@ -232,8 +250,8 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
   `SUB_TAIL`).
 - **A speaking clip has its own line onset inside the shot** (`vo_at`). Give the model that onset: Seedance got
   `@Audio1` at P07 1.583 s and P08 2.208 s; Omni got phrase start times in the prompt.
-- **After the take is in, measure where the mouth starts.** Then lay the line there, not where it was planned. P07's
-  line went from 1.583 to 1.625 s, P08's from 2.2083 to 2.2917 s.
+- **After the take is in, lay the line by measurement, not by plan:** its lag must match the take's native lag (see
+  Checks). In Tianmu the onsets then moved once more, for the mend (P07 1.583 → 1.625 s, P08 2.2083 → 2.2917 s).
 - **The line has to stop when the mouth stops.** In the Seedance + LatentSync P07 the friend kept mouthing for about
   1 s after his line (reviewer g1).
 - **A longer line lengthens the shot, and everything after it moves.** P07 grew 0.17 s with its slower line, which
@@ -296,8 +314,8 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
 
 | Check | Tool | Stop / go | Tianmu |
 |---|---|---|---|
-| Mouth follows the line | `lipscore.py` on the clip with its line | Suggested go: correlation ≥ 0.4 within about ±3 frames of the take's native lag, and silence spread ≤ 0.5. These floors come from this film's numbers and are not validated. | P07 0.465 / passes. P08 0.236 / fails the floor; accepted by eye as the best available, noted as the weaker shot |
-| The same, on the cut | `lipscore.py` on the shot cut out of the film, with the dry line and with the voice stem | Within about 0.01 of the clip alone, same lag | P07 0.463 (dry), 0.474 (stem); P08 0.239 |
+| Mouth follows the line (**the lip-sync bar**; other files point here) | `lipscore.py` on the clip with its line; `lipcurve.py` on its saved mouth series for the full lag curve | Go: (1) the lag is within 1 frame of the take's native lag (its lag with the model's own voice); (2) on a line long enough to rank takes, correlation ≥ 0.4 at that lag; (3) silence spread well under 1 (about 1 = the mouth moves as much in the pauses as in speech). Then the eye decides. (1) is how both shots were fixed; (2) and (3) are suggested from this film's numbers, not validated. | P07: lag −3 = native, 0.465, spread 0.51–0.58: go. P08: lag −8 = native, 0.236 (a 2.5 s line, too short to rank), spread 0.05: under (2); accepted by eye as the best available, reported as the weaker shot |
+| The same, on the cut | the same, on the shot cut out of the film, with the dry line and with the voice stem, never the mixed sound | Within about 0.01 of the clip alone, same lag | P07 0.463 (dry), 0.474 (stem); P08 0.239 (dry), 0.257 (stem), both at −8. With the mixed sound P08's best lag moved to +2 |
 | Line onset | onset in the shot against the planned `vo_at` | where planned | P07 1.694 s, P08 2.396 s |
 | What is said | Whisper or Gemini transcript of the line | every word | Omni's speech: every word. Converted P08: 诸君，且听我一梦. Fitted P08: "主君" (rejected) |
 | Converted voice | phrase-onset timing against the source; timbre distance; F0 | ≤ 20 ms; distance inside the speaker's own range | 20 ms; 38.7 (actor 36–40, Omni 64); 114.6 Hz |
@@ -310,17 +328,27 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
 **How it works** (`lipscore.py`):
 - It tracks LivePortrait's 203-point landmarks frame to frame and takes the lips' opening.
 - It takes the line's loudness, band-passed at 150–3500 Hz, per frame at 24 fps.
-- It reports the correlation of opening with loudness at the best lag (+ means the mouth is late). It also reports the
-  mouth's spread in silence against its spread in speech; near 0 means a still mouth in the pauses.
+- It reports the correlation of opening with loudness at the best lag in −6..+6 frames (+ means the mouth is late).
+  It also reports the mouth's spread in silence against its spread in speech; near 0 means a still mouth in the
+  pauses. It saves the mouth series as `<clip>.lips.npy`.
+- `lipcurve.py` reads that series and gives the correlation at every lag from −15 to +15. Use it whenever
+  `lipscore.py`'s best lag sits at the window's edge (±6).
 
 **Limits:**
 - **Loudness is not mouth shape.** A correlation of 1.0 would mean the mouth opens exactly in step with the sound's
   loudness. Real speech does not: the lips close for m and b inside voiced syllables, and vowels of equal loudness
   differ in shape. So even a natural mouth scores well below 1; the best in the film was 0.465 (P07).
-- **Short lines cannot rank takes.** P08's 2.5 s line has too few frames for the number to rank takes (`ROUNDS.md`).
-- **The lag is not zero even in perfect sync.** Omni's P08, with its own voice, sits at −7 to −8 frames. Judge a take
-  against its own-voice lag, not against zero. The search window was −6..+6 frames at first; the final P08 figure is
-  at −8, so it was widened. The exact window used is unclear; `lipscore_cut.log` in review record 4 would settle it.
+- **Short lines cannot rank takes.** P08's 2.5 s line (58 speaking frames) could not: mended with its line out of
+  step by 4 frames it scored 0.336, in step 0.236 (`mendline/curves.log`). P07's 7.7 s line (179 frames) ranked
+  well. Where between the two the number starts to work is unclear. On a short line, check the lag and use the eye.
+- **The lag is not zero even in perfect sync.** Omni's P08, with its own voice, sits at −7 to −8 frames; P07 at −3.
+  Judge a take against its own-voice lag, not against zero. `lipscore.py` searches only −6..+6, so on P08 it reported
+  the window's edge (−6: 0.235 with Omni's voice, 0.243 converted); `lipcurve.py` found the real peaks (Omni's voice
+  0.259 at −7, converted 0.301 at −8, before the mend), and every final P08 figure (at −8) comes from it.
+- **Scores of different takes, paced differently, are not comparable.** P08's 0.413 in the comparison is another
+  take: Omni at its own, faster pace (lag +3). The round 7 takes were asked to speak at our recording's pace, which
+  gave the 2.5 s line above. They were made for the fitting route (`lipfit.py`), and the voice conversion then reused
+  take r7b. Whether the comparison take would have scored better in the film was not tested.
 - **It needs a trackable face.** It does not judge teeth, tongue, naturalness, identity, burned text, or whether the
   right person is speaking.
 - **A good number can hide a bad picture.** OmniHuman P08 scored a low silence spread (0.15) with a pink blur in frame.
@@ -364,7 +392,7 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
 ## Unclear points
 
 - The exact LatentSync charge: the journal's lip-sync receipts would settle it.
-- The exact lag window behind the final P08 figure (−8): `lipscore_cut.log` in review record 4 would settle it.
+- The shortest line the mouth score can rank: between 2.5 s (could not) and 7.7 s (could).
 - How well the speech-to-speech route holds for long lines or other voices: only one 2.5 s line was converted.
 
 ## Pointers
@@ -376,17 +404,15 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
     --receipt`.
   - `studio/face.py`, `studio/lpnets.py` (LivePortrait); `studio/mend.py`; `studio/timeline.py` (`VO_TAIL`,
     `SUB_LEAD`, `SUB_TAIL`).
-- Scripts (session scratch, saved in review records 3 and 4 under `rounds_5_7/scripts/`): `lipcmp.py`, `lipscore.py`,
-  `lipomni.py`, `lipfit.py`, `lipcurve.py`, `lipparts.py`, `mendline.py`, `vc_try.py`; the clip round's `lipsync.py`
-  and `import_synced.py`. Some call paid services; read them, do not run them blindly.
-- Store:
-  - `store://experiments/tianmu_retake_review@3/rounds_5_7/lipcmp/`: the four-way comparison, receipts, scores.
-  - `store://experiments/tianmu_retake_review@4/rounds_5_7/fs/r7_lip/`: Omni takes, fitted lines, the converted P08
-    line, `mendline/curves.log`.
-  - `store://experiments/tianmu_retake_review@4/rounds_5_7/fs/r7_fix/cutcheck/`: `cut_P07.mp4`, `cut_P08.mp4`,
-    `lipscore_cut.log`, `lipcurve_cut.log`.
-  - `store://experiments/tianmu_retake_review@4/rounds_5_7/work_extras/`: `voice/parts/old/`, `clips/P08.lips.npy`,
-    the handoff files.
+- Scripts (not in the repo): `lipcmp.py`, `lipscore.py`, `lipomni.py`, `lipfit.py`, `lipcurve.py`, `lipparts.py`,
+  `mendline.py`, `vc_try.py`; the clip round's `lipsync.py` and `import_synced.py`. Where each is saved, its command
+  line and what to edit before reuse: [14 · The pipeline as code](14-pipeline-architecture.md), "Helper scripts".
+  Some call paid services; read them, do not run them blindly.
+- Store (review record, all in `store://experiments/tianmu_retake_review@5/rounds_5_7/`):
+  - `lipcmp/`: the four-way comparison, receipts, scores.
+  - `fs/r7_lip/`: Omni takes, fitted lines, the converted P08 line, `mendline/curves.log`, `mend_chk/`.
+  - `fs/r7_fix/cutcheck/`: `cut_P07.mp4`, `cut_P08.mp4`, `lipscore_cut.log`, `lipcurve_cut.log`.
+  - `work_extras/`: `voice/parts/old/`, `clips/P08.lips.npy`, the handoff files.
   - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/decisions.md` (round 7 lip sync) and `notes/ROUNDS.md`.
   - `store://experiments/tianmu_full_gpt-image-2.6@20/voice/voice.json` (`lines`: friend, libai_intro, eunuch).
   - Prototype acting: `store://films/tianmu@2/` (`media/clips/` holds the v1 and v2 clips of the acted shots).

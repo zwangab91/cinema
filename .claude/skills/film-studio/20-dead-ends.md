@@ -8,8 +8,8 @@
   owner asked; free or local tools that could not hold identity or quality; judges that were never calibrated; and
   platform limits (memory, disk, the one-hour storage token, file-size caps).
 - The owner stopped or reverted about 20 of them in plain words, among them: segmentation [O147], the oversaturated
-  fairyland grade [O131], two own-initiative key-frame retakes [O043, O044], a too-big gesture [O046], an edit that
-  lost the composition [O049], the round-6 D01 rewrite [O187], the round-7 E01 frame [O199], and a UI redesign [O111].
+  fairyland look line ("celestial") [O131], two own-initiative key-frame retakes [O043, O044], a too-big gesture
+  [O046], an edit that lost the composition [O049], the round-6 D01 rewrite [O187], the round-7 E01 frame [O199], and a UI redesign [O111].
 - The replacements that lasted: whole-frame edits of the approved image plus a light sharpen; Omni for most clips and
   Seedance after two Omni failures; Omni speaking takes with speech-to-speech for lip sync; AST for instruments;
   CC0 field recordings for sound; a frame-by-frame reviewer as the judge.
@@ -56,14 +56,14 @@ pipeline order. Prices and times are Tianmu's.
 | Z-Image-Turbo on CPU | Estimated 13–50 min a frame | FLUX.2 klein | Claude |
 | Big pose changes as klein edits | Extra heads, a different person, re-posed animals, invented strangers | Small edits; motion left to the animation step | Claude |
 | Telea inpainting to clean a sun plate | A red blob with a light patch | Regenerate the frame | Claude |
-| The same prompt text for every image model | Fair for the comparison, wrong for production: GPT needed its own lead, tail and grade lines | Per-model lead, tail and colour lines around shared scene text | Claude |
+| The same prompt text for every image model | Fair for the comparison, wrong for production: GPT needed its own lead, tail and look lines | Per-model lead, tail and colour lines around shared scene text | Claude |
 | Colour fixes phrased as removals ("moderate saturation, no orange cast") | The sunrise went to pale haze; D01 try 1 went grey; F06 try 1 went milky | A positive target ("clear mid-blue sky, small low sun, clouds keep their texture") | Claude |
 | Retaking frames the owner had not flagged (GPT P01, B04) | “What's wrong with GPT P01?” [O043]; “GPT B04 - I prefer the early version, please revert.” [O044]. Two rounds lost | Fix only what is flagged; list your own findings and let the owner decide | Owner |
 | D06b second pose as "a big gesture" | “D06 is too dramatic of a change.” [O046] | A middle gesture, measured "about its own height" | Owner |
 | C10 redrawn as an edit of C09b for continuity | “I still like the previous version better. Can you revert and just remove the stone lions?” [O049] | A one-correction retouch of the approved image | Owner |
 | The word "lean" in the Li Bai sheet description | Sheet take 1 came out gaunt | Take 2 without it | Claude |
 | Futou (幞头, the Tang soft black cap) in every shot (Claude's first bible rule) | The owner set a story rule instead: “现实场景（朝堂、东鲁亭中、送别）戴幞头；梦里（从入睡到醒来）露出发髻，就像原版仙境那样，正好是“不为礼法所拘”的李白。” [O143] (cap in the real world; bare topknot, 发髻, from sleep to waking) | Two sheets, "real" and "dream" (**Tianmu decision**) | Owner |
-| A new "celestial" grade written into the fairyland (仙境) prompts | Mean saturation rose about 1.8× (D01 34→87, D02 32→89, D07 45→106). “Color is too saturated, and the scenes are not as aesthetically pleasing.” [O131]; “As I said, the other chapters are mostly good.” [O135] | The original fairyland frames: “我还是喜欢原版的梦境” [O144] ("I still prefer the original dream") | Owner |
+| A new "celestial" look line (film.py `grade`) written into the fairyland (仙境) prompts | Mean saturation rose about 1.8× (D01 34→87, D02 32→89, D07 45→106). “Color is too saturated, and the scenes are not as aesthetically pleasing.” [O131]; “As I said, the other chapters are mostly good.” [O135] | The original fairyland frames: “我还是喜欢原版的梦境” [O144] ("I still prefer the original dream") | Owner |
 | Regenerating the fairyland from its original prompts with the new Li Bai | Weaker than the originals except D08: plainer compositions, D07's phoenixes like pheasants, D01 stiff and posed to camera | Originals for D02, D04–D07; whole-frame edit of the original for D01, D03, D09; D08 regenerated | Claude (owner agreed [O148]) |
 | Face swap by crop, edit and paste (`faceswap.py`) | D01's old bun showed through until the mask ellipse was widened; fal face-swap endpoints were unavailable or refused (401) | Whole-frame edit of the original, asked for in [O144] | Claude |
 | Segmentation and compositing, to undo the edit's softening | D09's difference mask covered 64% of the frame (bystanders were redrawn); clipseg missed the head and belt. “Stop, don't do segmentation please” [O147]. The owner gave no reason; it is unclear why | Resize to 1344×756 and an unsharp mask (radius 1; 25%, 15%, 0%) on the whole frame | Owner |
@@ -105,7 +105,10 @@ pipeline order. Prices and times are Tianmu's.
 
 ## Speaking shots and lip sync
 
-Lip sync for P07 and P08 took four approaches before one worked. Scores are lipscore correlation (mouth against
+Lip sync for P07 and P08 went through four mouth routes (LivePortrait, Seedance reference + LatentSync, sync-3,
+OmniHuman 1.5) before Omni's own take worked, and P08's voice took one more try (`lipfit`) before speech-to-speech
+worked. The other rows are what got in the way: a refused model, a burned-in subtitle, the owner's idea that Omni
+cannot do, platform limits, and a judge that could not judge. Scores are lipscore correlation (mouth against
 loudness; higher is better) and mouth motion in silence (lower is better). See `09-lipsync-and-dialogue.md`.
 
 | Tried | Why it failed (evidence) | Replaced by | Stopped by |
@@ -116,7 +119,7 @@ loudness; higher is better) and mouth motion in silence (lower is better). See `
 | sync-3 | P07 0.086 / 1.00; P08 0.21 / 0.97: no better | Omni | Claude |
 | OmniHuman, at the owner's suggestion [O169] | P07 0.114 / 0.855; P08 −0.056 / 0.15, a pink blur from 6 s, and he never lifts his eyes | Omni | Claude |
 | Omni P07 take a | Burned subtitles into the picture | A rule in the prompt: no on-screen text | Claude |
-| `lipfit`: our recorded line time-stretched onto Omni's mouth (ffmpeg rubberband) | Worked (30–50 ms a syllable) but the actor read about 30% slower, so the stretch was large | Speech-to-speech: Omni's own reading converted to Li Bai's voice, timing kept within 20 ms | Superseded after [O201] |
+| `lipfit`: our recorded line time-stretched onto Omni's mouth (ffmpeg rubberband) | Timing landed (30–50 ms a syllable), but the stretch was large (tempo 1.07–1.25): mouth score 0.146–0.148, the line sounded rushed, and 诸君 was heard as "主君" | Speech-to-speech: Omni's own reading converted to Li Bai's voice, timing kept within 20 ms | Superseded after [O201] |
 | Feeding a recorded line back into Omni (the owner's idea): “Why don't we just use Omni to narrate, and then feed the sound into Omni again to get lipsync” [O201] | Omni takes no sound input | The same aim in one step: chatterbox speech-to-speech on Omni's take | Model limit |
 | `pip install pytsmod` for time-stretching | Denied by the permission system | ffmpeg's built-in rubberband filter | Platform |
 | WavLM speaker verification of the converted voice | Killed for memory | Pitch and timbre measures | Platform |
@@ -200,7 +203,7 @@ loudness; higher is better) and mouth motion in silence (lower is better). See `
 | Rule | Why | Evidence |
 |---|---|---|
 | Change only what the note names. Pin the previous take's prompts and retouch the named flaw | Regenerating changes the look the owner liked | [O044], [O049], [O135], [O187], [O199] |
-| Don't touch a shot the owner did not name; list your finding and ask | Own-initiative changes were reverted every time | P01, B04, the fairyland grade, round-7 E01 |
+| Don't touch a shot the owner did not name; list your finding and ask | Own-initiative changes were reverted every time | P01, B04, the fairyland look line, round-7 E01 |
 | Describe the positive target in a fix, not only what to remove | Removal-only fixes washed frames out | Sunrise, D01 try 1, F06 try 1 |
 | Calibrate a judge on labelled data before trusting it | Gemini at 1 fps, CLAP, `ears.py` and genre labels all misled | Checks and Music tables |
 | Reroute after two failures of the same kind; when every model fails on one detail, change the still | Seedance passed 10/10 first takes where Omni failed 2–4 times; D02 and C04 passed only after still edits | Motion table |
@@ -223,7 +226,8 @@ Approximate, from the journal and round logs (see `18-cost-and-time.md`):
 
 ## Pointers
 
-- Phase notes, dead-end sections: `/dev/shm/skill/extract/p1_prototype.md` §8, `p2_routes_compare.md` §8,
+- Phase notes, dead-end sections, in the skill's sources record `store://experiments/film_studio_skill_sources`
+  (latest version), folder `extract/`: `p1_prototype.md` §8, `p2_routes_compare.md` §8,
   `p3_fullfilms_keyframes_webapp.md` §9, `p4_ui_review_retake.md` §7, `p5_clips_audits.md` §6,
   `p6_rounds6_7.md` §7.
 - Trials kept as evidence: `store://experiments/tianmu_retake_review@1/comparisons/` (`comp/` is the stopped

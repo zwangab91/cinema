@@ -2,6 +2,9 @@
 
 > **Read this when** the owner (the director) sends notes on a cut, a set of key frames or the studio tool, or when
 > you plan or run a fix → check loop.
+>
+> **Contents:** Inputs and outputs · How the owner reviews · Method · The goal loop · The lock list · The round report
+> · Rules · Checks · What went wrong in Tianmu, and the fix · Cost and time · Owner preference catalogue · Pointers
 
 **In short**
 
@@ -57,25 +60,29 @@
    version and the frame. When the owner asks “Please summarize ALL the manual feedbacks that I posted you just
    now.” [O196], this table is the answer (Tianmu: 22 rows, `notes/owner_notes_r7.md`).
 2. **Find the cut the owner watched.** Read the frame total off the screenshot. In Tianmu, O170–O189 were made on
-   v17 while v18 already existed but could not be saved (expired token), so several notes were already fixed.
+   v17 while v18 already existed but could not be saved (expired token), so several notes were already fixed. A note
+   with no screenshot or time: take the newest version saved before the note (the site plays saved versions only),
+   look at the whole shot there, and also in the version before if that shot changed between them. Say which version
+   you looked at; ask only if the two differ and the note could mean either.
 3. **Diagnose before you fix.** For each note, pull the frames at the given time, then read the clip, its key frame,
    the still prompt, the clip prompt, the edit (in and out points, `clip_in`, transitions) and the mix. Name the
    cause. Group the notes by cause.
 4. **Look for the same fault everywhere.** Run the automatic checks and, for a full cut, the every-frame audit
    (see 13). The owner expects this: “Your auto checks should have caught such kind of issues that I manually
    flagged to you earlier.” [O121]
-5. **Split the fixes into free and paid.** Free: trims, `clip_in`, cuts, mix, grade, edits of the timeline. Paid: new
-   key frames and clips. Price the paid ones per shot from the unit prices (see 14 and 16).
+5. **Split the fixes into free and paid.** Free: trims, `clip_in`, cuts, mix, the shot grade, edits of the timeline.
+   Paid: new key frames and clips. Free is not the same as asked: fix only what a note names (rule 3), and list
+   anything else under "noticed, not changed" in the round report. Price the paid fixes per shot from the unit
+   prices: 02 ("The final stack, and why"), 18 ("Per model / route") and 07 ("Cost and time").
 6. **Ask for money once.** Give the total and a cap. After a standing approval, don't ask again; start, and say
    what you started and what it costs.
-7. **Make the smallest fix.** Pin the approved take's attempt ids in `production.json` and change only the named
-   flaw (a face retouch, a trim, a cut).
+7. **Make the smallest fix.** Pin the approved take in `production.json` so nothing else is redrawn (how: 14,
+   "`production.json` (work folder)"; Tianmu pinned round 5's D01 and C09 prompts under `prompts`), then change only
+   the named flaw (a face retouch, a trim, a cut).
 8. **Show a changed look side by side,** on the same frame, with numbers: mean saturation, sharpness (Laplacian),
    identity (SFace). Let the owner pick.
 9. **Check, build the cut, record and save** (see 13 and 15). Name the saved version numbers in your report.
-10. **Report per note:** what you found, what you changed, and where to see it (version, shot, time into the shot).
-    Say plainly which fixes the owner has not yet seen (in Tianmu, five sound items stayed "fixed; not verified by
-    the owner" [OWN-212]).
+10. **Report** in the form of "The round report" below.
 
 ## The goal loop
 
@@ -89,8 +96,8 @@
   then the owner's notes.
 - **Set an end you can reach.** “What's our progress in fixing all the issues? When do we expect to have a film
   passing all the checks?” [O153] got "about 5–6 h if the re-audit finds only small things, plus 1–2 h per paid
-  round". The loop never reached "all issues resolved" [OWN-248]. Define the end in numbers (for example: no
-  blocker or major in the audit, and the owner's sign-off) and report against it.
+  round". The loop never reached "all issues resolved" [OWN-248]. Define the end as the pass bar in 13, "Bars",
+  plus the owner's sign-off, and report against it. Whether one owner note is a round to record: see 15.
 - **The owner can pause it.** “I think you can pause your goal loop right now. The overall quality of the film is
   pretty good, and I can just manually send you feedback to improve.” [O188] After that, run no self-started
   re-audit, and change only what the owner's notes name. The self-run rounds had slowed down and sometimes made
@@ -103,6 +110,46 @@
 
 <!-- media: id=goal-queued kind=owner-picture file=p52_d6bdbfaf5893.png caption="O122: the owner's /goal line, still queued" -->
 *Media:* [the owner's picture p52](media/owner/p52_d6bdbfaf5893.png) — O122: the owner's /goal line, still queued <!-- media-links -->
+
+## The lock list
+
+The owner's approvals, written down so that no fix undoes them. 13 and 19 point here.
+
+- **File:** `notes/locks.md` in the work folder, saved with every round. One row per lock, for example (written
+  after the fact; Tianmu kept no such file):
+
+  | Shot | What is locked | Approved take | The owner's words | Date |
+  |---|---|---|---|---|
+  | D01 | key frame and clip, look; only the face may change | round 5 (film v17): `image-D01.21e3e805dec90691.png`, `video-D01.c9c5736e9846f2d4.mp4` | “D01李白大笑这个挺好的” [O180]; “Please go back and just fix the identity issue.” [O187] | 16 Dec |
+
+- **Name the take** by version and file (or journal attempt), so a later round can pin it (Method step 7).
+- **Add a row** when the owner approves a shot or a group in words, picks a version on a comparison page, or asks to
+  go back to one. **Before any fix,** check the shots it touches; a locked shot changes only on the owner's yes, and
+  only in what the note names.
+- Not the site's "Lock as Golden Master" (16), which freezes a whole version against edits.
+- **Tianmu's effective locks**, from the owner's words: the fairyland D01–D09 (back to the original frames [O144],
+  picks agreed [O148], then “Existing one is very good.” [O199]); the other chapters while the dream was reworked
+  (“As I said, the other chapters are mostly good.” [O135]); D01's laugh [O180]; C09's earlier scale (“原来这个比例就
+  挺好” [O176, O177]); the reverted key frames B04 [O044] and C10 [O049]. Both regressions the owner caught touched
+  the fairyland: round 6 redrew D01's whole frame [O187], and round 7 drew a new E01 frame in a new look [O199].
+
+## The round report
+
+One message to the owner per round, short, in this order. Tianmu's round 7 report (16 Dec 22:58) had most of it.
+Write in English and quote the owner's Chinese as written. In Tianmu the owner wrote Chinese, English or both in one
+note; Claude replied in English throughout, and the owner never asked for another language.
+
+1. **What to watch:** the version and the render (for example "film v19, 692.2 s, 16,613 frames"), and any previews.
+2. **Per note:** the note in a few words; what you found (the cause); what you changed; where to see it (version, shot,
+   time into the shot). Mark what the owner has not yet seen or heard as "fixed; not verified by you" (Tianmu: five
+   sound items [OWN-212]).
+3. **Per retake:** the route that made it and its known weakness (rule 12).
+4. **Noticed, not changed:** what you saw that no note asked for, each with options and a price. None of it is done
+   without a yes.
+5. **Spend:** the round's total from the journal (estimates unless reconciled), against the cap.
+6. **Saved:** both version numbers and the verify line ("VERIFY: 2 versions, 0 with problems"); if not yet saved, why,
+   and what you need from the owner (Tianmu: a fresh storage token).
+7. **Still open:** what is left, the items the owner parked, and any question for the owner, one line each.
 
 ## Rules
 
@@ -124,11 +171,11 @@
      fairyland chapter, D01–D09.
    - Fix used: D01 went back to round 5's image and video attempts, pinned in `production.json`, with only the face
      retouched. The new E01 frame was dropped; E01 now starts on D09's own last frame with a hard cut.
-   - Keep a lock list of approved shots. Changing a locked shot needs the owner's yes.
+   - Keep a lock list of approved shots (see "The lock list"). Changing a locked shot needs the owner's yes.
 4. **"Meet the earlier version halfway" is not licence to rewrite the look.**
    - Evidence: the owner asked for a freer, more wondrous dream (“可以更加瑰丽雄奇” [O126], 瑰丽雄奇 = magnificent and
      awe-inspiring; [O128], [O129]), each time “跟之前那个版本中和一下” (meet the earlier version halfway). Claude
-     rewrote the chapter's grade ("celestial"). Mean saturation rose about 1.8× (D02 32→89, D07 45→106). The owner:
+     rewrote the chapter's look line ("celestial"). Mean saturation rose about 1.8× (D02 32→89, D07 45→106). The owner:
      “Color is too saturated, and the scenes are not as aesthetically pleasing.” [O131]
    - Fix: measure the side effects (saturation, sharpness, identity) before showing anything.
 5. **When the owner prefers an earlier version, go back to it.**
@@ -180,7 +227,7 @@
 On the loop itself:
 - Every note has a row, a cause, a fix and a status, and names the cut where the fix can be seen.
 - Before you show a fix, compare it with the last approved take: mean and 95th-percentile saturation, sharpness,
-  SFace identity. A saturation rise over about 25% means stop and show both (see 13).
+  SFace identity. Over the look-regression line in 13, "Bars": stop and show both.
 - Before you say "saved", quote the `verify --download` line (for example "VERIFY: 2 versions, 0 with problems").
 - At the end of each turn, the open-questions list is empty or each item has a reply.
 
@@ -189,7 +236,7 @@ On the loop itself:
 | Symptom | Cause | Fix | Result |
 |---|---|---|---|
 | 31 owner notes on the first delivered film [O119, O120] | No automatic clip checks; no reference image on most Li Bai shots | Every-frame audit (9 reviewers), `studio/qc.py`, reference sheets | 273 issues found; key frames redrawn (87 images accepted) |
-| The fairyland became oversaturated [O131] | Claude's new "celestial" grade wording, written for “瑰丽雄奇” | Seven-version comparison page, then back to the original frames [O144] | Picks agreed [O148] |
+| The fairyland became oversaturated [O131] | Claude's new "celestial" look line, written for “瑰丽雄奇” | Seven-version comparison page, then back to the original frames [O144] | Picks agreed [O148] |
 | Round 6 D01 "way worse than round 5's" [O187] | The face fix regenerated the whole key frame | Round 5's attempts pinned; face-only retouch | Fixed in v19; no further note |
 | A new E01 frame changed the fairyland look [O199] | The continuity fix drew a new frame instead of using existing ones | Frame dropped; E01 starts on D09's last frame, hard cut | Fixed in v19 |
 | P07's friend had Li Bai's face [O127] | The default "same man as the reference" line was sent on a shot where Li Bai is seen from behind | Per-shot `ref_lead`; lookalike rule in the key-frame brief | Then “有点像外国人” [O189]; fixed in v19 |

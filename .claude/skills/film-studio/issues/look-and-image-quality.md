@@ -5,10 +5,11 @@ extra people the prompt never asked for, glitter and ornament, blown highlights,
 geology, mannequin extras, glowing ribbons of light, two suns, a soft clip. In Tianmu these were most of the owner's
 notes on the 14 Dec key frames and a steady share of the notes on every cut after. The common causes were these:
 
-- **GPT Image 2.6 amplifies colour and ornament words.** The act grade lines ("Blazing vermilion and gold sunrise,
-  strong backlight and long rays"; "Radiant gold, pearl white and soft rainbow light, luminous haze") and the tail
-  "highly detailed" pushed it to glitter, saturation and blown light. Nano Banana 3 (NB3), given the same words, stayed
-  calmer, so the owner kept preferring it.
+- **GPT Image 2.6 amplifies colour and ornament words.** The act look lines, the `grade=` words in the prompt (see
+  `11-edit-and-finishing.md`, "Grade"), such as "Blazing vermilion and gold sunrise, strong backlight and long rays" and
+  "Radiant gold, pearl white and soft rainbow light, luminous haze", and the tail "highly detailed" pushed it to
+  glitter, saturation and blown light. Nano Banana 3 (NB3), given the same words, stayed calmer, so the owner kept
+  preferring it.
 - **The style lead implied a cast.** "Cinematic film still from a live-action historical epic set in Tang dynasty
   China, photorealistic" read as "add period actors".
 - **Scenery was not anchored in a real place.** The model mixed biomes (alpine snow over a red canyon) and added
@@ -25,6 +26,15 @@ materials, a look reference), `07-clips-and-motion.md` (no-glow clip texts, mode
 `13-automated-eval.md` (saturation and softness measures, and realism questions in every reviewer's brief). Times are
 UTC. "kf vN" is a 14 Dec key-frame set of the GPT Image 2.6 film (v1 the first 83 frames, v12 the last round); "film
 vN" is a saved cut (v13/v14 the first GPT Image 2.6 film, v17 round 5, v18 round 6, v19 round 7).
+
+**Contents:** [OWN-014](#own-014) extra people · [OWN-015](#own-015) too ornate · [OWN-017](#own-017) D01 exposure ·
+[OWN-018](#own-018) B10–B12b ornate · [OWN-019](#own-019) A04–A08 mountains · [OWN-020](#own-020) P06 ·
+[OWN-021](#own-021) P08 moon · [OWN-023](#own-023) D07 faces · [OWN-024](#own-024) F01 · [OWN-025](#own-025) F02–F03
+mountains · [OWN-028](#own-028) F06 exposure · [OWN-032](#own-032) B11–B12b · [OWN-203](#own-203) pavilion people ·
+[OWN-211](#own-211) two suns · [OWN-214](#own-214) C07 anime · [OWN-222](#own-222) E04 烟霞 · [OWN-236](#own-236)
+fairyland halfway · [OWN-239](#own-239) dream tension · [OWN-240](#own-240) too saturated · [OWN-243](#own-243) keep the
+original dream · [OWN-271](#own-271) farewell realism · [OWN-273](#own-273) round 6 D01 · [OWN-278](#own-278) A07 blurry
+· [OWN-279](#own-279) B06 drip · [OWN-280](#own-280) C04 blurry · [OWN-281](#own-281) P02 extras
 
 ### OWN-014 · GPT Image adds people the prompt doesn't have {#own-014}
 
@@ -105,8 +115,8 @@ fairyland frames ([OWN-243]). D01 came back once more as "so ornated and saturat
 *Media:* [Before · key frames v1 · D02](../media/gen/own-015-b-before.jpg) · [After · key frames v2 · D02](../media/gen/own-015-b-after.jpg) — D02: heaven glitter (kf v1) → the softened heaven colour line (kf v2) <!-- media-links -->
 
 **Caught by** the owner only. The recommended key-frame brief now compares colour and saturation with the approved
-frame and the film's look reference, and the proposed measure (mean and 95th-percentile HSV saturation, and luminance)
-stops a rise of more than about 25% (`13-automated-eval.md`).
+frame and the film's look reference, and the proposed look-regression check stops a rise past its line
+(`13-automated-eval.md`, "Bars").
 
 **Lesson.** Set the level of colour and ornament per act with plain restraint words, and compare each act with the
 reference look the owner prefers. Avoid "highly detailed" with this model.
@@ -659,9 +669,8 @@ frames were kept.
 No picture: the round 2 frames never reached a cut. The owner's p58 is the "before"; [OWN-243] shows the frames that
 replaced them in the film.
 
-**Caught by** the owner only. Now the proposed saturation check: mean and 95th-percentile HSV saturation and luminance
-per shot against the approved take and the look reference, stopping at a rise of more than about 25%
-(`13-automated-eval.md`, §1.8 and §4.1).
+**Caught by** the owner only. Now the proposed look-regression check per shot against the approved take and the look
+reference (`13-automated-eval.md`, "Bars"; no script yet).
 
 **Lesson.** Measure saturation against the approved look before showing new frames, and don't add colour words to a
 look the owner liked.
@@ -717,7 +726,8 @@ The owner agreed [O148] and later called the chapter "very good" when Claude tou
 *Media:* [Before · film v14 · D08 +6.0 s](../media/gen/own-243-b-before.jpg) · [After · film v17 · D08 +6.0 s](../media/gen/own-243-b-after.jpg) — D08: the 14 Dec frame (v14) → regenerated from the original prompt word for word (v17; the round 7 change is OWN-268) <!-- media-links -->
 
 **Caught by** the owner only. Now the recommended rules: compare with the last approved version, lock approved shots,
-and make the smallest change that fixes the fault (`13-automated-eval.md`, §5 rules 8 and 9).
+and make the smallest change that fixes the fault (`13-automated-eval.md`, "Rules" 8 and 9; the lock list is in
+`12-review-loop.md`).
 
 **Lesson.** When the owner loves an earlier look, edit that exact frame minimally rather than regenerate it.
 
@@ -752,7 +762,7 @@ Checked by eye; no further note.
 *Media:* [Before · film v17 · F01 +2.8 s](../media/gen/own-271-b-before.jpg) · [After · film v19 · F01 +2.8 s](../media/gen/own-271-b-after.jpg) — F01 at the owner's moment: the posed salute (v17) → the unposed parting (v19) <!-- media-links -->
 
 **Caught by** the owner only. The recommended briefs now ask about realism and staging explicitly
-(`13-automated-eval.md`, §4.6).
+(`13-automated-eval.md`, "Brief templates").
 
 **Lesson.** Give each person in a group a different action. Identical poses read as staged.
 
@@ -786,8 +796,9 @@ no further note. Claude recorded "change only what the note asks" in `notes/deci
 <!-- media: id=own-273-b kind=stills shot=D01 before="film v17 +6.17s" after="film v18 +6.17s" caption="How the regression happened: round 5's D01 (v17) → the round 6 retake that changed the whole look to fix a face (v18)" -->
 *Media:* [Before · film v17 · D01 +6.2 s](../media/gen/own-273-b-before.jpg) · [After · film v18 · D01 +6.2 s](../media/gen/own-273-b-after.jpg) — How the regression happened: round 5's D01 (v17) → the round 6 retake that changed the whole look to fix a face (v18) <!-- media-links -->
 
-**Caught by** the owner only. Now the recommended rules: compare with the last approved take, measure saturation
-against it, and make the smallest change that fixes the fault (`13-automated-eval.md`, §1.8 and §5 rules 8 and 9).
+**Caught by** the owner only. Now the recommended rules: compare with the last approved take, run the look-regression
+check against it, and make the smallest change that fixes the fault (`13-automated-eval.md`, "Bars" and "Rules" 8 and
+9).
 
 **Lesson.** Change only what the note asks. A face fix must not become a new shot.
 
@@ -806,8 +817,8 @@ against it, and make the smallest change that fixes the fault (`13-automated-eva
 
 **What was wrong.** Every Seedance 2.5 clip comes back at 1280×720 with about half the fine detail of a Gemini Omni
 clip. Against each clip's own key frame: median 0.15 for Seedance against 0.28 for Omni; A07 0.09, the softest C10
-0.08. The later `detail_scan.py` measure (Laplacian energy against the key frame): Seedance 0.49–0.73, Omni mostly
-0.75–1.0. No softness measure existed before this note.
+0.08. The later `detail_scan.py` measure (Laplacian energy against the key frame, whole frame): Seedance 2.5 0.49–0.90
+(the 13 under 0.8 at 0.49–0.73), Omni 0.59–1.07 (11 under 0.8). No softness measure existed before this note.
 
 **What was tried.** Trials on A07 and C04, about $2.30: Topaz Proteus (A07 45 → 120 on the measure, C04 barely moved),
 SeedVR2, FlashVSR and Topaz Starlight.
@@ -816,6 +827,7 @@ SeedVR2, FlashVSR and Topaz Starlight.
 `studio/restore.py` step that keeps the originals and writes notes (`clips/restored.json`). Thirteen Seedance clips
 under 0.8 were restored: A07, B05, B08, C03, C04, C05, C08, C09, C10, D08, E06, F01, F07. Cost $3.16, plus $0.21 for a
 stopped first B08 request; A07 alone $0.2408. A07's sharpness went from 3.2 to 11.3, framing and motion unchanged.
+The 11 Omni clips under 0.8 were left alone and drew no softness note.
 D02, F04 and the Omni clips were left as they were. The restored clips are about three times larger (A07 20 → 61 MB),
 which forced memory work on the mix. No further note.
 
@@ -824,8 +836,8 @@ which forced memory work on the mix. No further note.
 <!-- media: id=own-278 kind=stills shot=A07 before="film v18 +1.27s" after="film v19 +1.27s" caption="A07: a soft Seedance clip (v18) → restored with Topaz Starlight, about 3.5 times the detail (v19)" -->
 *Media:* [Before · film v18 · A07 +1.3 s](../media/gen/own-278-before.jpg) · [After · film v19 · A07 +1.3 s](../media/gen/own-278-after.jpg) — A07: a soft Seedance clip (v18) → restored with Topaz Starlight, about 3.5 times the detail (v19) <!-- media-links -->
 
-**Caught by** the owner. Now `detail_scan.py` on every clip: below 0.8, restore and re-measure (`13-automated-eval.md`,
-§1.5 and §4.2).
+**Caught by** the owner. Now `detail_scan.py` on every clip, with a look at a crop before a restore, since the ratio
+also falls with depth of field or motion blur (`13-automated-eval.md`, "Bars" and "Softness").
 
 **Lesson.** Measure detail per clip against its key frame, and restore by measure, not by eye.
 
@@ -878,7 +890,7 @@ fake is at least major" (`13-automated-eval.md`, template B).
 *Media:* [the owner's picture p93](../media/owner/p93_47440a85d75a.webp) — The owner's screenshot: C04 +6.75 s (film v18, frame 8137), Li Bai by a pine in the storm; slightly blurry <!-- media-links -->
 
 **What was wrong.** The same cause as [OWN-278]: a Seedance 2.5 clip, with a detail ratio of 0.16 against its key
-frame.
+frame on the first measure (0.73 on `detail_scan.py`'s scale).
 
 **What was tried.** C04 was one of the two trial shots for the upscalers; Topaz Proteus barely moved it.
 

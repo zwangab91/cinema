@@ -6,7 +6,7 @@
 - Make a photographic turnaround sheet of the lead before any shot: four views, plain grey background, from the owner's chosen likeness. Make every other look (dream, older, in armour) as an **edit of that sheet**, so the face stays identical. Pass the right sheet with every shot the lead is in.
 - Write one identity text for the lead in plain physical words (age, face shape, nose, eyes, beard, headwear rule, robe, mood) and use it everywhere. Ban the words that pull him the wrong way. One stray word ("lean") made a whole sheet wrong.
 - Say who in the frame is the lead in each shot (`ref_lead`), and describe every other person **positively**: who they are, their face and beard. "Looks nothing like him" is ignored. Every other person must also look like the period's own people.
-- Measure identity on every key frame and every clip: SFace against the sheet, same-person line 0.363. Good shots score 0.84–0.90; the owner complained about shots at 0.47–0.64. When no face is measurable (under 70 px, or turned), send the shot to an eye review. Never pass it silently.
+- Measure identity on every key frame and every clip: SFace against the sheets (`idstill.py`, `idscan.py`); the pass bars are in `13-automated-eval.md`, "Bars". When no face is measurable (too small or turned away), send the shot to an eye review. Never pass it silently.
 - Fix a kept frame with a narrow edit of the head, giving it the sheet as a second reference. Regenerate only when the picture itself is wrong. Do not crop, swap or composite faces.
 
 ## Inputs and outputs
@@ -23,11 +23,17 @@
 1. **Choose the likeness with the owner.** Tianmu: “李白的形象可不可以多参考一下这张经典画像，就照着这个形象变成真人吧。” [O119 #7]. The portrait is a later painter's idea of him; no reliable likeness survives. Say so in the bible, and use it as the accepted face.
 2. **Write the identity text.** Use physical words only, and match the picture. Tianmu's `LIBAI`, in full:
    > "Li Bai, the Tang dynasty poet, as a real Chinese actor of about 44, with the face of the portrait: a full, rounded face with a broad nose, narrow almond-shaped eyes with lifted outer corners under level brows, healthy but not young, fine lines at the corners of the eyes and a little grey at the temples, a long drooping black moustache that hangs from the corners of his mouth down past his chin and a thin wispy black goatee to mid-chest with a few grey strands; he wears a black soft gauze futou with two long soft tails hanging behind, a plain off-white round-collared Tang robe with a narrow black leather belt, and plain black boots; his expression calm, tired and inward, quietly proud"
+
+   This is the real-world look only. In the final film `LIBAI` went into the real-world sheet (`REF_PROMPT`'s `{who}`); the shot texts named the look in their own words, which must agree with the sheet the shot is given. When you paste `LIBAI` into a shot of another look, change these words (each look's exact words and shots: `03-research-and-ground-truth.md`, "Looks by shot" and "The costume sentences the final prompts used"):
+   - **Dream:** swap "he wears a black soft gauze futou with two long soft tails hanging behind" for "he is bareheaded, his own black hair combed up and tied in a compact topknot on the crown of his head, held by a plain wooden hairpin pushed through it sideways, with a few loose strands at the temples" (the D03 and D09 key-frame texts do exactly this). Keep the robe, belt and boots: the dream sheet keeps them.
+   - **The clogs (B08 to C01):** drop "and plain black boots"; name the socks, straps and clogs, and after B08 the one heel tooth.
+   - **Waking (E02–E04):** drop "with a narrow black leather belt" and the futou; write "unbelted", with the futou and the belt on the table.
+   - **The road:** add the sword and the bundle; no gourd.
 3. **List the banned words** in the bible. Tianmu banned bright lively eyes, proud defiant radiant face, laughing, grinning, beaming, triumphant and ecstatic. These were in P03, P08, B12, F05 and the old character text, and they made him triumphant. The dream chapter later got its laugh back by an owner note [O128] (see below).
 4. **Make the sheet from the picture.** Use GPT Image 2.6 with the portrait as the reference and `REF_PROMPT`, at 1:1. The studio feature is "reference sheet from a picture" (`LIBAI_PICTURE`, `REF_PROMPT`; commit `6f47abe`). The prompt asks for “…Not gaunt, not thin-faced. {who}. Four views… front head-and-shoulders, three-quarter, profile, full-length… plain warm grey studio background… A photograph, not a painting or an illustration. No text, no labels, no borders.” Make two takes and pick by eye against the portrait.
-5. **Make each other look as an edit of the sheet.** Use `SHEET_LEAD` + the change + `SHEET_TAIL`. Tianmu's dream change (`LIBAI_SHEETS["dream"]`) begins: “he wears no futou and no cap: the black futou and its two hanging tails are gone in every view, and his own black hair, a little grey at the temples, is combed up neatly and tied in a compact topknot on the crown of his head, held by a plain wooden hairpin pushed through it sideways…”. Make two takes; Tianmu chose take 1 for its "more natural hair". The shot key `sheet: "dream"` picks it (`sheet_of(shot)` returns `REF_libai_<sheet>`; commit `61fef75`).
+5. **Make each other look as an edit of the sheet.** Use `SHEET_LEAD` + the change + `SHEET_TAIL`. Tianmu's dream change (`LIBAI_SHEETS["dream"]`), in full: “he wears no futou and no cap: the black futou and its two hanging tails are gone in every view, and his own black hair, a little grey at the temples, is combed up neatly and tied in a compact topknot on the crown of his head, held by a plain wooden hairpin pushed through it sideways, with a few loose strands at the temples, drawn correctly from each angle”. The rest of the sheet (face, beard, robe, belt, boots) is unchanged. Make two takes; Tianmu chose take 1 for its "more natural hair". The shot key `sheet: "dream"` picks it (`sheet_of(shot)` returns `REF_libai_<sheet>`; commit `61fef75`).
 6. **Cast everyone else on paper.** Give each recurring person an age, a face shape, a beard or none, a cap and a robe colour that clearly differ from the lead's. Name who may be in a crowd (Tianmu D08: beardless young men or white-bearded elders, in gauze caps or lotus crowns, no black futou but his).
-7. **Set each shot's reference keys.** Set `libai=True` on every shot he is in, and `sheet` on dream shots. Set `ref_lead` wherever he is seen from behind or small, or wherever another face is prominent (see "Per-shot reference text").
+7. **Set each shot's reference keys.** Set `libai=True` on every shot he is in, and `sheet` on dream shots (or, for a kept frame given a hair or face retouch, `fix_sheet`). Set `ref_lead` wherever he is seen from behind or small, or wherever another face is prominent (see "Per-shot reference text").
 8. **Stage turns and far shots so the face is set in the first frame.** The clip model gets only the start frame. A face it has to invent mid-turn will be a new face.
 9. **Measure every key frame and clip** (see "Checks"). Fix low ones by a narrow head edit with the sheet, then measure again.
 
@@ -40,13 +46,41 @@
 
 | Person | Shots | How they were described | Notes |
 |---|---|---|---|
-| Li Bai, real world | P02–P08, B01 (before the cap comes off), E05–E07, F01–F07 | `LIBAI` + REF_libai | About 44, weary, quietly proud (Tianmu decision) |
-| Li Bai, dream | B01 (after the cap) through E04 | `LIBAI` with the dream change + REF_libai_dream | In D01–D09 he is the Li Bai of 将进酒 (Bring in the Wine): laughing, striding, a drained toast; arms open only in B12 |
+| Li Bai, real world | Every shot by look: `03-research-and-ground-truth.md`, "Looks by shot" | `LIBAI` + REF_libai | About 44, weary, quietly proud (Tianmu decision) |
+| Li Bai, dream and waking | As above | The dream change + REF_libai_dream, or a hair-only retouch of a kept frame | In D01–D09 he is the Li Bai of 将进酒 (Bring in the Wine): laughing, striding, a drained toast; arms open only in B12 |
 | The Donglu friend who speaks | P07, and F01 (which uses P07 as a reference) | Round 5: “a thin, long-faced man of about fifty with hollow cheeks, bushy greying eyebrows and a short, full, square-cut black-and-grey beard… no long drooping moustache and no wispy goatee; he looks nothing like Li Bai; black futou and dark blue round-collared robe”. Round 7: a clearly Han Chinese face (below) | First draft: "a lean man of about forty with a short black beard". That gave him Li Bai's face [O127] |
 | The other six friends | P06–P08 | Scholars in futou and round-collared robes | Silhouettes behind blinds in P06 |
 | The eunuch | P04 | An old palace eunuch in dark green silk | The audit found a Ming cap and a moustache |
 | The emperor | P02 | Round 7: readable, about 60, grey beard, on the dais | Round 6: tiny and faceless [O195] |
 | Immortals | D01–D09 | Varied ages; D04 a lead woman | D04's identical faces were fixed in phase 3; in round 6 a bearded man behind her was edited clean-shaven under a gold crown |
+
+## A lead with no portrait, and crowds (untested)
+
+Tianmu had a portrait the owner chose. Neither part of this section was tried as written; it follows from what went
+wrong in Tianmu.
+
+**A lead with no portrait** (a farmer, a fisherman, a woman no painter drew):
+
+1. Design the face in words with the owner: age, sex, build, face shape, nose, eyes, brows, beard or none, hair, skin,
+   mood, and the period's dress (`03-research-and-ground-truth.md`). Use physical words only, and ban the words that
+   would pull the face wrong (Method step 3).
+2. Make the sheet from the text alone: set no `LIBAI_PICTURE`, and give the film its own `REF_PROMPT` built like
+   Tianmu's four-view sheet (Method step 4), with nothing in it about a picture. Without one, the studio's default is
+   a single head-and-shoulders portrait that asks for a "proud, slightly amused" face (`studio/stills.py`). Make three
+   or four takes.
+3. Show the owner the takes side by side and let them choose. Write their words and the take into the bible. That take
+   is now the likeness; from here, work as in Method step 5 (every other look is an edit of that sheet).
+
+**Crowds and many faces:**
+
+- Give each person who can be seen an age, a sex and a look. A group named only as a group ("the deities") came out
+  with one face on every deity in D04 [OWN-016](issues/identity-and-faces.md#own-016); the fix was "four or five
+  deities played by real actors of different ages, distinct natural faces".
+- Name who may be in the crowd (Method step 6; D08). A negative clause alone ("nobody looks like him") is ignored.
+- The lookalike check applies to every face, not only the lead's: no other face may come near the lead's sheet. The
+  bar is in `13-automated-eval.md`, "Bars".
+- Keep small figures few and large enough to be drawn properly, or soft silhouettes (the bible). A tiny face is
+  unmeasurable and often wrong: in round 6 the emperor in P02 was tiny and faceless [O195].
 
 ## Per-shot reference text (`ref_lead`)
 
@@ -110,11 +144,11 @@ The owner flagged a changed face again and again:
 | B03–B05 | — | Relaxed pose retakes | idstill 0.34 / 0.53 / 0.35 |
 | P04 | idstill 0.70 | Re-lit retouch | 0.66; clip 0.65 |
 | F01, F01b | — | New frames; clip restored | idstill 0.70 and 0.54; three checks after the restore 0.67 / 0.63 / 0.57 |
-| C04 | round 6 still 0.73 | The soft Seedance clip restored (round 7) | Three face checks after the restore: 0.55 / 0.56 / 0.65 |
-| C08 | round 6 still 0.58 | New frame, Seedance clip, restored | Three checks after the restore: 0.42 / 0.49 / 0.47; passed by eye [OWN-215] |
+| C04 | round 6 still 0.73 against the good-shot mean (0.63 against the sheets). Not the clip's softness ratio, which was also 0.73 (`13-automated-eval.md`, "Bars") | The soft Seedance clip restored (round 7) | Three face checks after the restore: 0.55 / 0.56 / 0.65 |
+| C08 | round 6 still 0.58 against the good-shot mean (0.55 against the sheets) | New frame, Seedance clip, restored | Three checks after the restore: 0.42 / 0.49 / 0.47; passed by eye [OWN-215] |
 | B10 | 0.64 | Round 6 retake, round 7 arm fix | — |
 
-Note that several of these finished below the suggested 0.70 floor and were passed by eye. The scores rank shots well; they do not replace looking.
+Several of these finished below the recommended bar (`13-automated-eval.md`, "Bars") and were passed by eye. The scores rank shots well; they do not replace looking.
 
 <!-- media: id=b06-turn kind=owner-picture file=p36_cf785e84cbb9.webp caption="O119 #9: B06, the face changes when he turns" -->
 *Media:* [the owner's picture p36](media/owner/p36_cf785e84cbb9.webp) — O119 #9: B06, the face changes when he turns <!-- media-links -->
@@ -128,13 +162,11 @@ Note that several of these finished below the suggested 0.70 floor and were pass
 **The face check, `idscan.py` (on cuts and clips) and `idstill.py` (on key frames):**
 - YuNet (score 0.8) finds faces; SFace embeds them. It looks at one frame in every 12, half a second at 24 fps.
 - In each frame it keeps the face closest to either sheet, so a crowd does not hide him. It records each shot's median, its low and the frame of the low.
-- Faces narrower than **70 px are skipped**. SFace's same-person line is **0.363** (cosine).
+- Faces narrower than 70 px are skipped (the scan's own limit). It compares cosines with SFace's same-person line; that number, and every pass bar, is in `13-automated-eval.md`, "Bars".
 
-**What it showed in Tianmu:**
-- Good shots score **0.84–0.90** (round 6 stills; P08 0.89 and P03 0.81 in the round 6 cut).
-- The owner complained about shots at **0.47–0.64**:
-  - round 6 stills: B10 0.64, C04 0.73, C08 0.58, D01 0.76, F01 0.61, E02 0.33;
-  - round 6 cut: E01 0.47, D01 0.59 (low 0.46), E02 0.58, C04 0.58, B10 0.64, D03 0.72 (low 0.52).
+**What it showed in Tianmu** (the history; not bars):
+- The round 6 cut, scanned against the sheets: P08 0.89 and P03 0.81, the shots no one questioned. The shots the owner complained about: E01 0.47, D01 0.59 (low 0.46), E02 0.58, C04 0.58, B10 0.64, D03 0.72 (low 0.52).
+- The round 6 stills (`identity_stills_r6.txt`) were scored two ways. Against the mean of nine good shots: good shots 0.84–0.90; B10 0.64, C04 0.73, C08 0.58, D01 0.76, F01 0.61, E02 0.33. Against the sheets: B10 0.73, C04 0.63, C08 0.55, D01 0.74, F01 0.74, E02 0.42. Say which reference a number used whenever you quote one. Round 7's `idstill.py` numbers (the table above) are against the sheets.
 - The round 5 grid: C08 0.72, D01 0.69, P07 0.60 (the friend, so the wrong face), D04 0.38 (a woman), others 0.78–0.89. The first grid was mis-scaled: boxes were found at 960×540 and had to be doubled.
 - Frames the owner approved scored 0.55–0.84. The score is a guide, not a verdict.
 
@@ -144,15 +176,7 @@ Note that several of these finished below the suggested 0.70 floor and were pass
 - It reads low when other faces crowd the frame (P04, F01).
 - D01 was measured low (0.59, low 0.46) but stayed in the cut, because the score was a note, not a stop.
 
-**Use these gates on every key frame and clip.** They are recommended from the gap analysis and were not run as gates in Tianmu:
-
-| Check | Pass | Review by eye | Retake |
-|---|---|---|---|
-| Lead, key frame (idstill) | ≥ 0.70 | 0.50–0.70 | < 0.50 |
-| Lead, clip span used (idscan) | median ≥ 0.70 and low ≥ 0.50 | otherwise | — |
-| No face ≥ 70 px | — | Always: a reviewer judges against the sheet | — |
-| Lookalike: every other face vs the sheet | all < 0.36 | — | any ≥ 0.36 |
-| Period look of everyone in frame | — | Reviewer: "does everyone look like Tang Chinese people?" | — |
+**Gates for a new film** (recommended; none ran as a gate in Tianmu): the lead on every key frame and on the used span of every clip; every other face against the lead's sheet (the lookalike check); any shot with no measurable face goes to a reviewer, who judges it against the sheet; and a reviewer asks whether everyone in frame looks like the period's own people. The numbers: `13-automated-eval.md`, "Bars".
 
 **By eye:**
 - A face lineup: `lineup.py` crops every lead face in the cut into one sheet, 24 faces. In audit 1 it showed drift in B12, C02, C04, C08, D01, E02 and F01.
@@ -212,17 +236,17 @@ Measured on the dream frames, SFace likeness to the dream sheet and Laplacian sh
 
 ## Cost and time
 
-- **Sheets:** two takes of each sheet with GPT Image 2.6, at $0.06 plus $0.008 per reference image. The whole 60-frame round they belonged to cost $4.11.
-- **Face retouches:** about $0.068 each in round 7. A clip retake to fix identity cost about $0.83 for C01.
+- **Sheets:** two takes of each sheet with GPT Image 2.6. The whole 60-frame round they belonged to cost $4.11.
+- **Face retouches:** one key-frame edit each in round 7 (unit prices: `06-key-frames.md`, "Cost and time"). A clip retake to fix identity cost about $0.83 for C01.
 - **Face checks:** local CPU, no cost. Runtime is not recorded (unclear).
 - **The face-swap trial** (10:45–11:02) and **the segmentation trial** (12:10–12:12) were not used. The edit-or-regenerate comparison in between (11:56–12:19) settled the dream frames.
 
 ## Pointers
 
-- `store://experiments/tianmu_full_gpt-image-2.6@15/stills/REF_libai.png`, `REF_libai_dream.png` and `reference_sheets.jpg`.
-- `store://experiments/tianmu_full_gpt-image-2.6@20/notes/film_patch/retake.json`: `LIBAI`, `REF_PROMPT`, `LIBAI_PICTURE`, `LIBAI_SHEETS`, `RETOUCH` (including `P07_fix`), and each shot's `ref_lead`, `sheet` and `fix_sheet`.
+- `store://experiments/tianmu_full_gpt-image-2.6@20/media/stills/REF_libai.png`, `media/stills/REF_libai_dream.png` and `media/notes/reference_sheets.jpg` (the sheets as shipped).
+- `store://experiments/tianmu_full_gpt-image-2.6@20/notes/film_patch/retake.json`: `LIBAI`, `REF_PROMPT`, `LIBAI_PICTURE`, `LIBAI_SHEETS`, `RETOUCH`, and each shot's `ref_lead` and `sheet`. This copy is from before round 6: no `fix_sheet`, no round 7 `FACE` retouches, and its P07 retouch is the older clean-shaven text, not the round 7 Han face; the final `fixes.json` and `make_retake.py` are in the review record (`14-pipeline-architecture.md`, "Helper scripts").
 - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/bible.md`: "Li Bai, every shot he is in"; "Other men never look like Li Bai"; "In the dream he is the Li Bai of 将进酒".
-- `store://experiments/tianmu_retake_review@5/`: `comparisons/` (gpt, gpth, nb3, nb3h, regen, toned, comp, the stopped segmentation); `r7_fix/` (the `FACE` retouches); the audit lineups.
-- Scripts in the review record: `idscan.py`, `idstill.py`, `lineup.py`, `faceswap.py` (not to be used in a film), `dream_versions.py`, `regen.py`, `r7_notes_patch.py` (`FACE`, `ONE_TOOTH`, the P07 Han face).
+- `store://experiments/tianmu_retake_review@5/`: `comparisons/` (gpt, gpth, nb3, nb3h, regen, toned, comp, the stopped segmentation); `rounds_5_7/fs/r7_fix/` (the `FACE` retouches); the audit lineups.
+- Scripts: `idscan.py`, `idstill.py`, `lineup.py`, `faceswap.py` (not to be used in a film), `dream_versions.py`, `regen.py`, `r7_notes_patch.py` (`FACE`, `ONE_TOOTH`, the P07 Han face). Where they are and how to run them: `14-pipeline-architecture.md`, "Helper scripts".
 - Commits: `6f47abe` (sheet from a picture), `d7cc9f7` (`ref_lead`), `61fef75` (sheets for each look).
 - Issues: OWN-202, OWN-207, OWN-209, OWN-213, OWN-215, OWN-218, OWN-221, OWN-223, OWN-237, OWN-241, OWN-244, OWN-245, OWN-261, OWN-267, OWN-270, OWN-272, OWN-275.

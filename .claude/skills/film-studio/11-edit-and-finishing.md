@@ -12,11 +12,13 @@
   two faces makes two moons and ghost faces. Tianmu v20 has 51 cuts and one dissolve.
 - Render with `python -m studio.edit <film>`: 1920×1080, 24 fps, x264 CRF 19, film grain 1.5. Check that the frame
   count equals the timeline's.
-- Check the finished file, not only the clips: frame count, loudness (−16 ±1 LUFS, peak ≤ −1 dBFS), the dropped-frame
-  scan, a glitch scan inside every clip and at every join, and a frame-by-frame review. `studio/qc.py` caught 17 of 22
-  known timing faults; know its blind spots (a whip pan, slow fades, end dissolves, a snap at a clip's first frame).
-- Grade only toward the neighbours, and check saturation against the approved take. A rise of more than about 25% is
-  a stop.
+- Check the finished file, not only the clips: frame count, loudness, the dropped-frame scan, a glitch scan inside
+  every clip and at every join, and a frame-by-frame review; the bars are in `13-automated-eval.md`, "Bars".
+  `studio/qc.py` caught 17 of 22 known timing faults; know its blind spots (a whip pan, slow fades, end dissolves, a
+  snap at a clip's first frame).
+- Know which grade you mean: the **look line** (in the key-frame prompt; changing it redraws the frame), the **shot
+  grade** (`production.json grade`, a free per-shot CDL) or the **site grade** (the Shot page sliders, which write the
+  shot grade). Grade toward the neighbours, and check the look against the approved take (13, Bars).
 - Save every cut to the store under the film's slug and verify the download. A slug bug lost v16's cut without a
   word.
 
@@ -28,7 +30,7 @@
 | Measured narration (`voice/`), its pause points | Picture parts in `work/<slug>/` and the joined picture |
 | Accepted clips `clips/<ID>.mp4` (mended and restored; see `07`) | `work/<slug>/out/<slug>.mp4`: picture + mix, AAC 256k, faststart |
 | The mix (`mix/mix.wav`, see the sound files) | A size-limited copy (`--deliver MIB`) when a platform caps the file |
-| Grades per shot (an ASC CDL: slope, offset, power, sat) | A contact sheet of the film (`--sheet`) |
+| Shot grades (`production.json grade`: an ASC CDL per shot: slope, offset, power, sat) | A contact sheet of the film (`--sheet`) |
 | Fonts (Noto Serif SC, EB Garamond Medium, Ma Shan Zheng) | A subtitle file exported from the same timeline |
 
 ## Method
@@ -37,7 +39,7 @@
    from the nominal `dur` in `film.py` and stretch where a line needs room.
 2. **Read the timeline** before rendering: the list of transitions, where each card, act mark and subtitle falls, and
    any shot whose `head`/`tail` runs past the clip's usable part (`usable_until` in the clip verdict).
-3. **Match the grade** of changed shots to their neighbours (`grade_match.py`), then check saturation against the
+3. **Match the shot grade** of changed shots to their neighbours (`grade_match.py`), then check the look against the
    approved take (see Grade).
 4. **Render the joins you changed** first, as short sections: `python -m studio.edit <film> --range 390 400`. Look at
    them frame by frame.
@@ -62,8 +64,9 @@ title, 1 poem, 1 credits, 1 end), 55 effects, 45 ambience beds, 12 music cues, c
 692.21 s.
 
 **Shot fields:** `id`, `act`, `start`, `dur`, `trans`, `xfade`, `head`, `tail`, `fade`, `out_fade`; optional
-`grade`, `clip_in` (frames skipped at the clip's start), `flip` (mirror, to keep screen direction), `sub_top` (put
-the subtitle at the top when the action is at the bottom), `cut_on_pause` (cut on the narrator's pause; D06).
+`grade` (the shot grade, from `production.json`; see Grade), `clip_in` (frames skipped at the clip's start), `flip`
+(mirror, to keep screen direction), `sub_top` (put the subtitle at the top when the action is at the bottom),
+`cut_on_pause` (cut on the narrator's pause; D06).
 
 **Transitions** (`studio/timeline.py`):
 
@@ -142,19 +145,43 @@ same colour. It replaced the dissolves that made ghost faces (P08 → TITLE) and
 
 ## Grade
 
-- `studio/edit.py` applies each shot's ASC CDL (slope, offset, power) as frames are read, then saturation around
-  Rec.709 luma.
-- `grade_match.py` pulls each listed shot halfway (K = 0.5) toward the mean of its neighbours, with slope clamped to
-  [0.8, 1.25] and saturation to [0.8, 1.2]. Round 6 matched 15 shots; round 7 ran `grade_match_r7.py` again after
-  the restore (P08 to P06's light, among others).
+"Grade" means three things in this studio. Say which one you mean.
+
+| Name | Where it lives | What it does | Cost |
+|---|---|---|---|
+| **Look line** | `film.py`: `S(..., grade="cold_gold")`; `stills.py` looks the name up in `GRADES` or the film's `GRADE_LINES` | Words about colour and light sent with the key-frame prompt | Changing it redraws the key frame (and so the clip) |
+| **Shot grade** | `work/<slug>/production.json` `grade`: `{shot: {slope, offset, power, sat}}`, an ASC CDL | `studio.timeline` puts it on the shot; `studio.edit` applies slope, offset and power per channel as frames are read, then saturation about Rec. 709 luma | Free: a re-render of the parts it touches |
+| **Site grade** | Site edits: the Shot page's Grade panel (`studio/ui/src/work/Grade.tsx`): exposure, warmth (−3 to +3), tint, midtones, blacks, sat, "Match to" | A front end on the shot grade: `studio/webapp/apply.py` writes the result into the same `production.json grade`. When a script and the site both set a shot, the later write wins | Free |
+
+The shot grade has two uses:
+
+- **Match a shot to its neighbours.** `grade_match.py` pulls each listed shot halfway (K = 0.5) toward the mean of its
+  neighbours, with slope clamped to [0.8, 1.25] and saturation to [0.8, 1.2]. Round 6 matched 15 shots; round 7 ran
+  `grade_match_r7.py` again after the restore (P08 to P06's light, among others).
+- **A creative change on one shot**, such as "make this shot a little warmer". No owner asked for one in Tianmu; the
+  worked example below uses P08's real grade to show the numbers.
+
+**Worked example: one shot warmer.** P08's grade in v20 (from the match toward P06) is slope [0.9933, 0.9409,
+0.8575], offset 0, power 1, sat 1.0392. The site's warmth slider reads (r − b) / (r + b) × 10 from the slope, so
+this is warmth ≈ +0.7. Setting warmth w on the site gives slope [k(1 + w/10), k(1 + tint/10), k(1 − w/10)], with
+k = 2^exposure. On an ungraded shot, +0.5 is slope [1.05, 1.00, 0.95] and +1 is [1.10, 1.00, 0.90]. By hand:
+
+1. Keep the old copy (`production.rNpre.json`), as for any file you change.
+2. Render the shot as it is: `python -m studio.edit <film> --range <start> <end> --name <ID>_before`. For P08 the
+   range is 70.46 to 79.25 s (`timeline.json` start and dur). The file lands in `out/<name>.mp4`.
+3. Set the shot's `grade` in `production.json` (or move the site's warmth slider, which writes the same field).
+4. Rebuild the timeline (`python -m studio.timeline <film>`) and render the same range with `--name <ID>_warm1`.
+5. On the same frame of both renders, compare the R/B ratio (it should move the way you meant) and the
+   look-regression measures in `13-automated-eval.md`, "Bars". Warming raises saturation too; if it climbs past the
+   bar, lower `sat` a little.
+6. Show the owner two strengths side by side (for example +0.5 and +1) on the same frame.
+
 - **Oversaturation is the common failure.** “Color is too saturated, and the scenes are not as aesthetically
   pleasing. Can we compare the version before the fix vs. the original version (before we initiate the auditing) +
   just swap in Li Bai's face?” [O131] [OWN-240]. Measured: saturation 69–106 against the original's 32–61, from a new
-  `celestial` grade line in the key-frame prompts plus GPT Image's own colour. Again for D01: “It's so ornated and
-  saturated.” [O187] [OWN-273].
-- **Check:** per shot, the mean and 95th-percentile HSV saturation and the luminance, against the approved take and
-  the film's look reference. More than about 25% up: stop and show the owner side by side. (The 25% line is a
-  suggestion; only the 32–61 → 69–106 jump was tested.)
+  `celestial` look line in the key-frame prompts plus GPT Image's own colour. That was the look line, not a shot
+  grade. Again for D01: “It's so ornated and saturated.” [O187] [OWN-273].
+- **Check:** the look-regression check in `13-automated-eval.md`, "Bars". It was not run in Tianmu.
 - **Caution in v20:** D01, E04 and E05 carry `sat 1.2`, the clamp's limit, and D01 is the shot the owner called
   saturated. Whether this is visible is unclear; compare v19 D01 with round 5's D01 (p86) on the saturation measure.
 
@@ -169,7 +196,7 @@ same colour. It replaced the dissolves that made ghost faces (P08 → TITLE) and
   verdict may limit it (`usable_until`): the timeline must not reach past that.
 - Trim to end a shot before something goes wrong in it: D09 ends at 6.0 s, before the cup leaves the frame; E05 was
   to end at frame 13021, before a modern radio mast appeared (it was retaken instead).
-- Skip a clip's settling frames with `clip_in` (C04 1, E06 1, D02 6) or enter on an event (C10 51).
+- Skip a clip's settling frames with `clip_in` (v20: E06 1, D02 6; C04 1 in v16–v17) or enter on an event (C10 51).
 - Trimming cannot remove a fault in the used part. A replay, a hidden dissolve or a wrong prop needs a retake.
 
 ## Render settings
@@ -206,14 +233,14 @@ The first try overflowed the page with one long row; the row was split in two.
 |---|---|---|---|
 | Frame count | `ffprobe -count_frames` against the timeline's `duration × 24` | Equal | v17 16,667; v19 16,613 |
 | Full decode | `ffmpeg -v error -i cut.mp4 -f null -` | No errors | Run on each of the first films' delivered files |
-| Loudness | integrated LUFS, LRA, true peak of the mix and each stem | −16 ±1 LUFS, peak ≤ −1 dBFS | v20 −16.1 LUFS, LRA 9.8, peak −1.7; stems vo −28.3, music −34.2, ambience −37.6, effects −39.1 |
+| Loudness | integrated LUFS, LRA, true peak of the mix and each stem (`studio/mix.py` `lufs()`) | 13, Bars | v20 −16.1 LUFS, LRA 9.8, peak −1.7; stems vo −28.3, music −34.2, ambience −37.6, effects −39.1 |
 | Dropped frames | `judder.py` and `mend_verify.py` on the cut's shots | No visible double step | See `07` |
 | Glitches inside clips and at joins | `frames.py` (every frame: difference, histogram, flow, luminance, saturation, hash, faces; 513 s for the film), `flags.py` (hidden cuts, bursts, repeats), `qc.py` replay rule across cuts | Every flag checked by eye | `flags.py` found hidden cuts in B06 @5620, C01 @7344, F01 @13838, E02 @12054–55, F07 @15617–21; C08 @8847 was lightning; a repeat E07 = E06 (13418 ≈ 13106) |
-| Every frame by eye | Contact sheets 8×6 of every frame (`sheets.sh`), shot-group reviewers plus one continuity reviewer | No blockers | 340–360 sheets per audit; the `-frames:v` bug made one sheet per frame until fixed with `-t` |
+| Every frame by eye | Contact sheets 8×6 of every frame (`sheets.sh`), shot-group reviewers plus one continuity reviewer | The audit pass bars in 13, Bars | 340–360 sheets per audit; the `-frames:v` bug made one sheet per frame until fixed with `-t` |
 | Changed shots in place | A sheet of every changed shot as it plays in the cut | Each fix visible | `cutcheck/changed_shots_in_cut.jpg` (24 shots) |
 | Lip sync in the cut | Mouth curve against the voice stem | See `09` | P07 0.463 at −3 frames; P08 0.239 at −8 |
 | Event timing | Brightness curve at a timed event | Effect within a frame or two | C10: cut at 394.25 s, brightening from 394.417 s, boom at 394.458 s |
-| Saturation | Per shot, against the approved take | ≤ +25% | Not run in Tianmu (the gap) |
+| Look regression | Per shot, against the approved take | 13, Bars | Not run in Tianmu (the gap) |
 
 **How good the automatic glitch checks were.** `studio/qc.py` found 17 of 22 timing faults the reviewers had found
 in the delivered v13/v14 clips (18 of 22 counting E01's replay). Hits: A06, A07, B02, B06, C01, C02, C05, C09, D01,
@@ -313,9 +340,10 @@ In v19 every shot after P08 sits one frame earlier than in v18.
 - Code in the cinema repo: `studio/timeline.py` (transitions, text timing, credits), `studio/edit.py` (conform,
   grade, grain, parts, `--deliver`, `--sheet`), `studio/titles.py`, `studio/qc.py`, `studio/store.py`
   (`film_slug()`, keep-list).
-- Session scripts: `grade_match.py`, `grade_match_r7.py`, `mendline.py`, `judder.py` in
-  `store://experiments/tianmu_retake_review@5/rounds_5_7/scripts/`; the audit tools `frames.py`, `flags.py`,
-  `check2.py`, `lineup.py` in `rounds_5_7/audit3/`.
+- Session scripts (`grade_match.py`, `grade_match_r7.py`, `mendline.py`, `judder.py`, and the audit tools
+  `frames.py`, `flags.py`, `lineup.py`): `14-pipeline-architecture.md`, "Helper scripts".
+- The site grade: `studio/ui/src/work/Grade.tsx`, `studio/ui/src/cdl.ts` (`fromSimple`, `toSimple`),
+  `studio/webapp/apply.py`.
 - Final-cut checks: `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_fix/cutcheck/`
   (`changed_shots_in_cut.jpg`, `c10_yavg.txt`, `lipscore_cut.log`).
 - Timeline and notes: `store://experiments/tianmu_full_gpt-image-2.6@20/timeline.json`,

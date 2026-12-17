@@ -7,7 +7,7 @@
 - Put the continuity bible into the prompt as words: the lead's identity text, his headwear for that scene, props and period rules. Pass his reference sheet as an image. Never rely on the model to remember.
 - Review every frame before any clip is made. Look side by side with the old take and zoom on faces and heads. Use subagent reviewers with a fixed brief whose verdicts are pass, minor or retake. Then show the owner a page where they can flip between before and after.
 - If the picture is right and one thing is wrong, **edit** it (`RETOUCH`: "The same film frame… One correction:"). If the composition, scale or light is wrong, **regenerate**. Never change what the note did not ask about.
-- Measure colour as well as face. Tianmu's grade rewrite raised dream-frame saturation 1.8× (to 69–106 from 32–61), and nothing caught it. Compare mean saturation with the approved take, and stop on a big rise.
+- Measure colour as well as face. Tianmu's look-line rewrite raised dream-frame saturation 1.8× (to 69–106 from 32–61), and nothing caught it. Compare with the approved take; the identity and look-regression bars are in `13-automated-eval.md`, "Bars".
 
 ## Inputs and outputs
 
@@ -24,7 +24,7 @@
 2. **Write each shot's scene.** Name only what is in the frame: subjects, setting, light, lens. Describe props by material and shape, and name the period (see `03-research-and-ground-truth.md`).
 3. **Add the identity and the look for the lead.** Set `libai=True`, the right `sheet` and a `ref_lead` if he is not the obvious face (see `05-characters-and-identity.md`).
 4. **Test a new lead on the five worst frames first.** Run the rest only when those come back clean. Tianmu round v2 tested A05, A07, B02, C05 and E06.
-5. **Make the frames through the studio** so the journal records every take. Run `drive.sh <set> <N> films/<slug> image:...`, which runs `produce run --max-new-jobs N` every 20 s until nothing is open. Set both budget caps (`budgets.fal_usd` and `budget_usd`), since both are enforced.
+5. **Make the frames through the studio** so the journal records every take. Tianmu ran a session script, `drive.sh`, that repeats `produce run --max-new-jobs N` every 20 s until nothing is open (how to run it: `14-pipeline-architecture.md`, "Helper scripts"). Set both budget caps (`budgets.fal_usd` and `budget_usd`), since both are enforced.
 6. **Review** (see "Checks"). Write each verdict down with its evidence.
 7. **Fix by the smallest step.**
    - Revert to an earlier prompt (the old take comes back free from the cache).
@@ -41,7 +41,7 @@
 | Part | Base studio text | Tianmu retake override |
 |---|---|---|
 | Lead | "Cinematic film still from a live-action historical epic set in Tang dynasty China, photorealistic." | `STILL_LEAD`: "Photorealistic film still from a live-action period film set in Tang dynasty China, shot on location. The frame shows only what is described here." |
-| Grade | 17 `GRADES`, e.g. celestial "Radiant gold, pearl white and soft rainbow light, luminous haze, heavenly and vast."; vermilion "Blazing vermilion and gold sunrise, strong backlight and long rays." | `GRADE_LINES`, e.g. court_plain, epic_gold and vermilion: "Warm natural sunrise light… true-to-life saturation; one sun only, no lens flare." |
+| Grade (the look line; see `11-edit-and-finishing.md`, "Grade") | 17 `GRADES`, e.g. celestial "Radiant gold, pearl white and soft rainbow light, luminous haze, heavenly and vast."; vermilion "Blazing vermilion and gold sunrise, strong backlight and long rays." | `GRADE_LINES`, e.g. court_plain, epic_gold and vermilion: "Warm natural sunrise light… true-to-life saturation; one sun only, no lens flare." |
 | Tail | "Shot on ARRI Alexa 65 with anamorphic lenses, natural film colour, realistic textures, fine film grain, highly detailed. No text, no watermark." | `STILL_TAIL`: "…natural film colour, fine film grain. It must look like a real photograph: real actors with natural skin texture, real materials, true-to-life light and colour, natural imperfections; not CGI, a digital painting, an illustration, anime or an AI-smooth look. No text, no watermark." |
 
 The lead's identity sits between the lead and the scene. With a sheet passed it is `REF_LEAD` ("The man in this scene is the same man as in the reference image, with the same face, hair, beard and robe.") or the shot's own `ref_lead`.
@@ -74,10 +74,10 @@ The lead's identity sits between the lead and the scene. With a sheet passed it 
 ## The continuity bible in the prompt
 
 Write the bible's facts into each prompt as words, scene by scene:
-- **The lead:** the `LIBAI` text, with the headwear for that scene. Real world: "black soft gauze futou with two long soft tails". Dream: "bareheaded with his black hair in a topknot held by a wooden hairpin".
+- **The lead:** the `LIBAI` text, with the headwear for that scene. Real world: "black soft gauze futou with two long soft tails". Dream: "bareheaded with his black hair in a topknot held by a wooden hairpin" (the dream sheet's full change text is in `05-characters-and-identity.md`; which shots wear which look is in `03-research-and-ground-truth.md`, "Looks by shot (the on/off table)").
 - **Props:** a sword at the LEFT hip on the road; no tablet; "small round shallow celadon ceramic bowl".
 - **The look:** "One sun, one moon"; "Small figures are kept few and large enough to be drawn properly, or shown as soft silhouettes behind blinds, gauze or mist"; Tang dress and buildings, no Ming/Qing details; no plate glass.
-- **Continuity clauses** carried across a run of shots. Round 7's `ONE_TOOTH` clause for B09, B10 and C01 begins: "On both feet his wooden climbing clogs now have only one tooth: a single crosswise wooden tooth under the heel; the front tooth under the ball of the foot is gone…". Round 7's `FACE` clause is in `05-characters-and-identity.md`.
+- **Continuity clauses** carried across a run of shots. Round 7's `ONE_TOOTH` clause, in full (`r7_notes_patch.py`; added to the retouches of B09, B10 and C01): "On both feet his wooden climbing clogs now have only one tooth: a single crosswise wooden tooth under the heel; the front tooth under the ball of the foot is gone, so the front half of each wooden sole has nothing under it and sits low and flat, the toe end nearly touching the ground, while the heel stands raised on its one tooth. The same white cloth socks and black cloth straps." Round 7's `FACE` clause is in `05-characters-and-identity.md`.
 - **Words to keep out:** the banned mood words, and any word that contradicts the sheet ("lean").
 
 ## Review rounds in Tianmu
@@ -139,12 +139,12 @@ This applied the dress rule (`03-research-and-ground-truth.md`):
 - **Round 6:**
   - New frames for P06 (a futou on every man), B08, B10, C04, C08, C10, D01, E02 and F01, plus a one-man edit in D04. End frames (`pose2`) were made for six shots; B08b and C04b were each redone once.
   - Key frames and end frames together cost $1.70.
-  - All were accepted by eye. Face scores were B10 0.64, C04 0.73, C08 0.58, D01 0.76, F01 0.61 and E02 0.33 (E02 is seen from behind).
+  - All were accepted by eye. Face scores against the mean face of the nine best shots (where good shots score 0.84–0.90) were B10 0.64, C04 0.73, C08 0.58, D01 0.76, F01 0.61 and E02 0.33 (E02 is seen from behind); against the sheets they were 0.73, 0.63, 0.55, 0.74, 0.74 and 0.42. The bars use the sheets (`13-automated-eval.md`, "Bars").
 - **Round 7,** after the owner's round 7 notes (O167–O201, listed in `notes/owner_notes_r7.md`):
   - Wave 1: 16 frames (about $1.20): B09, B10, C01, P04, P07, C03, C07, C08, C09, D01, F03, B03–B05 and P02.
   - Wave 2: P06, F01, C03b, C08b and C10.
   - Wave 3: C10b and F01b.
-  - About $0.068 a frame; the journal shows $1.63 for round 7's key frames.
+  - $0.068 a frame, or $0.076 for a retouch that carried the sheet (C01, C09, D01, F03); the journal shows $1.63 for round 7's key frames.
   - E01's new frame was dropped (see "Over-saturation").
 
 ## Edit or regenerate
@@ -154,7 +154,7 @@ This applied the dress rule (`03-research-and-ground-truth.md`):
 | The picture is right; one detail is wrong (a prop, the hair, a lion, a hat) | Retouch: `FIX_LEAD` + one correction; pass the sheet if a face is involved (`fix_sheet`) | C10's lions; 17 topknot retouches; the P07 Han face; `FACE` on C01, D01, F03 |
 | The owner liked an earlier take | Revert the prompt; the cached take comes back free | P01 (v7), B04 (v8), C10 (v12) |
 | Composition, scale, light or the wrong set | Regenerate with a changed prompt; give neighbouring frames as references if they share the place | C09 (scale), P06 redrawn from P07 and P08 [O190], P02's extras [O195] |
-| Every clip model fails on one detail | Edit the key still so that detail is not asked for | D02's side falls; C04's beard |
+| Every clip model fails on one detail | Edit the key still so that detail is not asked for | D02's side falls; C04's beard (round 4) |
 | A dream frame needs the new face | Whole-frame edit with the sheet, then resize and sharpen | D01, D03, D09 (`05-characters-and-identity.md`) |
 | An edit won't move an object | Try the other model's edit with plainer wording | F06's sword: GPT failed, NB3 moved it |
 
@@ -163,7 +163,7 @@ This applied the dress rule (`03-research-and-ground-truth.md`):
 - Claude offered options; the owner chose **"Edit side falls (Recommended)"**, quoted at about $7. This answer was given to a question and is not in the owner's message log.
 - A GPT Image 2.6 edit of the original frame turned the side falls into cloud spilling over the terrace edges. The palace, sun, moon, rainbow and central fall were kept. Detail measured 9.49 against 9.76 before; colour was unchanged.
 - The new clip (r10) was used, from `clip_in 6`.
-- C04 had the same fix: the still was edited so his beard hangs straight in still air (r9 used).
+- C04 had the same fix in round 4: the still was edited so his beard hangs straight in still air (take r9, in v16–v17). Round 6 replaced it with a new key frame and a Seedance first–last clip (v18–v20; see `issues/identity-and-faces.md`).
 - The ladder: retake on Omni → switch to Seedance → edit the key still.
 
 <!-- media: id=d02-sidefalls kind=stills shot=D02 before="store://experiments/tianmu_full_gpt-image-2.6@20/media/journal/handoffs/stills/D02_before.png" after="store://experiments/tianmu_full_gpt-image-2.6@20/media/journal/handoffs/stills/D02_final.png" labels="Before the edit|After the edit" caption="D02: frozen side falls edited into spilling cloud" -->
@@ -175,7 +175,7 @@ This applied the dress rule (`03-research-and-ground-truth.md`):
 
 - **What happened:**
   - The owner asked to open up the dream: “感觉仙境这一章可以稍微放开一些，可以更加瑰丽雄奇，有想象力一些。跟之前那个版本中和一下。” [O126].
-  - Claude rewrote the celestial grade as “Clear early-morning light high above a sea of cloud: a low golden sun from the left… rich, dark azure… rich, deep but true-to-life colour… no glow, bloom or milky haze.” The words "rich" and "deep" pushed every dream frame.
+  - Claude rewrote the celestial look line (the grade words in the prompt) as “Clear early-morning light high above a sea of cloud: a low golden sun from the left… rich, dark azure… rich, deep but true-to-life colour… no glow, bloom or milky haze.” The words "rich" and "deep" pushed every dream frame.
   - The owner: “Color is too saturated, and the scenes are not as aesthetically pleasing.” [O131] [OWN-240], and “As I said, the other chapters are mostly good.” [O135].
 - **Measured afterwards:** mean HSV saturation, original → after the rewrite.
 
@@ -188,9 +188,7 @@ This applied the dress rule (`03-research-and-ground-truth.md`):
 - **It came back twice.**
   - The round 6 D01 [O187].
   - In round 7, a new E01 frame with feathered capes and a deep blue sky. The owner: “Why are you modifying the 仙境scene? Existing one is very good.” [O199] [OWN-285]. It was dropped; E01 starts on D09's last frame instead.
-- **Grade matching between neighbours:**
-  - Round 6's `grade_match.py` pulled 15 shots halfway toward their neighbours' mean, as an ASC CDL per shot (K = 0.5; slope clamped to 0.8–1.25, saturation to 0.8–1.2).
-  - Round 7 used `grade_match_r7.py`.
+- **Grade matching between neighbours** is a different grade: the shot grade, applied in the edit, which leaves the frame alone. Round 6's `grade_match.py` matched 15 shots and round 7 ran `grade_match_r7.py`; the method and the three meanings of "grade" are in `11-edit-and-finishing.md`, "Grade".
 
 <!-- media: id=o131-saturated kind=owner-picture file=p58_24e7d96244f0.webp caption="O131: the dream frames after the grade rewrite, too saturated" -->
 *Media:* [the owner's picture p58](media/owner/p58_24e7d96244f0.webp) — O131: the dream frames after the grade rewrite, too saturated <!-- media-links -->
@@ -228,15 +226,15 @@ This applied the dress rule (`03-research-and-ground-truth.md`):
 - Subagent reviewers with the KF_BRIEF, whose verdicts are pass, minor or retake.
 
 **Automatic:**
-- `idstill.py`, the SFace face match, is the only automatic key-frame check that existed (thresholds in `05-characters-and-identity.md`).
-- There is no saturation, look or lookalike check. Add these:
+- `idstill.py`, the SFace face match, is the only automatic key-frame check that existed (its bar is in `13-automated-eval.md`, "Bars").
+- There is no saturation, look or lookalike check. Add these (every number is in 13, Bars):
 
 | Check | How | Threshold |
 |---|---|---|
-| Colour drift | Mean and 95th-percentile HSV saturation of the new frame vs the approved take of the same shot | Stop and show side by side if either rises more than about 25 %. The threshold is untested; Tianmu's rise was +80 % on average |
+| Colour drift | The look-regression check: the new frame vs the approved take of the same shot | 13, Bars (Tianmu's rise was about +80 %) |
 | Sharpness | Laplacian variance vs the approved take | Flag a drop (an edit took D01 from 117 to 69) |
-| Lead identity | `idstill.py` | ≥ 0.70 pass; 0.50–0.70 review; < 0.50 retake |
-| Lookalikes | SFace of every other face vs the sheet | Any ≥ 0.36: retake |
+| Lead identity | `idstill.py` | 13, Bars |
+| Lookalikes | SFace of every other face vs the sheet | 13, Bars |
 | Unasked change | Pixel difference outside the edited region, for a retouch | A whole-frame change (MAD about 10–13) means the edit redrew everything; check colour and sharpness |
 
 ## What went wrong in Tianmu, and the fix
@@ -256,7 +254,7 @@ This applied the dress rule (`03-research-and-ground-truth.md`):
 ## Cost and time
 
 - **Prices:**
-  - GPT Image 2.6 (`fal:gpt-image-2.6`): $0.06 a frame plus $0.008 per reference image, so about $0.068 with one sheet.
+  - GPT Image 2.6 (`fal:gpt-image-2.6`): $0.06 a frame plus $0.008 per reference image, as the journal booked it (the studio's estimate, not a provider invoice): $0.06 with none (43 requests), $0.068 with one, which includes a plain retouch (126), $0.076 with two, which includes a retouch that carries the sheet (`fix_sheet`; 31), and $0.084 with three (P06, 1).
   - Nano Banana 3 (`gemini:gemini-nano-banana-3`): about $0.04–0.05.
 - **Phase 3** (12 GPT and 3 NB3 rounds, about 2.5 hours on 14 Dec): about $13 across both models' sets and retakes.
 - **The retake:** 60 frames for $4.11 (16 Dec, about 10:10–10:23). The topknot round cost about $10 on fal and about $2 on Gemini. Round 6 frames and end frames cost $1.70. Round 7 frames cost $1.63.
@@ -265,11 +263,11 @@ This applied the dress rule (`03-research-and-ground-truth.md`):
 
 ## Pointers
 
-- The repository: `studio/stills.py` (`LEAD`, `TAIL`, `GRADES`, `FIX_LEAD`, `POSE_LEAD`, `EDIT_LEAD`, `POSE_TAIL`, `SHEET_LEAD`, `SHEET_TAIL`, `look(film)`), `python -m studio.stills accept`, `drive.sh`.
+- The repository: `studio/stills.py` (`LEAD`, `TAIL`, `GRADES`, `FIX_LEAD`, `POSE_LEAD`, `EDIT_LEAD`, `POSE_TAIL`, `SHEET_LEAD`, `SHEET_TAIL`, `look(film)`), `python -m studio.stills accept`. `drive.sh` is a session script (14, "Helper scripts").
 - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/frame_prompts.json`: 81 entries (`image:<ID>`, `_fix` retouches, `REF_libai`, `REF_libai_dream`). Each holds the exact prompt, references, `settings.aspect_ratio`, `how` ("made by the studio" or "imported (made outside the studio, see CHANGES.md)"), the provider job, the file, its sha256 and the v14 prompt. For example, D01 is imported, with `image:REF_libai_dream` as its reference.
 - `store://experiments/tianmu_full_gpt-image-2.6@20/notes/film_patch/retake.json`: `STILL_LEAD`, `STILL_TAIL`, `GRADE_LINES`, `RETOUCH`.
 - `store://experiments/tianmu_full_gpt-image-2.6@15/`: `key_frames.jpg`, `reference_sheets.jpg`, and the v15 frames.
 - Phase-3 history: `experiments/tianmu_full_gpt-image-2.6` versions 1–12 and `experiments/tianmu_full_nano-banana-3` versions 1–5. Each has `notes/CHANGES.md` (before and now prompts with a word diff), `prompts.json`, `prompt_patch.json` and `changes.jpg`.
-- `store://experiments/tianmu_retake_review@5/`: `comparisons/` (the dream edits and regenerations, saturation and sharpness pairs), `audit/`, `r7_fix/`.
-- Scripts in the review record: `make_patch.py`, `studiox.py`, `kf_inputs.py`, `regen.py`, `dream_versions.py`, `grade_match.py`, `detail_scan.py`, `r7_notes_patch.py`.
+- `store://experiments/tianmu_retake_review@5/comparisons/` (the dream edits and regenerations, saturation and sharpness pairs) and `…@5/rounds_5_7/fs/r7_fix/` (`detail_scan.json`, the final-cut checks). Audit 1 is only in `…@1/audit/`.
+- Scripts (`kf_inputs.py`, `regen.py`, `dream_versions.py`, `grade_match.py`, `detail_scan.py`, `r7_notes_patch.py` and the rest), with how to run them: `14-pipeline-architecture.md`, "Helper scripts".
 - Commits: `779f645` (rounds rebuilt and saved), `6f47abe`, `d7cc9f7`, `61fef75`.

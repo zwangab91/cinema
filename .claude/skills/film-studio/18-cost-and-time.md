@@ -9,10 +9,13 @@
   14 Dec, and about $361 for the 16 Dec retake (key frames plus seven fix rounds).
 - Video is almost all of it. In the 16 Dec journal, clips were $354.8 of $374.86: Seedance $261.8 (34 + 1 + 8
   requests), Omni $93.0 (115 requests). Stills were $13.6 for 202 requests; the whole score $6.40.
-- A second film on the final stack, with the lessons applied, should cost about **$190–220 to a first complete cut**,
-  plus about $60–70 per round of owner notes (estimate; see the last section).
-- Ask once for a total and a cap; then keep per-unit budgets with headroom and report spend in every round log. The
-  owner's standing approval [O124] made money no longer the limit; time, memory and the one-hour storage token were.
+- A second film on the final stack, with the lessons applied, should cost about **$190–220 to a first complete cut**
+  (about $3 a shot), plus about $60–70 per round of owner notes (estimates; the last section also prices other
+  lengths).
+- Money is approved twice: a total and a cap on day 1, then a yes on the priced plan before the first paid request
+  ("Caps and approvals"). Keep per-unit budgets with headroom and report spend in every round log and round report
+  (`12-review-loop.md`, "The round report"). The owner's standing approval [O124] made money no longer the limit;
+  time, memory and the one-hour storage token were.
 - A first complete cut takes about one working day on the API path; Tianmu's retake day ran 10:05 → 23:55 UTC, with
   about 2.5 h lost waiting for a storage token and many memory kills.
 
@@ -20,11 +23,11 @@
 
 | Source | Covers | Notes |
 |---|---|---|
-| `compare/**/journal/spend.json`, summed by `own/compare/spend.py` (de-duplicated by attempt id) | 13 Dec comparison | Saved in `store://experiments/tianmu_compare_*@1/` |
+| `compare/**/journal/spend.json`, summed by `spend.py` (de-duplicated by attempt id; saved as `store://experiments/tianmu_compare_overview@1/tools/compare/spend.<hash8>.py`) | 13 Dec comparison | Saved in `store://experiments/tianmu_compare_*@1/` |
 | Version notes `notes/CHANGES.md` of `tianmu_full_gpt-image-2.6@1–14` and `tianmu_full_nano-banana-3@1–5` | 14 Dec key-frame rounds and full films | Per round: frames changed / made / cost |
 | `store://experiments/tianmu_full_gpt-image-2.6@20/journal/{attempts,spend,accepted}.json` | 16 Dec retake only (first request 10:07, last 21:35) | 443 requests, $374.86. 442 rows are `price_is_estimate: true`; the one `confirmed` row is $0 |
 | `notes/ROUNDS.md` and `decisions.md` (same version) | Round spend, including charges made outside the journal | Lip-sync comparison, restore, upscaler test |
-| Phase notes `p1`–`p6` (`/dev/shm/skill/extract/`) | Everything above, with times | — |
+| Phase notes `extract/p1`–`p6` in `store://experiments/film_studio_skill_sources` (latest version) | Everything above, with times | — |
 
 To rebuild the per-round table from a journal, bucket the spend rows by the attempt's `created_at`:
 
@@ -155,16 +158,21 @@ or the action is irreversible or outward-facing (sending, publishing, deleting, 
 | 16 Dec ≈16:05 | D02: edit the side falls (≈$7) | “Edit side falls (Recommended)” | — |
 | 16 Dec 20:13 | Round 7 fixes | Started without waiting for the “start now?” answer, citing [O124] | — |
 
-**Rules for money:**
+**Rules for money.** Two approvals, both before any paid request (a recommendation: Tianmu had no day-1 brief, and
+its money was asked for phase by phase, as the table shows):
 
-1. Ask one spending question with a total, options and a cap. After a standing approval like [O124], don't re-ask;
-   still price each round and report it in the round log.
-2. Set `production_approved: true` only after the owner approves the plan's cost.
-3. Keep budgets per unit (`gemini_usd`, `fal_usd`) and an overall `budget_usd`. Raise them together, or runs stall
+1. **Day 1, the budget (stage 0).** In the brief, ask one question with a total, a cap and what the cap covers, from
+   "What a second film should cost" below. Nothing is spent on this yes.
+2. **After the script, the plan.** Run `produce plan --items` and show its total against the day-1 budget. Set
+   `production_approved: true` only after the owner says yes to it. The plan's lengths are estimates until the voice
+   is measured; run it again then, and report any change.
+3. **Each round after that:** price it and report it in the round log; within the approved cap, don't re-ask.
+   Ask again before crossing the cap, unless the owner gave a standing approval like [O124].
+4. Keep budgets per unit (`gemini_usd`, `fal_usd`) and an overall `budget_usd`. Raise them together, or runs stall
    silently.
-4. A request is sent once: no automatic retries, no fallback to another model. An unknown outcome is settled with
+5. A request is sent once: no automatic retries, no fallback to another model. An unknown outcome is settled with
    `produce reconcile`, never re-sent.
-5. Reconcile with the providers' bills at the end of a film (`reconcile --charged`). Tianmu never did.
+6. Reconcile with the providers' bills at the end of a film (`reconcile --charged`). Tianmu never did.
 
 ## Time
 
@@ -212,7 +220,8 @@ or the action is irreversible or outward-facing (sending, publishing, deleting, 
 | Round 7 save | waited 21:12 → 23:35 for a token; saved 23:37; v20 verified 23:55 | 2 h 23 lost |
 
 **What cost time, in order:** waiting for the one-hour storage token (it expired at least four times on 16 Dec alone;
-`HOURS=12` in `scripts/setup_storage.sh` is the mitigation, unconfirmed for this project); memory kills of the mix,
+`HOURS=12` in `scripts/setup_storage.sh` is the mitigation, unconfirmed on this project: see 15, "Tokens and
+access"); memory kills of the mix,
 mend and grade steps (the 13.7 GB limit counts the RAM disk); the 2-hour background-task limit; reviewing a cut that
 was already superseded.
 
@@ -236,8 +245,28 @@ restore every clip). Same stack, about 62 shots, about 11.5 min.
 | **First complete cut** | **≈$190–220** | |
 | Each round of owner notes after that | ≈$60–70 | Tianmu rounds 6 and 7: $63.11 and ≈$68 |
 
-Ask for about $300 with a cap, and say what the cap covers. A comparison is needed only if the routes change
-(Tianmu's was $144.73).
+**The day-1 ask:** a total of about **$360** (the first cut plus two rounds of notes, the aim in 19's metrics) and a
+cap of about **$450** (a third round and the 1–3% above-list headroom). Say what each covers. A comparison of models
+is extra, and needed only if the routes change (Tianmu's was $144.73).
+
+### Pricing another length (estimate)
+
+Tianmu's text was 45 lines of verse (22 units, 285 characters). It became 62 shots and 692 s of film (11.5 min with
+the titles and cards): about 1.4 shots and 15 s of film per line, 10.5 s a shot, 5.4 shots a finished minute.
+Untested for prose; there, count the narration's sentences as lines.
+
+| Per shot, by route (Tianmu's unit prices) | Per shot |
+|---|---|
+| Key frames, sheets and fixes (GPT Image 2.6, $0.068 a frame) | ≈$0.16–0.24 |
+| Omni first pass ($0.81 a request) plus whole-prompt rewrites for ≈35% of shots | ≈$1.10 |
+| Seedance 720p for ≈1 shot in 4–5 ($5.70 a request, ≈1.3 takes each), averaged over all shots | ≈$1.40–1.80 |
+| Restore ($0.02/s × ≈11 s of clip) | ≈$0.22 |
+| **A shot, to the first cut** | **≈$2.90–3.40** |
+
+Add about $10–14 a film for the speaking shots, the voice and the score. A first cut then costs about **$16–18 a
+finished minute** plus that, and each round of notes about $5–6 a finished minute (Tianmu's $60–70 over 11.5 min,
+if notes grow with length). For example: 5 minutes ≈ 27 shots ≈ $90–105 to a first cut; 15 minutes ≈ 81 shots ≈
+$245–290. Gemini's review calls are left out of every figure here (unknown; see the table above).
 
 **Time to a first complete cut**: about one working day of wall clock on the API path, if the owner is on hand for key
 frames and the storage token lasts: key frames and their review 2–3 h; voice and score with gates ≈1 h; clips, reviews

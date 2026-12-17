@@ -12,8 +12,9 @@
   This is the owner's standing rule [O156].
 - **A version is an immutable snapshot.** Nothing is ever deleted or overwritten outside `renders/`; media are
   content-named. A wrong version cannot be patched: the next version carries the fix.
-- **Saving needs a one-hour token the owner mints.** Start a waiting saver at once when the token is dead, rehearse
-  big saves against the fake bucket, and tell the owner which version the studio shows.
+- **Saving needs a storage token the owner mints** (one hour; `HOURS=12` may give more, unconfirmed: "Tokens and
+  access"). Start a waiting saver at once when the token is dead, rehearse a new kind of save against the fake
+  bucket, and tell the owner which version the studio shows.
 - **Check what a save left out.** `save` lists every file it passes over; read that list and `show --files`. Two
   store bugs dropped files silently in Tianmu (the cut of v16; seven kinds of record in v16–v18).
 
@@ -22,36 +23,10 @@
 The owner [O156]: “REMEMBER AS A RULE that for any goal loop, you should be KEEP DETAILED RECORD OF EVERYTHING in
 every iteration to Google Cloud.”
 
-It is in the cinema repo's `CLAUDE.md` (commit `bf2e1e5`, 16 Dec 16:23). The section, word for word:
-
-> ## Goal loops: a detailed record of every iteration in Google Cloud
->
-> The owner's standing rule (quoted): "REMEMBER AS A RULE that for any goal loop, you should be KEEP DETAILED RECORD OF
-> EVERYTHING in every iteration to Google Cloud."
->
-> A goal loop is any repeated fix → check cycle (retakes and reviews, audit rounds, mix passes). At the end of every
-> iteration, before the next one starts:
->
-> 1. **Write the round log** in the work folder's `notes/` (for a film, `notes/ROUNDS.md`, with the decisions in
->    `notes/decisions.md`). Record:
->    - what each check found, and the evidence;
->    - what was fixed and how;
->    - who decided what, with the owner's words quoted;
->    - every verdict;
->    - what was spent;
->    - what is still open.
-> 2. **Keep the old copy of every file you change.** Before changing a file, save a copy named by round (for example
->    `fixes.rNpre.json`). Keep every run log.
-> 3. **Save a new version to the bucket** (`python -m studio.store save ...`; see `docs/STORAGE.md`). Save two things:
->    - The work folder: the journal (which holds every take, the rejected ones too), the notes and the renders.
->    - The companion review record: the verdicts with their evidence, the old copies, the scripts, the logs, and the
->      conversation record (owner's messages, replies and compaction summaries, with no tool output, addresses or keys).
-> 4. **Check it:** run `verify --download` on both versions. Then say in the round's report which version numbers were
->    saved.
->
-> Never let the container's RAM disk (`/dev/shm`) or the scratchpad be the only copy of anything a later round or a
-> later session would need. Run the secrets scan before every commit, and never put keys or personal addresses in a
-> saved record.
+It is in the cinema repo's `CLAUDE.md` (commit `bf2e1e5`, 16 Dec 16:23), which every session in the repo loads:
+at the end of every iteration of any goal loop, write the round log, keep the old copy of every changed file, save
+two versions (the work folder, and the companion review record with the conversation record), run
+`verify --download` on both, and name the version numbers in the round's report. "Method" below is how.
 
 The rule grew from earlier requests: “I also want our complete edit histories saved as previous separate versions in
 Google Cloud with proper folder structure and names, together with the rationale of the edits.” [O050]; “Don't forget
@@ -76,8 +51,8 @@ pull, verify), settings in `studio/store.json`, tests in `tests/test_store.py` a
 | Command (`python -m studio.store …`) | What it does |
 |---|---|
 | `plan films/<id> [--manifest FILE]` | What a save would hold and leave out. No bucket access needed |
-| `save films/<id> --what "…" [--render REL …]` | Save the work folder as the next version, if anything changed |
-| `save experiments/<id> --folder DIR --from films/<id>@N` | Save a plain folder (the review record) as an experiment's next version |
+| `save films/<id> --what "…" [--keep-renders] [--render REL …]` | Save the work folder as the next version, if anything changed |
+| `save experiments/<id> --folder DIR --what "…"` | Save a plain folder (the review record) as its next version |
 | `films [--area experiments]` | List films with their latest version |
 | `history films/<id>` | Every version: time, who, what |
 | `show films/<id>[@N] [--files]` | One version's record; `--files` lists every file and render |
@@ -86,9 +61,29 @@ pull, verify), settings in `studio/store.json`, tests in `tests/test_store.py` a
 | `readable films/<id>[@N]` | Write a version's records as plain files beside it, if missing |
 | `bucket` | The bucket's settings and contents; a check that access works |
 
-`save` also takes `--note`, `--by`, `--commit` (default HEAD), `--link`, `--session`, `--keep-renders`, `--force`
-(save even if nothing changed), `--dry-run` (read the bucket, write nothing), `--work`, `--film-dir` and `--folder`.
-Upload workers: `CINEMA_STORE_WORKERS` (default 6).
+`save` also takes `--note`, `--by` (default `$CINEMA_BY`, else "local"), `--commit` (default HEAD), `--link`,
+`--session`, `--force` (save even if nothing changed), `--dry-run` (read the bucket, write nothing), and `--work` /
+`--film-dir` (only when the folders are not at their defaults, `$CINEMA_WORK/<id>` and `films/<id>`). Upload
+workers: `CINEMA_STORE_WORKERS` (default 6).
+
+- **The new version number:** `save` prints `[store] saved <area>/<id>@N: <what>` and exits 0. It exits 3 with
+  "nothing new since version N" when nothing changed, and 2 on a store error (an expired token gives HTTP 401).
+  `history <area>/<id>` lists every version, the latest last.
+- **`--from REF@N`** matters only for a ref's first version: that version starts from another saved version, keeps
+  its unchanged files' objects and names it as its parent (Tianmu's 14 Dec experiments used `--from films/tianmu@2`).
+  Later saves ignore it. The review record never used it.
+
+**Names for a new film.** One slug per film: the folder `films/<slug>/` and `SLUG` in its `film.py`.
+
+| What | Ref |
+|---|---|
+| The film's work folder | `films/<slug>` |
+| Its companion review record (a plain folder) | `experiments/<slug>_review` |
+| A trial that is not the film (a model comparison, another model's whole film) | `experiments/<slug>_<trial>` |
+
+Tianmu's final film is `experiments/tianmu_full_gpt-image-2.6` only because it began on 14 Dec as one of two model
+trials and kept that id (`films/tianmu` holds the CPU prototype). Its id differs from its folders, so every save
+named `--work` and `--film-dir`.
 
 **Layout:**
 
@@ -127,41 +122,59 @@ service account could not delete or overwrite outside `renders/`.
 
 ## Method: what to save after every round
 
+**What counts as a round.** The rule covers any fix → check cycle (`CLAUDE.md`). So a change to the film that you
+make and check is a round and ends with the full record, even when one owner note caused it. Notes that arrive
+together are one round: Tianmu's round 7 worked the owner's notes O167–O195 and ended with one pair of saves (film
+v19, review v4). A change to the notes alone still got its own pair (v20 and review v5, the token decision). A note
+you only answer, changing nothing, goes into `owner_notes_rN.md` and is saved with the next round.
+
 1. **Back up before you change.** Copy each file under a new, unique, round-named name: `fixes.r7pre.json`,
    `production.r6paidpre.json`, `decisions.round7_token_pre.md`, `store.r7keeppre.py`. Never reuse a name. Write
    changes to a temp file and rename it, because a deduplicated file may be a hard link (rule 6).
 2. **Write the round log** in `notes/ROUNDS.md`: one section per round with what each check found and where the
    evidence is, the free fixes, the paid retakes with their prompts and cost, every verdict, the spend table, and
    "Still to do". Write decisions in `notes/decisions.md`, dated, marked "(director)" or "(my calls, within the
-   director's brief)", with the owner's words quoted.
+   director's brief)", with the owner's words quoted. Tianmu wrote the narrative by hand in `rounds_head.md` (with an
+   `rNpre` copy before each change) and built `ROUNDS.md` from it with `round_log.py`, which appends every clip
+   verdict per shot and round and the journal's spend by route (see 14, "Helper scripts"). Do the same, or write the
+   two tables by hand.
 3. **Keep every cut.** Save renders with `--keep-renders`, so each cut is content-named and kept.
 4. **Stage the companion review record** as a plain folder: verdicts with evidence (`eye/`, reviewers' `issues.json`,
    crops), every `*pre*` copy, every run log, the scripts as they are now, the briefs, comparison takes made outside
    the journal, and the conversation record (step 5). Add a `README.md` that says what each folder holds and what
    this version added.
-5. **Regenerate the conversation record** with `session_log.py`: `session_log.md` (owner's messages and replies),
-   `session_summaries.md` (every compaction summary; 63 by 16 Dec 16:24), `session_subagent_reports.md`. No tool
-   output; emails, keys and addresses scrubbed. Never upload the raw transcript (it holds the email address and
-   environment internals). Copy the owner's pasted pictures, leaving out any that show account details (34 of 39
-   went in; 5 were left out).
-6. **Scan for secrets** before uploading anything with text in it (see 17 for the pattern). Stop on any hit.
-7. **Rehearse a big or new kind of save** against the fake bucket: save, pull back, compare file by file
-   (`tests/gcs_fake.py`; Tianmu's rehearsals all ended with 0 differences, one at 2.77 GB).
-8. **Save both versions:**
+5. **Regenerate the conversation record** with `session_log.py` (see 14, "Helper scripts"): `session_log.md`
+   (owner's messages and replies), `session_summaries.md` (every compaction summary; 63 by 16 Dec 16:24),
+   `session_subagent_reports.md`. No tool output; emails, keys and addresses scrubbed. Never upload the raw
+   transcript (it holds the email address and environment internals). Copy the owner's pasted pictures, leaving out
+   any that show account details (34 of 39 went in; 5 were left out).
+6. **Scan the staged folder for secrets** with the record scan in 17 ("The secrets scan"). Stop on any hit.
+7. **Rehearse a new kind of save** against the fake bucket (`tests/gcs_fake.py`): save, pull back, compare file by
+   file. Tianmu rehearsed the first saves on 13 Dec (a new store, a bucket with no delete), each batch of versions on
+   14 Dec (28 saves) and the retake's first pair on 16 Dec (v15 and the new review record, 2.77 GB); all ended
+   with 0 differences. A routine round needs only `save … --dry-run` against the real bucket, which checks the token
+   and says what will upload (v18 and review v3: 209 files, 3.7 GB, and 5,098 files, 1.6 GB). Tianmu's save driver
+   (`retake_saves*.py fake|dry|real|verify`, see 14, "Helper scripts") did all four.
+8. **Save both versions** (add `--link "<review page>"`, `--by "Claude Code (cloud session)"` and
+   `--session <session id>` as Tianmu did):
 
    ```bash
-   python -m studio.store save experiments/<film-run> --work <work> --film-dir films/<id> --keep-renders \
-     --what "Round N: …" --note "Asked: … (owner, quoted)" --link "<review page>" \
-     --by "Claude Code (cloud session)" --commit HEAD --session <session id>
-   python -m studio.store save experiments/<review-record> --folder <review_save> --what "…" --link "…"
+   python -m studio.store save films/<slug> --keep-renders --what "Round N: <what changed>" --note "<the owner's words>"
+   python -m studio.store save experiments/<slug>_review --folder <review folder> --what "Round N: <what it adds>"
    ```
 
-9. **Verify both:** `python -m studio.store verify experiments/<film-run>@N --download` and the same for the review
-   record. Wait until each save has finished: a verify that runs during a save reports missing objects (v17's first
-   verify reported 10).
+9. **Verify both,** with the numbers each save printed:
+
+   ```bash
+   python -m studio.store verify films/<slug>@<N> --download
+   python -m studio.store verify experiments/<slug>_review@<M> --download
+   ```
+
+   Each should end "every object is in the bucket as recorded, byte for byte" and exit 0. Wait until each save has
+   finished: a verify that runs during a save reports missing objects (v17's first verify reported 10).
 10. **Read what the save skipped,** and check that the cut is listed (`show …@N --files`).
-11. **Report** the version numbers and the verify line, e.g. "VERIFY: 2 versions, 0 with problems". Add the rows to
-    `docs/STORAGE.md` (commit separately, after the secrets scan).
+11. **Report** both version numbers and the verify results in the round report (`12-review-loop.md`, "The round
+    report"). Add the rows to `docs/STORAGE.md` (commit separately, after the secrets scan).
 
 ## The two records
 
@@ -198,20 +211,22 @@ What each review version added:
 6. **Longer tokens:** `HOURS=12 bash <(curl …)` asks for 12 hours (Google's limit, 43,200 s), which needs the
    organization policy `constraints/iam.allowServiceAccountCredentialLifetimeExtension` to name the store's account.
    Otherwise the script shows Google's reason and prints a one-hour token. A newly named account can take about 15
-   minutes. Commit `ad9a5ce` (on main as `aa4f2f4`). **Unclear whether it works on this project:** it was tested only
-   against a stand-in gcloud, and a project with no organization above it usually cannot set the policy. The owner's
-   first `HOURS=12` run settles it.
+   minutes. Commit `ad9a5ce` (on main as `aa4f2f4`). **Unconfirmed on this project.** It was tested only against a
+   stand-in gcloud, and a project with no organization above it usually cannot set the policy. On 17 Dec Claude asked
+   for a token with `HOURS=12`; the owner refreshed it at 00:56 [S3], and the bucket refused it (401) at 03:41, under
+   three hours later. The script's output was not seen, so whether the long pass was refused is unknown. Ask for
+   `HOURS=12`, and plan for one hour: keep a waiting saver ready.
 7. **A token is needed only for a save.** When it is dead, start a waiting saver and keep working. Tianmu's
-   `save_when_token*.sh` probed every 30 s (up to 225 tries) by asking the bucket for the latest version number; when
-   the token worked it rebuilt the session record, scanned it for secrets (exit 5 on a hit), saved both versions and
-   verified them.
+   `save_when_token*.sh` (see 14, "Helper scripts") probed every 30 s (up to 225 tries) by asking the bucket for the
+   latest version number; when the token worked it rebuilt the session record, scanned it for secrets (exit 5 on a
+   hit), saved both versions and verified them.
 8. `request_credential` was refused twice with "session too long" [O151]; the owner then edited the network secret in
    the environment's settings by hand.
 
 Token expiries seen: 14 Dec before 09:40 and about 13:54; 15 Dec before 00:17; 16 Dec by 04:56 (no save in the
-morning's key-frame work), about 12:23, 16:23, 17:27 and 21:12. Refreshes: [O152] 12:32, [O159] 16:27, [O186] 19:48,
-[O203] 23:35. The owner asked: “How do I increase the retention of the secret so that I don't have to refresh the
-token too often?” [O204]
+morning's key-frame work), about 12:23, 16:23, 17:27 and 21:12; 17 Dec by 03:41. Refreshes: [O152] 12:32, [O159]
+16:27, [O186] 19:48, [O203] 23:35, [S3] 00:56 on 17 Dec. The owner asked: “How do I increase the retention of the
+secret so that I don't have to refresh the token too often?” [O204]
 
 ## Rules
 
@@ -239,8 +254,9 @@ token too often?” [O204]
 
 ## Checks
 
-- `verify --download` on both versions: "0 with problems". In Tianmu every save since 13 Dec ended this way
-  ("VERIFY: 28 versions, 0 with problems" on 14 Dec; "VERIFY: 2 versions, 0 with problems" at 23:45 on 16 Dec).
+- `verify --download` on both versions: no problems (exit 0). In Tianmu every save since 13 Dec ended this way (the
+  save driver's summary: "VERIFY: 28 versions, 0 with problems" on 14 Dec; "VERIFY: 2 versions, 0 with problems" at
+  23:45 on 16 Dec).
 - `show <ref>@N --files` lists the cut (`renders/…/out/<SLUG>.<hash8>.mp4`) and every new kind of record.
 - The `save` output's skipped list holds only scratch.
 - Before a save: the secrets scan of the session record and notes is clean.
@@ -300,5 +316,7 @@ the 16,614 vs 16,613 gap is the player dropping a frame; a frame count of `tianm
 - The review record's map: `store://experiments/tianmu_retake_review@5/README.md`.
 - The save log: `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_fix/logs/save19.log`.
 - The session record: `store://experiments/tianmu_retake_review@5/session/`.
-- The pre-fix store, for comparison: `store://experiments/tianmu_retake_review@4/rounds_5_7/scripts/repo_pre/store.r7keeppre.py`.
-- Related: 12 (the review loop), 17 (tokens, secrets and the container).
+- The pre-fix store, for comparison: `rounds_5_7/scripts/repo_pre/store.r7keeppre.py` in the same review record.
+- The save, scan and log scripts (`retake_saves*.py`, `save_when_token*.sh`, `session_log.py`, `round_log.py`): 14,
+  "Helper scripts".
+- Related: 12 (the review loop, the round report), 17 (tokens, the secrets scan, what never goes into git).

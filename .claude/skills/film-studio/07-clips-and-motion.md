@@ -17,8 +17,9 @@
   frame first.
 - Every provider file drops one frame in 25. Find it with `judder.py` and put it back with `studio/mend.py`. Then
   move everything timed inside the clip (lines, effects, `clip_in`) by 25/24.
-- Seedance clips are soft (detail 0.49–0.73 of the key frame; Omni 0.75–1.0). Restore every clip under 0.8 with
-  Topaz Starlight (`studio/restore.py`, $0.02/s) after the mend, then re-check the face.
+- Seedance clips are soft (Tianmu's 13 soft ones kept 0.49–0.73 of the key frame's detail; Omni mostly 0.75–1.07).
+  Restore below the line in `13-automated-eval.md`, "Bars", with Topaz Starlight (`studio/restore.py`, $0.02/s) after
+  the mend and a look at a crop, then re-check the face.
 - Lip-synced dialogue shots follow `09-lipsync-and-dialogue.md`, not this file.
 
 ## Inputs and outputs
@@ -118,13 +119,13 @@ forward", and E01's `start_frame` is still D09. The prompt actually sent with ea
 | Check | What it measures | Threshold | How it did in Tianmu |
 |---|---|---|---|
 | Eye review (`eye/<ID>.json`) | Every frame against the prompt and the bible | Binding verdict | The only check that decides. Round 1: 39 of 60 Omni takes passed |
-| `studio/qc.py` | Cuts, flashes, frozen motion, warps, colour jumps, length | Hard stop for a cut, dissolve or replay; the rest are hints | Over-flags: in round 6 it flagged all six first–last clips and five were overruled. Misses in `11` |
+| `studio/qc.py` | Cuts, flashes, frozen motion, warps, colour jumps, length | 13, Bars (a stop for a cut, dissolve or replay; the rest are hints) | Over-flags: in round 6 it flagged all six first–last clips and five were overruled. Misses in `11` |
 | `clipcheck.py` (Gemini gate) | Morphing, cuts, identity, knot/futou, per clip | Severities; "ordinary motion is not a problem" | At 1 fps it called everything morphing; at 6 fps and 1280 px it still missed TITLE, C09, D08, the F04 tablet and the A08 roll. Pointer only |
-| `motion_check.py` | Frozen clips: mean change between 1 s and the clip's end (`late_change`), and the share of the picture changing by more than 12 levels (`late_area`), at 480×270 | Low values → look for a frozen shot | P04 5.67, B02 4.30, A02 6.06 scored low and were fine by eye. Camera moves inflate it (D08) |
+| `motion_check.py` | Frozen clips: mean change between 1 s and the clip's end (`late_change`), and the share of the picture changing by more than 12 levels (`late_area`), at 480×270 | No floor recorded (13, Bars) | P04 5.67, B02 4.30, A02 6.06 scored low and were fine by eye. Camera moves inflate it (D08) |
 | `judder.py` | The once-a-second double step | Any gap | 14 clips; the owner never noticed it, reviewers g4/g6/g8 did |
-| `mend_verify.py` | Double steps left after the mend | 0, or residues under 0.6 px on near-still frames | See "The dropped frame" |
-| `detail_scan.py` | Fine detail of the clip against its key frame | Under 0.8 → restore | 13 Seedance clips restored |
-| `idscan.py` | Face match against the reference sheet every half second | Same-person line 0.363 | See `05-characters-and-identity.md` |
+| `mend_verify.py` | Double steps left after the mend | 13, Bars | See "The dropped frame" |
+| `detail_scan.py` | Fine detail of the clip against its key frame | 13, Bars | 13 Seedance clips restored; 11 Omni clips under the line left alone |
+| `idscan.py` | Face match against the reference sheets every half second | 13, Bars (0.363 is SFace's same-person line, not a pass mark) | See `issues/identity-and-faces.md` |
 
 <!-- media: id=clipsheet-vs-frames kind=stills shot=B06 before="film v13 frame 5618" after="film v13 frame 5622" labels="Frame 5618|Frame 5622" caption="B06 in film v13: a first/middle/last contact sheet passed the clip, but four frames apart the picture jumps — a cut hidden inside the clip at 10.67 s" -->
 *Media:* [Frame 5618 · film v13 · 3:54.1](media/gen/clipsheet-vs-frames-before.jpg) · [Frame 5622 · film v13 · 3:54.2](media/gen/clipsheet-vs-frames-after.jpg) — B06 in film v13: a first/middle/last contact sheet passed the clip, but four frames apart the picture jumps — a cut hidden inside the clip at 10.67 s <!-- media-links -->
@@ -135,9 +136,9 @@ forward", and E01's `start_frame` is still D09. The prompt actually sent with ea
 |---|---|---|---|---|
 | P07 toast | “敬酒的scene是frozen的。” [O119 #5] [OWN-205] | Made locally with 2.5D and LivePortrait, because Omni takes no audio | Seedance reference + LatentSync, later an Omni take with its own speech (see `09`) | Moves (v16; Omni take v19) |
 | D02 side falls | none (reviewers) | Omni and Seedance both left the side waterfalls frozen, at 720p and at 1080p (`fal:seedance-2.5-1080p`, $16.30, 0–4% of frames streaming) | The owner chose “Edit side falls (Recommended)” (about $7): the key frame edited so the side falls become spilling cloud (detail 9.49 against 9.76), re-animated | r10 `use`, usable to 14.0 s, `clip_in` 6 |
-| B03–B05 over 镜湖 (Jinghu, the Mirror Lake) | “B03 - B05 手臂姿势像个superman - Can be more natural / relaxed / chill here, 需要跟梦境里李白的心境对应好。” [O170] [OWN-259] | The pose prompt: flat out, arms pressed back, legs trailing. B05's text said "he holds that same flying pose" after earlier takes swung upright | New key frames on the dream sheet: an upright, relaxed drift (御风, riding the wind), arms loose, sleeves floating. B03/B04 on Omni, B05 on Seedance. B05's frame faced the camera and was kept, so its clip text was changed to match (`r7_notes_patch2.py`) | v19. Face match B03 0.34, B04 0.53, B05 0.35 |
+| B03–B05 over 镜湖 (Jinghu, the Mirror Lake) | “B03 - B05 手臂姿势像个superman - Can be more natural / relaxed / chill here, 需要跟梦境里李白的心境对应好。” [O170] [OWN-259] | The pose prompt: flat out, arms pressed back, legs trailing. B05's text said "he holds that same flying pose" after earlier takes swung upright | New key frames on the dream sheet: an upright, relaxed drift (御风, riding the wind), arms loose, sleeves floating. B03/B04 on Omni, B05 on Seedance. B05's frame faced the camera and was kept, so its clip text was changed to match (`r7_notes_patch2.py`) | v19. Face match (`idstill.py`, key frames) B03 0.34, B04 0.53, B05 0.35; clip medians (`idscan.py`) B03 0.46, B04 0.51 |
 | D08 immortals | “仙之人兮列如麻 - 这神仙们看着像木头人，而且一动不动的，怪瘆人” [O181] [OWN-268] | Static figures; only the camera moved | Same key frame; new video and motion text only, on Seedance: the near crowd walks on toward the stair, heads and robes moving, fewer and more distinct people in front. Restored | v19. The motion measure read 2.12 against the old take's 5.51 because the old camera pull inflated it; judged instead on a full-resolution crop (movement every third of a second) |
-| C04 beard | none (reviewers) | The beard tore into ribbons in the wind on Omni rounds 1–3 and Seedance r5 and r8 | The key frame edited so the beard hangs straight in still air; the prompt shelters him by the pine trunk. Round 6 also tried a new frame with Seedance first–last (the end frame C04b was redone once: he looked into the lens) | r9 `use`, `clip_in` 1 |
+| C04 beard | none (reviewers) | The beard tore into ribbons in the wind on Omni rounds 1–3 and Seedance r5 and r8 | Round 4: the key frame edited so the beard hangs straight in still air; the prompt shelters him by the pine trunk (r9 `use`, `clip_in` 1). Round 6, for the face: a new key frame and a Seedance first–last clip (the end frame C04b was redone once: he looked into the lens) | Round 4's r9 in v16–v17; round 6's first–last clip, restored in round 7, in v18–v20 (no `clip_in`) |
 | C10 doors | “C10这里突然有个glitch” [O178] [OWN-265]; “这motion是啥，龟派气功吗？！” [O179] [OWN-266] (龟派气功, the "kamehameha" pose) | A burst pose: wide stance, both arms thrust forward. The owner was watching v17; round 6 had already retaken C10 | Retaken with C09 in C09's earlier composition, on Seedance: he shields his eyes as the doors burst at 2.17 s. Restored. The cut enters at the flare: `clip_in` 51, 4 frames before it; the boom 0.21 s after the cut | v19. Earlier takes: rounds 1 and 3 "the doors stop being the same doors"; round 6's first pass "doors glide" |
 | C07–C08 storm | “C07-C08 realism得加强，C07人有点飘在背景上，C08 motion得更加realistic一些，然后雨水得更真实一些。” [O175] [OWN-263] | C07 lit soft and even while the storm is dark, no rain on him; a bolt ran to his head. C08 a glossy robe, slabs falling too fast for their size | C07: one light for man and storm (rim-lit by the sky), rain on his shoulders and at his feet, no bolt near him, Omni. C08: real rain, a soaked dull robe, slabs falling at the slow pace of their size over about 4 s, with dust; Seedance, restored. Thunder moved to 5.25 and 7.55 s | v19. C08 face after restore 0.42 / 0.49 / 0.47 |
 | B06 eave drip | “屋顶的雨水滴的有点假了” [O193] [OWN-279] | The clip text asked twice for "a drop falls from the eaves" | `video_replace`: the eaves stay still. Omni, mended | v19 |
@@ -199,8 +200,8 @@ clips 7–15 s.
 
 `clip_in` (commit `1f5a4b1`) skips frames at the start of a clip in the edit. Use it for:
 
-- the start frame settling: image-to-video clips often hold or drift for a few frames before moving (C04 1, E06 1,
-  D02 6);
+- the start frame settling: image-to-video clips often hold or drift for a few frames before moving (E06 1, D02 6 in
+  v20; C04 1 in v16–v17);
 - landing a cut on an event (C10 51: 4 frames before the flare; the flare moved from frame 52 to 55 when the mend
   lengthened the clip, so `clip_in` moved from 48 to 51).
 
@@ -257,7 +258,10 @@ detail (Laplacian) with its own key frame:
 
 - first measure: Omni median 0.28 (45 clips), Seedance 0.15, Seedance reference 0.16. Softest: C10 0.08, A07 0.09,
   D08 0.11, B08 and P08 0.12;
-- `detail_scan.py` (the scale used for the rule): Seedance 0.49–0.73, Omni mostly 0.75–1.0. Restore under 0.8.
+- `detail_scan.py` (the scale used for the rule): Seedance 2.5, 15 clips, 0.49–0.90 (13 under 0.8, all 0.49–0.73);
+  Omni, 45 clips, 0.59–1.07, with 11 under 0.8 (A02, B02, B03, C06, C07, D01, D03, D07, E07, F05, F06). The restore
+  line is in `13-automated-eval.md`, "Bars"; the ratio sees the whole frame, so depth of field or motion blur also
+  lower it (13, Softness).
 
 The owner saw it before the measure did: “这有点模糊” (A07 +1.27 s) [O192] [OWN-278]; “这里稍微有点模糊” (C04
 +6.75 s) [O194] [OWN-280].
@@ -277,10 +281,12 @@ Starlight won.
 
 Tianmu restored the 13 Seedance clips under 0.8: A07, B05, B08, C03, C04, C05, C08, C09, C10, D08, E06, F01, F07.
 $3.16, plus $0.21 for a first B08 request that was stopped. A07 rose from 3.23 to 11.25 on the eye-check scale
-(about 3.5 times); framing and motion did not change. D02, F04 and the Omni clips were left alone.
+(about 3.5 times); framing and motion did not change. D02, F04 and the Omni clips were left alone, the 11 Omni
+clips under 0.8 included; none drew a softness note.
 
 **Re-check identity after a restore**: a generative restore can change faces. C04 0.55 / 0.56 / 0.65, F01 0.67 /
-0.63 / 0.57, C08 0.42 / 0.49 / 0.47, B05 0.29 → 0.31, against the same-person line of 0.363.
+0.63 / 0.57, C08 0.42 / 0.49 / 0.47, B05 0.29 → 0.31: above SFace's same-person line (0.363) but below the identity
+floor in 13, Bars; each was passed by eye.
 
 **Plan the memory.** Restored files are about 3 times larger (A07 20 → 61 MB). The cut grew from 817 MB to 938 MB
 and the mixer ran out of memory. Restoring all 62 clips (about $14) was dropped for that reason. Tianmu decision; a
@@ -320,11 +326,9 @@ bigger machine would allow it.
 
 - Code in the cinema repo: `studio/produce.py` (run, reconcile, import), `studio/mend.py`, `studio/restore.py`,
   `studio/qc.py`, `studio/timeline.py` (`clip_in`).
-- Session scripts (saved in the review record): `make_retake.py`, `clipcheck.py`, `motion_check.py`, `judder.py`,
-  `mend_verify.py`, `mendline.py`, `detail_scan.py`, `idscan.py`, `r7_notes_patch.py`, `r7_notes_patch2.py` in
-  `store://experiments/tianmu_retake_review@5/rounds_5_7/scripts/` and
-  `store://experiments/tianmu_retake_review@5/clip_round/scripts/`. Some call paid services or the bucket; read
-  before running.
+- Session scripts (`make_retake.py`, `clipcheck.py`, `motion_check.py`, `judder.py`, `mend_verify.py`,
+  `mendline.py`, `detail_scan.py`, `idscan.py`, `r7_notes_patch.py`, `r7_notes_patch2.py`), with how to run them:
+  `14-pipeline-architecture.md`, "Helper scripts". Some call paid services or the bucket; read before running.
 - Verdicts: `store://experiments/tianmu_retake_review@5/clip_round/review/eye/` (rounds 1–4) and
   `store://experiments/tianmu_retake_review@5/rounds_5_7/review/eye/`.
 - Mend evidence: `store://experiments/tianmu_retake_review@5/rounds_5_7/fs/r7_checks/mend_verify.json`; restore

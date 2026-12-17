@@ -323,15 +323,19 @@ ordination Li Bai dropped the futou for Daoist dress.
 **The fix.** The owner's rule, confirmed by the research and adopted in `notes/decisions.md` ("dress, reality and
 dream"):
 - futou in the court, at the Donglu pavilion and at the farewell;
-- in B01, before sleep, he takes off the futou and leaves it on the table;
+- in B01, before sleep, the futou is off and lies on the table (the frame shows it already off, not the taking off);
 - from sleep to waking (B to D, E01–E04), a bare topknot with a wooden hairpin;
-- on waking (E02–E04), the topknot half loosened, robe unbelted, futou and belt on the table; E05, walking out, wears
-  the futou;
+- on waking (E02–E04), the topknot a little loosened by sleep but still pinned, robe unbelted, futou and belt on the
+  table (E03 shows only his hand); E05, walking out, wears the futou;
 - the same plain off-white round-collared robe throughout; no lotus crown;
 - swords in place of gourds in F01, F03, F06 and F07, all on the left hip ([OWN-229]);
 - an ivory tablet that the retake had given him in F04 was removed, hands in his sleeves (12:00), matching P03, where
-  he holds none. P02's tiny bamboo tablets were left, because a retouch would cascade into F04.
-Built as two sheets with `LIBAI_SHEETS` (commit `61fef75`) and shown on the page "梦里梦外 · 本轮关键帧" (dream and
+  he holds none. The tablets in P02 are the officials', not his. The report gives ivory from the fifth rank up and
+  bamboo or wood below, so the green-robed officials should hold bamboo; that change was skipped, because their
+  tablets are tiny and a P02 retouch would cascade into F04. Round 7's redrawn P02 [O195] still gives every official
+  an ivory tablet: a known slip.
+Which shots got which look in the final film: `03-research-and-ground-truth.md`, "Looks by shot". Built as two sheets
+with `LIBAI_SHEETS` (commit `61fef75`) and shown on the page "梦里梦外 · 本轮关键帧" (dream and
 waking: this round's key frames; 28 changed frames, before and after). Tianmu decision: the topknot is the free Li Bai
 of the dream.
 
