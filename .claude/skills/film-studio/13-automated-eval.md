@@ -646,7 +646,8 @@ Run these in order at each stage. Every go and stop line is in Bars; the scripts
 - Every taste call: the mood of a pose, the scale of a dream scene, colour and look, "does it look like him", the
   realism of extras.
 - Any change to an approved shot: show before and after.
-- After each audit: a short list of blockers and majors with stills, before paying for a retake round.
+- After each audit: a short list of blockers and majors with stills, in the round report. It informs; it is not a stop
+  before paying for retakes [O124] [S4].
 - Lip sync: the person signs off; metrics only rank versions.
 - When reviewers and the director's earlier notes disagree: the bible wins over old checks; the director wins over
   the bible.

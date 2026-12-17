@@ -6,8 +6,8 @@ causes were: the main video model, Gemini Omni 1.2 Flash, takes no audio, so the
 were made by other routes (a panned still with a LivePortrait face, then Seedance with LatentSync) whose mouths did
 not follow the voice; cue briefs written for an imagined mood ("joyful and lively … triumphant climax") rather than
 for the scene on screen; music models that turn "ensemble" and "orchestra" prompts into Western strings, and an
-exclusion list that primed the very instruments it named; synthesised effects that sounded modern (a doorbell, a
-bicycle bell, an explosion); and a mixer that dropped the music hard under each line and, after the first fix, let it
+exclusion list that primed the very instruments it named; effects that sounded modern (bells and a chime from
+recordings too small, heard as a doorbell and a bicycle bell; a synthesised gate heard as an explosion); and a mixer that dropped the music hard under each line and, after the first fix, let it
 swell back in every pause. The owner parked sound on 16 Dec at 19:15 (“Let's focus on the visual aspects right now,
 and then the voiceover and score?” [O164], [OWN-257]), so the score and mix fixes below were measured but never heard
 back by the owner. Prevention is taught in `09-lipsync-and-dialogue.md` (speaking shots) and `10-voice-music-sound.md`
@@ -338,7 +338,8 @@ checked against the loudness bar (`13-automated-eval.md`, "Bars").
 briefs named erhu, yangqin and suona plus "orchestra, choir, epic film score". Lyria turned "ensemble" prompts into
 Western strings, and an EXCLUDE sentence that named the erhu primed it. The listening tools were weak too: Gemini
 "says 'erhu' on plucked music and calls sheng 'cello'/'synth'", and CLAP labelled nearly everything "erhu solo". The
-effects were synthesised and read as modern: AST heard the stone chime as "Ding / Bicycle bell" (.40–.59), the bronze
+effects read as modern (the bells and the chime were recordings of a small gong, a singing bowl and a small chime;
+the gate boom was synthesised): AST heard the stone chime as "Ding / Bicycle bell" (.40–.59), the bronze
 bell as "Ding / Clang / Doorbell" (.61–.87), the temple bell as "Tuning fork / Sine wave" (.48) and the gate boom as
 "Bang / Explosion" (.31/.16). The synthesised ambience beds sounded "like a spaceship interior".
 

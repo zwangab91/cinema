@@ -234,7 +234,7 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
    - On a line too short for the number to rank takes, the eye decides.
    - Otherwise make one more pair of takes with the fault named in the prompt (about $1.5). Untested: Tianmu never
      made a third pair.
-   - If that fails too, give the owner the choice, with prices: ship the better take as the weaker shot, or restage
+   - If that fails too, choose, and say why in the round report: ship the better take as the weaker shot, or restage
      the shot as voice-over (F05 passed that way and never came back [OWN-227]). Tianmu: P08 stayed under the bar,
      was accepted by eye as the best available, and was called "still the weaker shot" in the round report; the
      owner raised no further lip-sync note [O208].

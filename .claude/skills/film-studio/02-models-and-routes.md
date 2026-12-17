@@ -122,7 +122,8 @@ Banana 3, GPT Image 2.6, etc. …) … each on a 1-minute clip” [O019].
     key-frame sheet per model, and a report page where every variant plays in sync with one sound switch. Label every
     tile; show “(not made)” tiles; bake sound into every downloadable video (the owner: “When I download with right
     click, there's only the video.” [O034]).
-11. **Report quality notes and whole-film cost projections per slot**, then let the owner choose per slot.
+11. **Pick per slot for quality, and show your reasons:** quality notes and whole-film cost projections per slot.
+    The owner sees the grid and can overrule a pick [S4].
 
 What the Tianmu grid showed (report notes): 2.5D: “camera drifts through depth, face animated, blended poses → faint
 double paw esp. current & FLUX 3.1 frames”. Omni: “real motion, paw plucks, robes/ribbons move, stays close to key
@@ -164,7 +165,7 @@ NB 3.” [O048]). Expect GPT to need prompt work; see the failure table below.
 
 **A landscape-heavy film: test before you commit.** Reuse this stack without a full comparison, but if most shots are
 landscapes with no people, make one small paid test first: draw four to six of those shots with both GPT Image 2.6
-and Nano Banana 3 (about $0.07 and $0.05 a picture, so under $1) and let the owner pick on a before/after page. If
+and Nano Banana 3 (about $0.07 and $0.05 a picture, so under $1) and pick on a before/after page, which the owner also sees. If
 NB3 wins on landscapes only, give those shots NB3 with per-request `overrides` (as `image:F06_fix` was) and keep GPT
 for the shots with people. Untested: Tianmu mixed the two models in one frame only, so check that the two looks sit
 together in the cut.

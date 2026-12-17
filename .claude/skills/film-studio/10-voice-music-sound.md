@@ -15,8 +15,8 @@
   name the instruments you want to keep out, because naming them brings them in. Gate every take with the AST
   classifier before anyone judges its mood.
 - Use real CC0 field recordings for ambience and spot effects, not synthesis. Check what each one *sounds like* with
-  AST. Tianmu's synthesised beds sounded like "a spaceship interior". Its bronze bell sounded like a doorbell and its
-  gate like an explosion.
+  AST. Tianmu's synthesised beds sounded like "a spaceship interior". Its bells, recorded from a small gong and a
+  singing bowl, sounded like a doorbell and a tuning fork, and its synthesised gate like an explosion.
 - Mix to −16 LUFS, voice first. Ride the music down slowly under the recitation and hold it down through pauses of up
   to 8 s, so it does not pump. Re-time every spot effect to the final cut, frame by frame.
 - Treat Gemini listening checks as hints only. Measure every claim (AST, Whisper, RMS, cue joins) before you fix
@@ -211,8 +211,8 @@ M8_s1, M9_s1, M10_s2, M11_s2. M3 and M7 keep takes from an earlier round.
    - `door_heavy`, Freesound 367221 (402465 also scored Door .12–.35). `gate_boom` = door_heavy at rate 0.9, low-pass
      5,000 Hz, anchor 0.8 s.
 3. **Drop an effect that has no convincing recording.** Tianmu dropped the stone chime (`chime_stone`) from P02, P04
-   and E07 through `SFX_DROP` in `make_retake.py`: FSD50K has no CC0 stone chime, and the synthesised one read as a
-   bicycle bell.
+   and E07 through `SFX_DROP` in `make_retake.py`: FSD50K has no CC0 stone chime, and the stand-in recording (Freesound
+   185822, "Single chime") read as a bicycle bell.
 4. **Re-time every effect after any re-cut, retake or mend.** Measure the onsets (no onset script was saved; Tianmu
    measured them inline) on the new effects stem (10 dB over
    the floor) and compare with the picture event. Tianmu's round 5 re-sync (`SFX_SET` in `make_retake.py`):
@@ -307,8 +307,9 @@ WavLM speaker model, the mend encoder, grade matching, Whisper loading, the full
    (the gate opening) gets its own cue, not the end of the storm cue [O119].
 7. **Ride the music; don't duck it.** Hard ducking (about 13.7 dB median) made the music jump at every line [O120].
    The rides now dip a median 7.4 dB and return at most 4.7 dB/s, only between passages.
-8. **Use recordings for anything the audience can name.** Synthesised beds, bells, chimes and gates were all heard as
-   something else. Keep synthesis only for sounds that are far, quiet and short (Tianmu's distant gibbon, the D06
+8. **Use recordings for anything the audience can name, at the right size.** Synthesised beds and the synthesised gate
+   were heard as something else; so were recordings of the wrong size (a small gong and a singing bowl for temple
+   bells, a small chime for a stone chime; 704be78). Keep synthesis only for sounds that are far, quiet and short (Tianmu's distant gibbon, the D06
    zither pluck).
 9. **Re-time sound after every picture change.** Retakes, the mend (25/24 longer clips) and re-cuts all move events.
    The speaking lines move too; see [09 · Lip sync and on-screen speech](09-lipsync-and-dialogue.md).

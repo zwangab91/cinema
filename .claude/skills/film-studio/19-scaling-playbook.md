@@ -112,8 +112,8 @@ the same way every time:
    decides spending").
 3. **Cast sheets and key frames.** Make the reference sheet first, then the key frames
    (`05-characters-and-identity.md`, `06-key-frames.md`). Gate: the identity and lookalike bars
-   (`13-automated-eval.md`, "Bars"), the key-frame reviewer's verdict, and the owner's look approval on a contact
-   sheet. Save a version per review round.
+   (`13-automated-eval.md`, "Bars"), and the key-frame reviewer's verdict. Show the owner the contact sheet
+   before clips: a note costs least here. Save a version per review round.
 4. **Voice.** Make, check and measure the narration before any clip: each clip's length comes from it, and the
    journal refuses a clip while the lengths are estimates (`10-voice-music-sound.md`). Gate: 0 wrong syllables.
 5. **Clips, with the score alongside.** Use Omni first, rewrite the whole prompt on a failure, and move to Seedance

@@ -69,8 +69,8 @@
    python -m studio.produce run films/<slug> --only image --max-new-jobs 20
    ```
 
-   Gate: the identity and lookalike bars against the sheet, the key-frame reviewer's verdict, and the owner's
-   approval of the look. Save a version per review round.
+   Gate: the identity and lookalike bars against the sheet and the key-frame reviewer's verdict. Show the owner the
+   contact sheet before clips: a note costs least here. Save a version per review round.
 6. **Voice.** Make the narration, check it and measure it, so that every shot gets its real length
    (`10-voice-music-sound.md`):
 
@@ -133,8 +133,8 @@
 
 ## Never
 
-- Never spend before the owner approves a total. Never retry a paid request automatically; settle an unknown
-  outcome with `produce reconcile`.
+- Never spend without a plan and a price, and report what you spent [O124] [S4]. Never retry a paid request
+  automatically; settle an unknown outcome with `produce reconcile`.
 - Never change a shot the owner approved while fixing another. Show before and after when you have to.
 - Never trust a model's review alone. Scripts and Gemini give hints; frames give verdicts.
 - Never let the RAM disk or the scratchpad be the only copy of anything.

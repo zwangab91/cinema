@@ -158,8 +158,8 @@ loudness; higher is better) and mouth motion in silence (lower is better). See `
 | vidIQ sound-effect search | No animals or ambiences; URL listings flooded the context | FSD50K | Claude |
 | Synthetic gibbon | Siren or whistle, never convincing | Kept quiet and far; no CC0 gibbon song found | Claude |
 | Synthesised ambience beds (room tones, celestial pad) | Heard as "a synthetic drone, like a spaceship interior" | CC0 field recordings per scene | Claude |
-| Synthesised stone chime | AST: Ding / Bicycle bell .40–.59 | Dropped (no CC0 stone chime in FSD50K) | Claude |
-| The first bells and the synthesised gate boom | AST heard the temple bell as Tuning fork .48 and the bronze bell as Ding / Doorbell .61–.87 | A pitched-down CC0 funeral bell (Church bell .54–.78) and a CC0 heavy-door recording for the gate | Claude |
+| Stone chime from a small-chime recording (Freesound 185822) | AST: Ding / Bicycle bell .40–.59 | Dropped (no CC0 stone chime in FSD50K) | Claude |
+| The first bells (small-gong and singing-bowl recordings) and the synthesised gate boom | AST heard the temple bell as Tuning fork .48 and the bronze bell as Ding / Doorbell .61–.87 | A pitched-down CC0 funeral bell (Church bell .54–.78) and a CC0 heavy-door recording for the gate | Claude |
 
 ## Checks and judges
 

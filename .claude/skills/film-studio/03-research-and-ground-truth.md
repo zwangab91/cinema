@@ -296,7 +296,7 @@ The first nine rows come from the 12 Dec CPU prototype (FLUX.2 klein frames, ite
 Tianmu was a poem told by its own author, so the research followed the poet's life and the face came from his classic portrait. None of this was tried; treat it as a starting plan.
 - **Date the story's world, not only the author's.** 桃花源记 was written by 陶渊明 (about 421) but is set "晋太元中" (376–396). Dress, buildings and objects follow the setting; the author's dates only limit what he could know.
 - **Research the lead's class and trade.** A fisherman, a soldier or a servant wears working dress, not a scholar's robe; ask the same questions per scene group (head, hair, robe, belt, feet, what is held), with the sumptuary rules for that class.
-- **Quote what the text itself says about dress and custom,** and note where readers disagree about a line; let the owner choose the reading.
+- **Quote what the text itself says about dress and custom,** and note where readers disagree about a line; pick a reading, say why in the brief, and show it [S4].
 - **A lead with no portrait** needs a face designed with the owner (`05-characters-and-identity.md`, "A lead with no portrait").
 - How to split prose into shots: `04-screenplay-and-shots.md`, Method step 1.
 
