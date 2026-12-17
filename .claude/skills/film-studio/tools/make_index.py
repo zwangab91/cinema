@@ -1,13 +1,13 @@
-"""Build issues/INDEX.md from the issue files, and check that every owner message is accounted for.
+"""Build case/issues/INDEX.md from the issue files, and check that every owner message is accounted for.
 
 Usage: python3 make_index.py SKILL_DIR
-Reads issues/<category>.md (entries headed `### OWN-NNN · title {#own-nnn}` with a **Raised** line) and
-appendix/owner-voice.md. Writes issues/INDEX.md and prints the coverage check.
+Reads case/issues/<category>.md (entries headed `### OWN-NNN · title {#own-nnn}` with a **Raised** line) and
+case/appendix/owner-voice.md. Writes case/issues/INDEX.md and prints the coverage check.
 """
 import collections, pathlib, re, sys
 
 SK = pathlib.Path(sys.argv[1])
-ISS = SK / "issues"
+ISS = SK / "case/issues"
 NAMES = {
     "identity-and-faces": "Identity and faces",
     "costume-props-and-period": "Costume, props and period",
@@ -43,7 +43,7 @@ for f in sorted(ISS.glob("*.md"), key=lambda p: ORDER.index(p.stem) if p.stem in
 
 ids = collections.Counter(e["id"] for e in entries)
 dups = [k for k, v in ids.items() if v > 1]
-voice = (SK / "appendix/owner-voice.md").read_text()
+voice = (SK / "case/appendix/owner-voice.md").read_text()
 all_msgs = re.findall(r"(?m)^## (O\d{3}) · ", voice)
 cited = set(c for e in entries for c in e["cites"])
 uncited = [m for m in all_msgs if m not in cited]

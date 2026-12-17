@@ -1,8 +1,8 @@
 """Turn the skill's markdown into a small static site with the media shown inline.
 
 Usage: python3 make_html.py SRC_DIR SITE_DIR   (needs python-markdown: pip install markdown)
-SRC_DIR holds SKILL.md, the topic files, issues/, appendix/ and media/. SITE_DIR gets index.html (from SKILL.md),
-one page per markdown file and a copy of media/.
+SRC_DIR holds the playbook (SKILL.md, checks.md), reference/, case/ (with case/issues/ and case/appendix/) and media/.
+SITE_DIR gets index.html (from SKILL.md), one page per markdown file in the same folders, and a copy of media/.
 """
 import html, json, pathlib, re, shutil, sys
 import markdown
@@ -71,24 +71,23 @@ def html_name(rel):
 
 
 def collect():
-    order = ["SKILL.md"] + sorted(p.name for p in SRC.glob("[0-9][0-9]-*.md"))
+    order = ["SKILL.md", "checks.md"]
+    order += [f"reference/{p.name}" for p in sorted((SRC / "reference").glob("*.md"))]
+    order += ["case/README.md"] + [f"case/{p.name}" for p in sorted((SRC / "case").glob("[0-9][0-9]-*.md"))]
+    for sub in ("case/issues", "case/appendix"):
+        d = SRC / sub
+        if d.is_dir():
+            order += [f"{sub}/{p.name}" for p in sorted(d.glob("*.md"), key=lambda p: (p.name != "INDEX.md", p.name))]
     for name in order:
         if (SRC / name).exists():
             PAGES.append((name, html_name(name)))
-    for sub in ("issues", "appendix"):
-        d = SRC / sub
-        if d.is_dir():
-            files = sorted(d.glob("*.md"), key=lambda p: (p.name != "INDEX.md", p.name))
-            for p in files:
-                rel = f"{sub}/{p.name}"
-                PAGES.append((rel, html_name(rel)))
 
 
 def label(rel):
     first = (SRC / rel).read_text().split("\n", 1)[0]
     t = re.sub(r"^#\s*", "", first).strip()
     if rel == "SKILL.md":
-        return "Index"
+        return "Playbook"
     return t
 
 
@@ -97,7 +96,7 @@ ISSUE_HOME = {}  # OWN-### -> html page holding it
 
 def index_issues():
     for rel, out in PAGES:
-        if rel.startswith("issues/") and not rel.endswith("INDEX.md"):
+        if rel.startswith("case/issues/") and not rel.endswith("INDEX.md"):
             for m in re.finditer(r"(?m)^#{2,4} .*?(OWN-\d{3})", (SRC / rel).read_text()):
                 ISSUE_HOME.setdefault(m.group(1), out)
 
@@ -113,7 +112,7 @@ def link_token(tok, out):
     if tok.startswith("OWN-"):
         page = ISSUE_HOME.get(tok)
         return f'<a class="cite" href="{up(out)}{page}#{tok.lower()}">{tok}</a>' if page else tok
-    return f'<a class="cite" href="{up(out)}appendix/owner-voice.html#{tok.lower()}">{tok}</a>'
+    return f'<a class="cite" href="{up(out)}case/appendix/owner-voice.html#{tok.lower()}">{tok}</a>'
 
 
 def cite(text, out):
@@ -167,7 +166,7 @@ def render(rel, out, nav):
                            extension_configs={"toc": {"permalink": False}})
     body = md.convert(text)
     body = re.sub(r"<table>", '<div class="tw"><table>', body).replace("</table>", "</table></div>")
-    if rel == "SKILL.md" and (SRC / "media/gen/hero.jpg").exists():
+    if rel == "case/README.md" and (SRC / "media/gen/hero.jpg").exists():
         hero = (f'<figure class="hero"><img src="{up(out)}media/gen/hero.jpg" alt="Mount Tianmu above a sea of cloud, '
                 'from the finished film"><figcaption>天姥连天向天横 — Mount Tianmu, shot A05 of the finished film '
                 '(film v19)</figcaption></figure>')
@@ -178,13 +177,13 @@ def render(rel, out, nav):
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(TITLE if rel == 'SKILL.md' else title)}</title>
-<meta name="claude:search" content="A handbook for making photoreal films of classical Chinese poems with AI models, written from the making of a Li Bai film. Topic pages cover research, characters, key frames, clips, continuity, lip sync, sound, editing, review and automated checks, with before and after pictures of every issue the reviewer flagged.">
+<meta name="claude:search" content="A playbook for making photoreal films of classical Chinese poems with AI models: the stages, the checks a film must pass, and the full case record of a Li Bai film (Tianmu), with before and after pictures of every issue the reviewer flagged.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;600&family=Noto+Serif+SC:wght@600&display=swap" rel="stylesheet">
 <style>{CSS}</style></head><body>
 <header><span class="seal">影</span><a class="brand" href="{up(out)}index.html">{TITLE}</a></header>
 <nav class="scroll">{links}</nav>
-<main{' class="log"' if rel.startswith("appendix/") else ""}>{body}</main>
+<main{' class="log"' if rel.startswith("case/appendix/") else ""}>{body}</main>
 <footer>Written from the Tianmu session, 12–17 Dec 2026. The markdown copy is the source; this page is generated from it.</footer>
 </body></html>"""
     dest = SITE / out
@@ -195,10 +194,13 @@ def render(rel, out, nav):
 def main():
     collect()
     index_issues()
-    nav = [(out, label(rel) if rel == "SKILL.md" else re.sub(r"^\d\d\s*·\s*", "", label(rel)))
-           for rel, out in PAGES if "/" not in rel or rel in ("issues/INDEX.md", "appendix/owner-voice.md")]
-    nav = [(o, "Issues" if o == "issues/INDEX.html" else "Owner's messages" if o.startswith("appendix") else l)
-           for o, l in nav]
+    # the playbook first, then the case's front page, its issues and the owner's messages, then the reference pages;
+    # the case's stage pages are reached from the case's front page
+    top = ["SKILL.md", "checks.md", "case/README.md", "case/issues/INDEX.md", "case/appendix/owner-voice.md"]
+    names = {"SKILL.md": "Playbook", "checks.md": "Checks", "case/README.md": "Tianmu case",
+             "case/issues/INDEX.md": "Issues", "case/appendix/owner-voice.md": "Owner's messages"}
+    nav = [(html_name(r), names[r]) for r in top if any(r == p for p, _ in PAGES)]
+    nav += [(out, re.sub(r"^\d\d\s*·\s*", "", label(rel))) for rel, out in PAGES if rel.startswith("reference/")]
     for rel, out in PAGES:
         render(rel, out, nav)
     if (SRC / "media").is_dir():
