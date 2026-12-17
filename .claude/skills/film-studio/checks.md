@@ -19,13 +19,14 @@ These come from what Tianmu's checks missed and the owner then caught (`case/13-
    face. A reviewer checking the prompt accepts a pose the prompt wrongly asked for. Ask each question on its own.
 4. **Nothing passes silently.** A face too small to measure goes to an eye review. A low score keeps the take out of
    the cut until a reviewer passes it in writing. A threshold that only writes a note is not a check.
-5. **Compare with the approved take, not only with the prompt.** Most of the owner's angriest notes were regressions:
-   a look, a scale or a face that had been right and was changed [O131] [O187] [O199].
+5. **Compare with the approved take, not only with the prompt.** Several of the owner's notes were regressions:
+   a look, a scale or a face that had been right and was changed [O131] [O187] [O199] (one of the eight causes of
+   misses in `case/13-automated-eval.md`, "Why the misses happened").
 6. **Ask about taste and realism by name.** Fake-looking extras, a subject pasted onto the background, wooden
    figures, cartoon moves, oversaturation. Reviewers rate defects; they rate "looks fake" only when asked, and they
    under-rate it. Treat "looks fake" as major.
-7. **A fix counts when it is in the cut the owner watches.** Each new cut needs its own audit; Tianmu's owner found
-   two faults the audit had already caught but the cut did not yet have fixed.
+7. **A fix counts when it is in the cut the owner watches.** Each new cut needs its own audit; one fault the owner found
+   in Tianmu (E01's replay [O182]) had been caught on the clips, but the cut did not have the fix yet.
 8. **Set the pass lines on your own film.** Tianmu's numbers were mostly set after the film, from its own clips, and
    most were never enforced while it was made. Start from them, then re-set each line from your film's first approved
    work ("Setting the lines on a new film", below).
@@ -44,14 +45,14 @@ These come from what Tianmu's checks missed and the owner then caught (`case/13-
 ## The checks
 
 Status says how far Tianmu tested each check: **used** (run while the film was made), **after** (scripted or set after
-the film; never enforced on it), **eye** (no script; a reviewer judges it), **new** (script written in round 11, checked
+the film; never enforced on it; a "used" row can still say its line was set after), **eye** (no script; a reviewer judges it), **new** (script written in round 11, checked
 on Tianmu's files only). Script names are in `eval_utils/` unless a `studio/` path is given.
 
 ### The picture: key frames and every shot
 
 | Check | What goes wrong | How to measure | Passes when | Status |
 |---|---|---|---|---|
-| Lead identity | The lead's face drifts from the sheet: age, beard, face shape, a stranger | `idstill.py` (a still) and `idscan.py` (a clip's used span): the best SFace cosine against every sheet of the lead | Above your film's line; between the review line and the pass line, a reviewer compares with the sheet and passes it in writing; below the review line, retake | after (Tianmu shipped several shots under its line after an eye check) |
+| Lead identity | The lead's face drifts from the sheet: age, beard, face shape, a stranger | `idstill.py` (a still) and `idscan.py` (a clip's used span): the best SFace cosine against every sheet of the lead | Above your film's line; between the review line and the pass line, a reviewer compares with the sheet and passes it in writing; below the review line, retake | used (round 7, `idstill.py`); the line was set after, and several shots shipped under it after an eye check |
 | Faces too small to score | The scan skips faces under about 70 px, so a wrong face passes unseen | `idscan.py` reports the skip | Every shot with the lead and no measurable face goes to an eye review | after (the owner caught two such shots) |
 | Lookalikes | Someone else in the frame has the lead's face | `lookalikes.py`: SFace of every non-lead face against the lead's sheets | Clearly below the lead's own scores; any close score goes to an eye review, not a fixed line (on Tianmu, SFace's same-person line of 0.36 would have stopped two faces that passed by eye: P07's friend at 0.41, D04 at 0.39). Describe the other person by who they are, not by "unlike him" | new; Tianmu's cases were caught by eye, one of them by the owner [O127] |
 | Look against the approved take | A prompt change elsewhere shifts colour, light or scale of shots that were right | `look_regression.py`: mean and 95th-percentile saturation and mean luminance against the last approved take | A large change no note asked for goes back to the approved look; a change a note asked for goes to the owner side by side | new; Tianmu's one data point: the owner rejected a rise of about 80% |
@@ -67,10 +68,10 @@ on Tianmu's files only). Script names are in `eval_utils/` unless a `studio/` pa
 | Check | What goes wrong | How to measure | Passes when | Status |
 |---|---|---|---|---|
 | Signal faults | Hidden cuts, dissolves and replays of the previous shot inside a clip; jumps, flicker, held frames | `studio/qc.py` over the clip and the whole film; contact sheets of every frame used (`clipsheets.py`) | No cut, dissolve or replay inside the frames the film uses; the other kinds are hints for the reviewer | used. Its blind spots: slow fades and dissolves, a whip pan, a snap at a clip's first frame; and it reads a clip from its first frame, ignoring the film's trim (`clip_in`), so the end of a trimmed clip goes unchecked (on Tianmu's C10, the last 2.1 s). The reviewer still looks, and the sheets cover every frame used |
-| Frozen picture | The clip barely moves, or moves only at the start | `motion_check.py` | No line was set; low values go to the eye. A camera move hides a still subject | after |
+| Frozen picture | The clip barely moves, or moves only at the start | `motion_check.py` | No line was set; low values go to the eye. A camera move hides a still subject | used (round 2 gate); no line was set |
 | Dropped frames | Video models often drop one frame in 25, which shows as a once-a-second stutter (Tianmu: 14 clips; some retakes had none) | `judder.py` finds it; `studio/mend.py` puts the frame back; `mend_verify.py` checks the mend | No doubled or half steps left. Re-time everything inside the clip after a mend | used |
-| Softness | The clip keeps much less detail than its key frame | `detail_scan.py`: detail of clip frames against the key frame | Above your line after a look at a crop; else restore (`studio/restore.py`), re-measure, and re-check the face | after |
-| Identity over the clip | The face changes as the head turns | `idscan.py` on the used span | As for key frames, on the median and the lowest frame | after |
+| Softness | The clip keeps much less detail than its key frame | `detail_scan.py`: detail of clip frames against the key frame | Above your line after a look at a crop; else restore (`studio/restore.py`), re-measure, and re-check the face | used (round 7: the 13 Seedance clips under 0.8 were restored; Omni clips under it were left) |
+| Identity over the clip | The face changes as the head turns | `idscan.py` on the used span | As for key frames, on the median and the lowest frame | used (round 7, `idscan.py`; C01's take 1 rejected at 0.34); the line was set after |
 | Model judge | — | Gemini watching the clip with the shot's checklist, at 6 fps or more and full width (`clipcheck.py`) | Never decides; each claim goes to the reviewer | used, mostly false alarms at 1 fps |
 | The verdict | — | An eye reviewer with a fixed brief, looking at every frame of the used span | `use`, or `trim` with a last usable frame past the shot's length | used; the only check that decides |
 

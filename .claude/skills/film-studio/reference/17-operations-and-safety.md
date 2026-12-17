@@ -87,6 +87,10 @@ log. Nothing else lasts.
 - **The RAM disk does not survive a restart.** On 17 Dec the container booted at about 00:19 (from its uptime); the
   RAM-disk copies were gone by 00:29, and the notes were pulled back from the bucket at 00:29–00:30. Nothing was lost
   because the last round had been saved and verified by 23:55.
+- **Three more restarts came while this skill was written** (17 Dec, about 05:20, 06:03 and 16:59 UTC), each emptying
+  the RAM disk. Each time the work came back from the bucket (`experiments/film_studio_skill`, `…_sources`); the only
+  loss was one build-log note that had not been saved, rewritten afterwards (the sources record's `BUILD_LOG.md`,
+  rounds 8 and 10; the 16:59 restart is in its conversation record).
 - The scratchpad sits on the root disk and survived that restart, but it is not durable either; it once held the only
   copy of a film's master (12 Dec).
 - Rule: anything a later round or session needs goes to the bucket (records, media, evidence) or to git (code, docs)

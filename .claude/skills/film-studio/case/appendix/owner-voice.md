@@ -1098,10 +1098,10 @@ Why do we think the questions in the test set is appropriate? I found the questi
 
 [![p99](../../media/owner/p99_24045fbe9010.png)](../../media/owner/p99_24045fbe9010.png)
 
-*What S6–S8 led to:* test set 2 was retired in round 11. In its place: a claim audit (seven agents checked every
-checkable claim of the case and reference files against the code, the film's records and the transcript, and
-corrected what was wrong, each correction logged with its evidence), a coverage check of every specific detail of
-the old skill, and an independent meaning check of the restructuring.
+*What S6–S8 led to:* test set 2 was retired in round 11. In its place: a claim audit (seven agents checked the claims
+they could check in the case and reference files, each log listing what it skipped, against the code, the film's records and the transcript, and
+corrected what was wrong, each correction logged with its evidence), a coverage check of seven kinds of specific anchor in
+the old skill (shot ids, citations, commits, media links, paths, values, quotes), and an independent meaning check of the restructuring.
 
 ## S9 · 2026-12-17 16:19 UTC · typed {#s9}
 
@@ -1118,8 +1118,9 @@ No details will be lost in the restructuring, right? They're just put into the C
 [![p100](../../media/owner/p100_3862899e2f31.png)](../../media/owner/p100_3862899e2f31.png)
 
 *What it led to:* the files were moved whole with `git mv`; the old version was kept (commit `2285766`, bucket
-`experiments/film_studio_skill@8`); a script checked that every shot id, citation, commit, media link, path, value
-and quote of the old skill is still there or was corrected with a logged reason; an agent mapped every paragraph of
+`experiments/film_studio_skill@8`); a script listed every shot id, citation, commit, media link, path, value
+and quote of the old skill that is no longer there, and each was matched by hand to a logged correction or found to
+be a matching artifact; an agent mapped every paragraph of
 the old `SKILL.md` to its new place.
 
 ## S11 · 2026-12-17 16:50 UTC · typed {#s11}

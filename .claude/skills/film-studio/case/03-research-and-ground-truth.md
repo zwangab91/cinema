@@ -230,7 +230,7 @@ Both are recorded as the first section of `decisions.md`, and they led to the "�
 
 ## Rules
 
-- **Research before the first prompt, not after the first film.** *Why:* Tianmu's bible began with Claude's guess (“always wears a black soft futou”). Fixing it took a whole frame round: 17 frames retouched and 12 regenerated, for about $2.20 on fal plus $0.05 on Gemini (the retake's image spending had then reached about $10 on fal plus about $2 on Gemini).
+- **Research before the first prompt, not after the first film.** *Why:* Tianmu's bible began with Claude's guess (“Headwear, always: a black soft gauze futou (软脚幞头) with two long soft tails hanging behind”; "How the verdicts became rules", below). Fixing it took a whole frame round: 17 frames retouched and 12 regenerated, for about $2.20 on fal plus $0.05 on Gemini (the retake's image spending had then reached about $10 on fal plus about $2 on Gemini).
 - **Label every finding and quote the source.** *Why:* it let the owner accept the four corrections at once [O148]. It also showed which choices (the dream topknot, the E05 cap) were creative and could be changed freely.
 - **Separate reality and the dream by a visible rule.** Here the cap was on or off, with the empty cap on the table as the signal. *Why:* the audience reads the change of world, and the identity anchors (face, beard, robe) stay the same.
 - **Never ask a model for writing.** No plaques, signs or seals with text. *Why:* B06's plaque came out garbled; the 李白 seal came out in a printed font.

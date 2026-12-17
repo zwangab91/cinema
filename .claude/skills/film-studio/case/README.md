@@ -74,12 +74,12 @@ Go straight to the files for the task in hand; don't read the others first.
 | End of a round | `reference/15-storage-and-records.md`, `reference/17-operations-and-safety.md`, 12 "The round report" |
 | Run a helper script | 14, "Helper scripts" (what each does, where it is saved, its command line) |
 | Prices and spend | `case/18-cost-and-time.md`; per model, `case/02-models-and-routes.md` |
-| Rebuild the HTML copy, or add a picture or clip to the skill | This file, "Pictures, clips and the HTML copy"; `tools/` |
+| Rebuild the HTML copy, or add a picture or clip to the skill | `tools/README.md` |
 
 **Where each fact lives.** Each of these has one home; other files give at most a reminder and point to it. If two
 files seem to disagree, the home wins.
 
-- Every gate and pass bar: `case/13-automated-eval.md`, "Bars" (the lip-sync bar: `case/09-lipsync-and-dialogue.md`, "Checks").
+- Tianmu's gates and pass bars, with their numbers: `case/13-automated-eval.md`, "Bars" (the checks themselves, in general form: `checks.md`) (the lip-sync bar: `case/09-lipsync-and-dialogue.md`, "Checks").
 - Dress and looks by shot: `case/03-research-and-ground-truth.md`, "Looks by shot (the on/off table)".
 - The order of the commands: `reference/14-pipeline-architecture.md`, "Commands, in order".
 - Helper scripts and their command lines: `reference/14-pipeline-architecture.md`, "Helper scripts".

@@ -38,7 +38,8 @@ Only the hard limits are fixed: the owner's standing rules, and actions that can
    round log, keep old copies, save the work and the review record, run `verify --download` on both, and report the
    version numbers (`reference/15-storage-and-records.md`).
 2. **Never let the RAM disk or the scratchpad be the only copy.** A container restart wiped Tianmu's working copy
-   during the film, and another wiped this skill's working copy later.
+   after round 7 was saved (17 Dec, about 00:19), and three more wiped this skill's working copy while it was written
+   (`reference/17-operations-and-safety.md`, "Container restarts").
 3. **Keep what the owner approved; change only what the note names.** “Why are you modifying the 仙境scene? Existing
    one is very good.” [O199]; “Please go back and just fix the identity issue.” [O187]. While a goal loop runs, a
    note's cause may be fixed wherever it occurs (lesson 7).

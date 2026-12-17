@@ -78,8 +78,9 @@ wrong in Tianmu.
 **Crowds and many faces:**
 
 - Give each person who can be seen an age, a sex and a look. A group named only as a group ("the deities") came out
-  with one face on every deity in D04 [OWN-016](issues/identity-and-faces.md#own-016); the fix was "four or five
-  deities played by real actors of different ages, distinct natural faces".
+  with one face on every deity in D04 [OWN-016](issues/identity-and-faces.md#own-016); the fix was "Four or five
+  deities played by real Chinese actors of different ages … each with a distinct, natural, well-proportioned face"
+  (kf v6).
 - Name who may be in the crowd (Method step 6; proposed for D08, never tried there). A negative clause alone ("nobody looks like him") is ignored.
 - The lookalike check applies to every face, not only the lead's: no other face may come near the lead's sheet. The
   bar is in `case/13-automated-eval.md`, "Bars".

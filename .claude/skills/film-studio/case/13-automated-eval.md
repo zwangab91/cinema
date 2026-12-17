@@ -278,7 +278,7 @@ period) is judged by eye against the shot's checklist."
 - Misses: “Color is too saturated, and the scenes are not as aesthetically pleasing.” [O131] (saturation measured
   afterwards: **69–106 against the original's 32–61**, caused by the new "celestial" grade wording plus GPT Image's
   own saturation); and again “It's so ornated and saturated.” [O187].
-- **Add:** the look-regression check in Bars (no script yet; `frames.py` already stores each frame's mean saturation
+- **Add:** the look-regression check in Bars (no script at the time; round 11 added `eval_utils/look_regression.py`; `frames.py` already stores each frame's mean saturation
   and luminance). The 32–61 → 69–106 figures were measured by hand after the owner's note.
 
 ### Recitation: Whisper with pinyin (`studio/voicecheck.py`, `audio.py`, `pinyin_check.py`)
@@ -598,7 +598,9 @@ two-toothed clogs in B09, B10 and C01 that O191 raised, no reviewer flagged).
 5. Taste and realism were missing from the briefs.
 6. Severity under-rated (B06 drip "minor").
 7. Gemini as a judge: mostly false alarms at 1 fps; still missed cross-fades at 6 fps (TITLE, C09, D08).
-8. Fixed but not shipped: caught faults (B08 board, E01 replay) were still in the cut the owner watched.
+8. Fixed but not shipped: a caught fault was still in the cut the owner watched (E01's replay [O182], caught on the
+   clips). B08 is not such a case: the audit caught the tooth changing shape inside the shot, while the owner's note
+   [O191], the two-toothed clogs in B09, B10 and C01, was a different fault that no check caught.
 
 ## Recommended design for mass production
 
