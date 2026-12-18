@@ -384,11 +384,16 @@ export interface StyleBlock {
   text: string;
   source: 'film' | 'code' | 'note';
   use?: string; // which prompt it is put in, or that no step sends it
+  fixed?: boolean; // set by the film's fixes (film/fixes.json), laid over film.py as the studio loads the film
 }
 
 export interface RunsInfo {
-  local: boolean; // this server runs them (a local studio with a work folder)
-  cloud?: boolean; // they run on the studio's Cloud Run job (the hosted site, once set up)
+  local: boolean; // this server runs them (a local studio with a work folder) and you may start one
+  cloud?: boolean; // they run on the studio's Cloud Run job (the hosted site, once set up) and you may start one
+  // what runs them on this site, whoever asks: null when nothing does (the Queue gives the command to copy instead);
+  // missing from an older server
+  runner?: 'local' | 'cloud' | null;
+  hosted?: boolean; // the hosted site (Vercel): runs are turned on by setting up the Cloud Run job
   command: string;
 }
 

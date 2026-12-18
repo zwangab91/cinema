@@ -33,8 +33,9 @@ def models_dir() -> pathlib.Path:
     return pathlib.Path(os.environ.get("CINEMA_MODELS", ROOT / "models"))
 
 
-def load_film(path):
-    """Import ``<path>/film.py`` and return the module."""
+def load_film(path, *, fixes: bool = True):
+    """Import ``<path>/film.py`` and return the module, with the fixes beside it (``fixes.json``, studio.fixes) laid
+    over it. fixes=False: the film as its film.py writes it."""
     path = pathlib.Path(path)
     f = path / "film.py" if path.is_dir() else path
     if not f.is_file():
@@ -43,4 +44,7 @@ def load_film(path):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.__dir_path__ = f.parent
+    if fixes:
+        from . import fixes as _fixes
+        _fixes.apply(mod)
     return mod

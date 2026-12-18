@@ -9,15 +9,22 @@ an agent can read them without a storage token. They are not studio tools:
 - `compare/keys.sh` holds placeholders only. In a cloud session the real keys are network secrets that the proxy adds
   to each request.
 
-**Use them for the method, not as commands.** For a new film, the repository's own tools do these jobs:
+**Use them for the method, not as commands.** For a new film, the repository's own tools do these jobs. Since round
+13 (18 Dec) most of them are studio commands that take the film as an argument (`reference/14-pipeline-architecture.md`,
+"The retake loop as studio commands"):
 
 | The Tianmu script | What a new film uses |
 |---|---|
-| `retake/make_retake.py` (the film patch) | Edit `films/<slug>/film.py` and the work folder's `production.json` (`prompts`, `takes`, `overrides`) as data, keeping an old copy of each file. See `reference/14-pipeline-architecture.md`, "How to start a new film". |
-| `retake/rt.sh` (the wrapper) | From the repo root, set `GEMINI_API_KEY` and `FAL_KEY` (placeholders when the proxy adds the keys), `CINEMA_WORK` and `CINEMA_MODELS`, then run `python -m studio.<module> ...`. |
-| `retake/drive.sh`, `retake/gate_loop.sh` | `python -m studio.produce run ...` repeated until nothing is open; gate each clip as it lands with `studio.qc` and `eval_utils` (`checks.md`). |
-| the checks (`clipcheck.py`, `idscan.py`, `motion_check.py` and the rest) | `eval_utils/`, the cleaned copies (`eval_utils/README.md`) |
+| `retake/make_retake.py` (the film patch: `PATCH`, `retake.json`, `fixes.json`) | `python -m studio.fixes shot\|value\|cue films/<slug> …`: the fixes as data in `films/<slug>/fixes.json`, laid over film.py at every load, with the old copy and a log by round. Routes, prompts and takes stay in `production.json` |
+| `retake/rt.sh` (the wrapper) | From the repo root, set `GEMINI_API_KEY` and `FAL_KEY` (placeholders when the proxy adds the keys), `CINEMA_WORK` and `CINEMA_MODELS`, then run `python -m studio.<module> films/<slug> ...` on the film itself, not a copy |
+| `retake/drive.sh`, `retake/gate_loop.sh` | `python -m studio.produce drive films/<slug> --only video --gate N [--look]` |
+| `clipcheck.py` (qc plus the model watching the clip) and the eye reviewers' `review/eye/<shot>.json` | `python -m studio.review gate` and `verdict` (records in `notes/review/rN/`); `summary` for what is left |
+| the other checks (`idscan.py`, `motion_check.py`, `detail_scan.py` and the rest) | `eval_utils/`, the cleaned copies (`eval_utils/README.md`) |
 | `grade_match_r7.py` | `python -m eval_utils.grade_match` |
+| `lipomni.py`, `vc_try.py`, `mendline.py`, `lipparts.py`, `import_synced.py` | `lipsync=dict(...)` on the shot, the take through `produce`, then `python -m studio.lipsync phrases\|line\|remend\|score` (`case/09-lipsync-and-dialogue.md`) |
+| `round_log.py`, `session_log.py` | `python -m studio.rounds log` and `session` |
+| `retake_saves20.py`, `save_when_token20.sh`, the secrets scan by hand | `python -m studio.rounds save … [--rehearse]` (scan, both saves, `verify --download` on both), then `rounds check` |
+| `spend.py`, the restores and reviews booked nowhere | `python -m studio.ledger show\|adopt\|reconcile` |
 
 ## What is where
 

@@ -114,10 +114,12 @@ verdict is open, or put the earlier take back (`checks.md`, principle 4). Detail
 
 **8. Speaking shots.** Decide shot by shot whether a mouth must be seen speaking; most lines in a poem film can be
 voice-over. Where it must, have one model make the mouth and the voice together, and convert the voice when the
-speaker is heard elsewhere. The plan cannot ask for that itself (the model takes no reference audio), so make the take
-outside the plan, put its line in place as the voice part, and import the take with a receipt
-(`reference/14-pipeline-architecture.md`, "Importing a take made outside the plan"). Run the lip-sync checks; the owner
-signs off. Detail: `case/09-lipsync-and-dialogue.md`.
+speaker is heard elsewhere. Since round 13 the plan can ask for that itself: put `lipsync=dict(...)` on the shot and
+Omni is asked to say the line phrase by phrase at its times; `python -m studio.lipsync line` then cuts the line from
+the take (and converts its voice), puts it in place and re-times it after a mend (`reference/14-pipeline-architecture.md`,
+"The retake loop as studio commands"). Tianmu made these takes outside the plan and imported them
+("Importing a take made outside the plan"). Run the lip-sync checks; the owner signs off. Detail:
+`case/09-lipsync-and-dialogue.md`.
 
 **9. Music, sound and mix.** Brief the score as a few named period instruments and nothing else; naming an
 unwanted instrument brings it in. Use real recordings for ambience and effects, and check what each one sounds
@@ -139,11 +141,13 @@ loudness of the encode, titles and subtitles) are in `case/11-edit-and-finishing
 
 **13. Owner review and fix rounds.** Show the cut in the web app. Treat a batch of notes as a sample of fault
 classes: diagnose each against the frames, the clip, the prompts and the edit, and fix the causes. Change only what
-the note names, and show before and after for any approved shot. Write a round report with the spend. Detail:
-`case/12-review-loop.md`, `reference/16-review-web-app.md`, `case/issues/INDEX.md`.
+the note names, and show before and after for any approved shot. Make each change with `studio.fixes`, so it is kept
+as data with its round and reason, and record verdicts with `studio.review`. Write a round report with the spend
+(`studio.ledger show`). Detail: `case/12-review-loop.md`, `reference/16-review-web-app.md`, `case/issues/INDEX.md`.
 
 **14. Records.** End every round with the round log, old copies, two bucket versions verified with
-`verify --download`, and the version numbers in the report. Detail: `reference/15-storage-and-records.md`,
+`verify --download`, and the version numbers in the report. `python -m studio.rounds save` does the log, the secrets
+scan, both saves and both verifies in one command (round 13). Detail: `reference/15-storage-and-records.md`,
 `reference/17-operations-and-safety.md`.
 
 ## Lessons (advice, with the reason)

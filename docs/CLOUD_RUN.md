@@ -86,12 +86,14 @@ sign-in).
 
    Its log (Cloud console, Cloud Run, Jobs, cinema-apply, the execution, Logs) shows the plan and the estimate, as
    `apply` without `--yes` prints them locally.
-5. **On the site:** the Runs page starts runs once the site's part is in place (Status, below).
+5. **On the site:** from the next Vercel deployment, the Queue offers to run the film's asks, to editors (below).
 
 ## Starting, following and stopping runs
 
-- **The site:** signed in as an editor, the Runs page starts a run of the film's draft or latest version with a
-  budget, shows its state and the last lines of its log while it goes, and the version it saved when it ends.
+- **The site:** signed in as an editor, the Queue starts a run of the film's draft or latest version with a
+  budget, shows its state and the last lines of its log while it goes, and the version it saved when it ends. Until
+  the job is set up (no `cloudRun` line in `studio/store.json`), the Queue has no Run button: it says that runs
+  happen in a studio on your own computer, gives the command to copy, and points here.
 - **A terminal** with Google credentials (Cloud Shell:
   `export CINEMA_GCS_TOKEN=$(gcloud auth print-access-token)`, from a checkout of the repository):
 
@@ -170,10 +172,14 @@ film's script (`film/film.py`) as the version saved it, as the local runner does
 
 - Built and tested offline (2026-12-15): `python -m unittest tests.test_cloudrun` (every call to Google goes to a
   stand-in; the setup script was also walked through with stand-ins for `gcloud` and `git`, including the hidden key
-  prompt). Nothing has been deployed, and the image has not been built yet.
+  prompt). As of 18 December 2026 nothing has been deployed: the image has not been built, the job does not exist,
+  and `studio/store.json` has no `cloudRun` line.
 - Not verified until the owner runs it: the image build on Cloud Build (`--no-source`, a user-made build account),
   the real answers of the Cloud Run Admin API (v2) and Cloud Logging (shaped after Google's references and
   Paperwing's live job), the job-level `roles/run.viewer` for `cinema-run`, and whether 16 GiB is enough for the
   largest film (Cloud Run's disk is memory: the pulled media, Whisper and the render share it).
-- The site's part is not in place yet: the Runs page shows the command on Vercel until `studio/webapp/hosted.py`
-  starts and follows runs through `studio/webapp/cloudrun.py` (`CloudRun.start_film`, `state`, `cancel_film`).
+- The site's part is built and tested offline (`python -m unittest tests.test_hosted_cloud`): once the `cloudRun`
+  line is there, `studio/webapp/hosted.py` starts, follows and stops runs through `studio/webapp/cloudrun.py`
+  (`CloudRun.start_film`, `state`, `cancel_film`). Until then the hosted site answers a run with the command to use
+  instead (HTTP 501), and the film view's `runs.runner` is `null`, so the Queue shows that command and no Run
+  button.

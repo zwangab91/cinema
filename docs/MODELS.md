@@ -3,8 +3,10 @@
 Asked for by the owner in December 2026: let a film choose which model makes its key frames, its clips, its voices
 and its music, following [cinema-astra's docs/PIPELINE_DESIGN.md](https://github.com/zwangab91/cinema-astra/blob/codex/tianmu-film-pipeline/docs/PIPELINE_DESIGN.md)
 (commit `bb2b78f`). This file says how that design is applied here and where it differs. "Status" at the end says
-what is built and what has been checked, and what has not: **no request has been sent to a live provider from this
-repository.** Everything below was exercised against recorded answers and real media files, offline.
+what is built and what has been checked, and what has not. Everything below was first exercised against recorded
+answers and real media files, offline; since 13 December 2026 the `api` routes have also been used with live
+accounts, and on 16 December the whole of 《梦游天姥吟留别》 was made again through them: 443 requests in that
+version's journal ("Status", "Live").
 
 ## In short
 
@@ -305,6 +307,13 @@ A clip in which a line is seen being spoken (`say` on a shot that carries the li
 recording in its fingerprint, and only a route with `reference_audio` may make it: the local step (the lips follow
 the recording), `fal:seedance-2.5-reference` or `runway:seedance-2.5`.
 
+Since round 13 there is a second way: put `lipsync=dict(...)` on the shot, and a route without reference audio that
+makes sound (Omni) says the line itself, phrase by phrase at the times asked. That request sends no recording and has
+none in its fingerprint; it is made, booked and held for review like any other clip. `python -m studio.lipsync line`
+then cuts the line from the accepted take, in the take's own voice or converted to the speaker's (booked as kind
+"voice"), and places it under the mouth. `studio/lipsync.py`'s notes and the skill's `case/09-lipsync-and-dialogue.md`
+give the commands. A route without sound (`fal:seedance-2.5`) is still refused.
+
 For the fal route the studio lays the recording at its place in the clip, as one MP3 of the clip's own length with
 silence around the line, and sends it as the audio reference with the shot's frame and the lead's portrait. The MP3
 is only a guide for the video model; the mix uses the recording itself. A guide is named for what it is made of
@@ -411,6 +420,26 @@ reading of a charge (`read`, in the spend record), and every time an attempt goe
 the attempt and on its money). A figure that was put right is not put wrong again by a version of an earlier day,
 and a figure that was withdrawn because the attempt went on stays withdrawn.
 
+**Paid calls outside the plan, and the film's whole bill** (`studio/ledger.py`, since 18 December 2026). A paid call
+that makes no request of the plan (a detail restore, a model watching a clip for review, a voice conversion, a trial)
+is booked in `journal/services.json` before it is sent and settled after it, under its own route and unit: done,
+failed (with what it was charged), or left open with the provider's request id when no clear answer came.
+`studio.restore`, `studio.review gate --look` and `studio.lipsync line --voice convert` book their calls this way. A
+take made by another route and imported over a request (`produce import --route NAME [--charged AMOUNT]`) is booked
+on the route that made it, with what it was first booked as kept beside it (`booked_from`). Then:
+
+```
+python -m studio.ledger show films/tianmu                         # every unit's total: confirmed, estimated, open,
+                                                                  # and money still outside the journal
+python -m studio.ledger adopt films/tianmu                        # books restores made before restores were booked
+python -m studio.ledger reconcile films/tianmu --bill fal.csv     # the provider's bill: request_id, amount_usd, date
+```
+
+`reconcile` sets each line on the one record it names (a plan request through the journal, as `reconcile --job
+--charged` does; a booking as confirmed) and reports the lines it could not place and the records the bill does not
+name. Gemini bills by model and day, not per request, so its lines are placed only where they carry a request id.
+`journal/services.json` is saved with the work folder and merged, not overwritten, when a version is pulled.
+
 ## Keys
 
 `api` routes read `GEMINI_API_KEY` and `FAL_KEY` from the environment. A key goes only to its own provider's host
@@ -439,7 +468,8 @@ environment for that host (Gemini: header `x-goog-api-key`; fal: header `Authori
 and give the variable a placeholder so that the studio's own check passes; the session's proxy puts the real key
 on the request. The placeholder is treated as a key, so it should not be made of the provider's own words (not
 `queue.fal.run-placeholder`, say): the studio would refuse it, for the reason above. Where an environment limits the network, the hosts fal serves results from have to be allowed
-in its settings as well. This path has not been tried yet.
+in its settings as well. The live requests of December 2026 were sent this way, the whole Tianmu film on the API
+path included.
 
 ## In the bucket
 
@@ -637,10 +667,21 @@ nothing was ordered):
 
 `gemini:lyria-3-clip-preview` cannot score this film: every cue runs longer than its 30 seconds.
 
-**Not checked**: every route against a live account. Until one request of each kind has gone through, treat the
-request shapes as compared with the providers' pages and the reference code, not as tried: model names and endpoints,
-whether an account has access, what a request really costs, how long results stay fetchable, and above all what
-the pictures, voices, music and motion are like. Human review decides that; passing tests does not.
+**Live** (13 to 16 December 2026, keys given as under "Keys"): the model comparison of 13 December (one minute of
+the film by each candidate), key frames and twelve full films on 14 December, and on 16 December the whole of
+《梦游天姥吟留别》 made again on the API path: key frames by `fal:gpt-image-2.6`, clips by
+`gemini:gemini-omni-1.2-flash` and the `fal:seedance-2.5` routes, the score by `gemini:lyria-3-pro-preview` and
+`gemini:lyria-3.5`, with the voice made by `gemini:gemini-3.8-flash-tts` on 14 December. That version's journal
+(`experiments/tianmu_full_gpt-image-2.6@20`) holds 443 requests and $374.86 by the studio's estimates (fal $275.41,
+Gemini $99.44); no provider's bill has been checked against them. What each route did well and badly, and what it
+cost, is in the film-studio skill's case record (`.claude/skills/film-studio/case/02-models-and-routes.md`,
+`case/18-cost-and-time.md`).
+
+**Not checked**: the `runway:` routes, which no film has used, and any route the first time a film uses it. Until a
+request of that kind has gone through, treat its shape as compared with the provider's pages and the reference code,
+not as tried: the model name and endpoint, whether the account has access, what a request really costs and how long
+its result stays fetchable. Above all, what the pictures, voices, music and motion are like is decided by human
+review; passing tests does not decide it.
 
 ## Differs from cinema-astra's design
 

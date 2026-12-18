@@ -536,6 +536,13 @@ class Ledger:
         state = {"succeeded": "accepted", "failed": "failed", "running": "submitted"}.get(job["state"], "reserved")
         if job["state"] == "waiting_for_asset" and job.get("review_file"):
             state = "generated_review_pending"
+        made = job.get("made_by") if isinstance(job.get("made_by"), dict) else {}
+        if isinstance(made.get("route"), str) and isinstance(made.get("unit"), str):
+            # its take was booked on the route that made it (Journal.book_on): there, at that route's price
+            route = {**route, "name": made["route"], "unit": made["unit"],
+                     "evidence_date": str(made.get("evidence_date") or ""),
+                     "evidence_source": str(made.get("evidence_source") or "")}
+            price = made["estimate"] if _is_number(made.get("estimate")) else None
         record.update(route=route["name"], request_id=request["id"], unit=route["unit"], amount=price or 0,
                       state=state, price_is_estimate=True, evidence_date=route.get("evidence_date", ""),
                       evidence_source=route.get("evidence_source", ""), confirmed=False, restored=True)
@@ -563,6 +570,32 @@ class Ledger:
         if record:
             record.update(amount=0, state="rejected")
             self.save()
+
+    def booked_on(self, attempt_id, route: Route, amount, *, confirmed=False, asked: str, made_by: dict | None):
+        """Book an attempt's money on the route that made its take (an Omni take imported over a Seedance attempt):
+        in that route's unit, at ``amount``. What it was booked as under the route it asked is kept beside it
+        (``booked_from``), with the evidence (``made_by``); booked on the asked route again, both go. A figure read
+        off the provider's record for one unit says nothing of another: it stands only where the unit stays."""
+        record = self.record_for(attempt_id)
+        if record is None:
+            raise FilmError("nothing was set aside for this attempt")
+        first = record.get("booked_from") or {k: record.get(k) for k in ("route", "unit", "amount", "confirmed")}
+        if route.name == asked:
+            record.pop("booked_from", None)
+            record.pop("made_by", None)
+        else:
+            record.update(booked_from=first, made_by=made_by)
+        stays = record.get("unit") == route.unit and record.get("route") == route.name
+        if confirmed or not (stays and record.get("confirmed")):
+            record.update(amount=number(amount, "charged amount"), confirmed=bool(confirmed),
+                          price_is_estimate=not confirmed)
+            record.pop("price_unknown", None)
+            if confirmed:
+                record["read"] = int(record.get("read", 0)) + 1
+        record.update(route=route.name, unit=route.unit, evidence_date=route.evidence_date,
+                      evidence_source=route.evidence_source)
+        self.save()
+        return record
 
 
 def _is_number(value, least=0) -> bool:
@@ -1125,6 +1158,43 @@ class Journal:
         self.save()
         return asset
 
+    def book_on(self, job: dict, route: Route, amount=None, *, confirmed=False) -> dict:
+        """Book a finished attempt's money on the route that made its take, where that is not the route it asked
+        (a take made elsewhere and imported over it: produce import --route). At ``amount`` where it is given,
+        else at that route's price for the take as it measures (its seconds, its pictures up to what the route
+        takes). The attempt's own record says so first (``made_by``), then its money moves (Ledger.booked_on).
+        Booked on the asked route again, both go back to its estimate."""
+        request = request_from(job["request"])
+        if job["state"] != "succeeded":
+            raise FilmError(f"{request.id}: only an attempt whose take is in can be booked on the route that made it")
+        if route.capability != request.capability:
+            raise FilmError(f"{request.id}: {route.name} makes {route.capability}, not {request.capability}")
+        if confirmed and amount is None:
+            raise FilmError("a confirmed charge needs the amount that was charged")
+        asset = job["asset"]
+        seconds = 0 if request.capability == "image" else asset["media"].get("duration", request.ask.get("seconds", 0))
+        pictures = min(sum(k.startswith("image:") for k in request.references), route.max_refs)
+        if route.name == request.route:
+            made, price = None, estimate_of(job)      # what was set aside for it when it was asked
+        else:
+            price = route.estimate(seconds, pictures)
+            made = {"route": route.name, "unit": route.unit, "estimate": price, "seconds": round(seconds, 3),
+                    "pictures": pictures, "reported_model": asset.get("reported_model"),
+                    "source_job_id": asset.get("source_job_id"), "evidence_date": route.evidence_date,
+                    "evidence_source": route.evidence_source}
+        if amount is None and price is None:
+            raise FilmError(f"{request.id}: no price is known for {route.name}; give what the take was charged "
+                            "(--charged AMOUNT)")
+        if made != job.get("made_by"):
+            if made is None:
+                job.pop("made_by", None)
+            else:
+                job["made_by"] = made
+            self._written(job)
+            self.save()
+        return self.ledger.booked_on(job["id"], route, price if amount is None else amount, confirmed=confirmed,
+                                     asked=request.route, made_by=made and {**made, "at": time.time()})
+
     def install(self, job: dict, fingerprint_now: str | None) -> dict | None:
         """Put a finished attempt's file in its place in the work folder, if the film still asks for exactly it."""
         if job["state"] != "succeeded":
@@ -1224,8 +1294,10 @@ def _supersedes(old: dict, new: dict) -> bool:
 
     Not once it is void (``_void``). Over another figure that was read off, only as the later reading. Over an
     estimate, unless the record with the estimate has been read off later than that - then the figure was known
-    there, and has been put right or withdrawn since; a version of an earlier day does not bring it back."""
-    if not old.get("confirmed") or _void(old, new):
+    there, and has been put right or withdrawn since; a version of an earlier day does not bring it back. Nor
+    where the two are kept in other units (a take booked on the route that made it): a figure in one unit says
+    nothing of an amount in another."""
+    if not old.get("confirmed") or _void(old, new) or old.get("unit") != new.get("unit"):
         return False
     if new.get("confirmed"):
         return _reading(old) > _reading(new)

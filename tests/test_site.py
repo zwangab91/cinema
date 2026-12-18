@@ -208,6 +208,23 @@ class CheckpointTest(unittest.TestCase):
                                              "draftGen": v["draftGen"] if gen is None else gen,
                                              "base": base or v["version"]})
 
+    def test_notes_as_json_for_review_from_site(self):
+        # python -m studio.webapp notes ... --json: stdout is the site's record alone, which studio.review from-site reads
+        import contextlib
+        import io
+        from unittest import mock
+        from studio.webapp import __main__ as M
+        self.d.save("films", "demo", {"edits": {"shots": {"A01": {"verdict": "retake", "note": "too dark"}}},
+                                      "draftGen": self.d.film("films", "demo")["draftGen"],
+                                      "base": self.d.film("films", "demo")["version"]})
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(M.S, "open_store", return_value=self.st), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(M.main(["notes", "films/demo", "--draft", "--json"]), 0)
+        edits = json.loads(out.getvalue())
+        self.assertEqual(edits["shots"]["A01"], {"verdict": "retake", "note": "too dark"})
+        self.assertIn("draft on version", err.getvalue())
+
     def test_a_note_is_a_draft_until_save_version(self):
         r = self.note()
         self.assertEqual(r["draft"]["what"], "note on A01")
@@ -1033,6 +1050,86 @@ class StagesTest(unittest.TestCase):
         self.assertEqual(conflicts, ["ask a1111"])
 
 
+class FixesInTheViewTest(unittest.TestCase):
+    """The site shows the film as the studio loads it: the film's fixes (film/fixes.json, studio/fixes.py) laid over
+    what its film.py writes, wherever the view reads film.py's values or a shot's S() keywords."""
+
+    SRC = ('TITLE_ZH, TITLE_EN = "试片", "Test Reel"\n'
+           'LIBAI = "a poet in white robes"\n'
+           'STYLE_VIDEO = "Live-action."\n'
+           'ACTS = [("act1", "一 · 海客", "I — The Seafarers")]\n'
+           'CUES = [dict(id="M1", first="A01", last="A02", prompt="guqin", bpm=56)]\n'
+           'SHOTS = {"act1": [S("A01", 3, "a misty sea", "pan"),\n'
+           '                  S("A02", 3, "the poet on a cliff", "push in", libai=True)]}\n')
+    FIXES = {"format": 1,
+             "globals": {"LIBAI": "a poet in a black futou", "STILL_LEAD": "A film still of Tang China."},
+             "merge": {}, "shots": {"A01": {"set": {"libai": True}},
+                                    "A02": {"replace": {"still": [["on a cliff", "on a ridge"]]}}},
+             "cues": {"M1": {"set": {"prompt": "guqin and xiao"}}},
+             "new_cues": [{"after": "M1", "cue": {"id": "M2", "first": "A02", "last": "END", "prompt": "drums"}}],
+             "log": [{"round": 8, "by": "owner", "target": "value:LIBAI", "change": {}, "note": "the futou"}]}
+    PAPER = json.dumps({"shots": [{"id": "A01", "act": "act1", "seconds": 3}, {"id": "A02", "act": "act1", "seconds": 3}]})
+
+    def rec(self, fixes=True, film="reel", **records):
+        r = {"film/film.py": self.SRC, "film/shots.json": self.PAPER}
+        if fixes:
+            r["film/fixes.json"] = json.dumps(self.FIXES)
+        return {"area": "films", "film": film, "version": 1, "records": {**r, **records}, "files": {}}
+
+    def test_the_film_wide_values_are_the_fixed_ones(self):
+        v = F.build(self.rec())
+        self.assertEqual(v["cast"][0]["description"], "a poet in a black futou")    # the lead, as the studio loads him
+        style = {b["id"]: b for b in v["style"]}
+        # the film's own lead replaces the studio's LEAD (studio.stills.look), and says it was set by a fix
+        self.assertEqual((style["STILL_LEAD"]["text"], style["STILL_LEAD"]["source"], style["STILL_LEAD"].get("fixed")),
+                         ("A film still of Tang China.", "film", True))
+        self.assertNotIn("LEAD", style)
+        self.assertEqual([b["id"] for b in v["style"]][:2], ["STILL_LEAD", "REF_LEAD"])
+        self.assertEqual((style["LIBAI"]["text"], style["LIBAI"].get("fixed")), ("a poet in a black futou", True))
+        self.assertNotIn("fixed", style["STYLE_VIDEO"])
+        self.assertEqual([(c["id"], c["prompt"]) for c in v["cues"]], [("M1", "guqin and xiao"), ("M2", "drums")])
+        self.assertEqual(v["acts"][0]["zh"], "一 · 海客")
+        plain = F.build(self.rec(fixes=False))      # no fixes: the film as its film.py writes it
+        self.assertEqual(plain["cast"][0]["description"], "a poet in white robes")
+        self.assertEqual({b["id"]: b["source"] for b in plain["style"]}["LEAD"], "code")
+        self.assertEqual([(c["id"], c["prompt"]) for c in plain["cues"]], [("M1", "guqin")])
+
+    def test_a_shots_keywords_are_the_fixed_ones(self):
+        from studio.webapp import stages
+        v = F.build(self.rec())
+        self.assertEqual(v["cast"][0]["taggedByFilm"], ["A01", "A02"])        # A01 is the lead's by a fix
+        self.assertEqual(F.build(self.rec(fixes=False))["cast"][0]["taggedByFilm"], ["A02"])
+        calls = F.shot_calls(self.SRC, F.film_fixes(self.rec(), None))
+        self.assertEqual((calls["A01"]["libai"], calls["A02"]["still"]), (True, "the poet on a ridge"))
+        self.assertNotIn("libai", F.shot_calls(self.SRC)["A01"])
+        # the estimate counts the lead's sheet as a reference picture of A01's key frame once a fix makes it his
+        ask = {"id": "a0001", "kind": "image", "target": "A01", "route": ROUTE["image"], "added": ""}
+        self.assertEqual(stages.estimate(self.rec(), {"asks": [ask]})["asks"][0]["references"], 1)
+        self.assertEqual(stages.estimate(self.rec(fixes=False), {"asks": [ask]})["asks"][0]["references"], 0)
+
+    def test_the_fixes_come_from_where_the_film_py_comes_from(self):
+        from pathlib import Path
+        from unittest import mock
+        tmp = tempfile.mkdtemp(prefix="films-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.makedirs(os.path.join(tmp, "reel"))
+        with open(os.path.join(tmp, "reel", "film.py"), "w", encoding="utf-8") as f:
+            f.write(self.SRC)
+        with open(os.path.join(tmp, "reel", "fixes.json"), "w", encoding="utf-8") as f:
+            json.dump(self.FIXES, f)
+        with mock.patch.object(F, "FILMS_DIR", Path(tmp)):
+            # a version that holds no film.py is shown with the repository's film.py and its fixes.json
+            bare = {"area": "experiments", "film": "reel_alt", "version": 1, "records": {"film/shots.json": self.PAPER},
+                    "files": {}}
+            self.assertEqual(F.build(bare)["cast"][0]["description"], "a poet in a black futou")
+            # one with its own film.py and no fixes.json had none: today's repository fixes are not laid over it
+            self.assertEqual(F.build(self.rec(fixes=False))["cast"][0]["description"], "a poet in white robes")
+        # a fixes record that is not a fixes file is passed over: the film shows as its film.py writes it
+        for bad in ("{not json", json.dumps({"format": 9}), json.dumps(["x"])):
+            v = F.build(self.rec(fixes=False, **{"film/fixes.json": bad}))
+            self.assertEqual(v["cast"][0]["description"], "a poet in white robes")
+
+
 class RunFixtures(unittest.TestCase):
     """A reel in the fake bucket, a runs folder, and studio.produce stood in for (no tests of its own)."""
 
@@ -1199,6 +1296,7 @@ class RunTest(RunFixtures):
             self.draft(asks=[self.ask("a0001", "image", "A01")])
             code, got = site.get("/api/film/films/reel")
             self.assertTrue(got["runs"]["local"])
+            self.assertEqual((got["runs"]["runner"], got["runs"]["hosted"]), ("local", False))   # the Queue's Run
             self.assertIn("--draft --work " + str(app.runs.work), got["runs"]["command"])
             # with no studio password, a run starts only from this machine: the socket's peer, not what Host says
             real = srv.finish_request
@@ -1253,6 +1351,8 @@ class RunTest(RunFixtures):
             site.port = srv.server_address[1]
             try:
                 if env:     # on Vercel: never run, whatever --work says; the command instead
+                    code, got = site.get("/api/film/films/reel", headers={"Authorization": "Bearer tok"})
+                    self.assertEqual((got["runs"]["runner"], got["runs"]["hosted"]), (None, True))    # no Run offered
                     code, got = site.get("/api/run/films/reel", headers={"Authorization": "Bearer tok"})
                     self.assertEqual((code, got["local"]), (501, False))
                     self.assertIn("hosted site", got["error"])

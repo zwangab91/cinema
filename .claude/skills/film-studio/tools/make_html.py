@@ -166,6 +166,9 @@ def render(rel, out, nav):
     md = markdown.Markdown(extensions=["tables", "fenced_code", "attr_list", "sane_lists", "toc"],
                            extension_configs={"toc": {"permalink": False}})
     body = md.convert(text)
+    # a | inside code in a table row is written \| so the row keeps its columns; the code shows a plain |
+    body = re.sub(r"<code>(.*?)</code>", lambda m: "<code>" + m.group(1).replace("\\|", "|") + "</code>", body,
+                  flags=re.S)
     body = re.sub(r"<table>", '<div class="tw"><table>', body).replace("</table>", "</table></div>")
     if rel == "case/README.md" and (SRC / "media/gen/hero.jpg").exists():
         hero = (f'<figure class="hero"><img src="{up(out)}media/gen/hero.jpg" alt="Mount Tianmu above a sea of cloud, '

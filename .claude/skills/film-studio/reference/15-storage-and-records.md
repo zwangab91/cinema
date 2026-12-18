@@ -20,6 +20,10 @@
 - **Check what a save left out.** `save` lists the scratch files it passes over (not the edit's and the mix's
   intermediates, nor hidden and temp files); read that list and `show --files`. Two
   store bugs dropped files silently in Tianmu (the cut of v16; seven kinds of record in v16–v18).
+- **Since round 13 (18 Dec 2026) one command ends a round:** `python -m studio.rounds save films/<slug> --round N …`
+  makes the log again, re-exports the film, scans both saves for secrets, saves the work folder and the review
+  folder, and runs `verify --download` on both ("Method", below). A save of a film is refused when the film cannot
+  load from its saved records alone.
 
 ## The rule, verbatim
 
@@ -107,7 +111,7 @@ id the film is saved under.
 
 | Kind | Examples | Kept |
 |---|---|---|
-| Records | `film.py`, `screenplay.md`, `shots.json`, `subtitles.srt`, `timeline.json`, `stills/prompts.json`, `voice/voice.json`, `score/score.json`, `mix/mix.json`, `production.json`, `journal/attempts.json`, `spend.json`, `accepted.json`, `clips/mended.json`, `clips/restored.json`, the text of `notes/` | every version, as text and as plain files |
+| Records | the film's folder: `film.py`, `fixes.json` and every other top-level text file (`.py .json .md .txt .srt`; since round 13), with `screenplay.md`, `shots.json`, `subtitles.srt` made again from the film as loaded before each save. The work folder: `timeline.json`, `stills/prompts.json`, `stills/accepted.json`, `voice/voice.json`, `voice/lipsync.json`, `score/score.json`, `mix/mix.json`, `production.json`, `journal/attempts.json`, `spend.json`, `accepted.json`, `services.json`, `clips/mended.json`, `clips/restored.json`, the text of `notes/` (with `notes/review/`, `notes/rounds/`, `notes/old/`, `notes/logs/`) | every version, as text and as plain files |
 | Media | key frames and old takes, every voice and score take, clips, handoffs and receipts, `voice/parts/old/`, `stills/imported/`, `cast/`, `clips/*.npy`, the notes' pictures | every take, forever |
 | Renders | the cut (`out/<slug>.mp4`), the mix and stems (`mix/*.wav`); a delivery copy (`edit --deliver` writes `out/<slug>_<N>mib.mp4`) only when named with `--render out/<slug>_<N>mib.mp4` | latest only; earlier cuts with `--keep-renders`. A save names each delivery copy it leaves out |
 | Scratch | embedding caches, previews, check images, rough cuts, the edit's parts, model downloads, `journal/hashes.json`, `journal/requests.json` | never saved; `save` names each file it passes over, except the edit's and the mix's intermediates (`mix/premaster.wav`, `*_picture.mp4`, `*_picture_parts/`) and hidden, temp and backup files (`studio/store.py`, `main`, `skipped`) |
@@ -119,13 +123,28 @@ or an expired token carries on from what reached the bucket when run again. The 
 lock, so it stops while a `studio.produce` command is running; run it again afterwards.
 
 **How a pull works:** it checks every file's SHA-256. It merges the journal (a request sent from this folder since
-the version stays on record, so you cannot pay twice for it) and keeps an existing `production.json` (it holds the
-budgets given on this machine).
+the version stays on record, so you cannot pay twice for it) and `journal/services.json` (a booking is kept by its id;
+a settled one beats an open one, a confirmed figure beats an estimate), and keeps an existing `production.json` (it
+holds the budgets given on this machine).
+
+**Before a save of a film** (since round 13; `store.refresh_film`): the film's records are copied to an empty folder
+and loaded there; if that fails the save stops with HTTP 409 ("does not load from its own records alone"), which is
+what Tianmu v20 would have met (its film.py reads a `retake.json` that was never saved). Then the three exports are
+made again from the film as loaded and written where they differ (`save` logs each; `plan` only reports them;
+`save --no-refresh` keeps them as they are, the load check still runs).
 
 **Retention:** Autoclass down to Archive, 30-day soft delete, no deletion rule. The code has no delete, and the
 service account could not delete or overwrite outside `renders/`.
 
 ## Method: what to save after every round
+
+**Since round 13 the steps below are commands** ([14](14-pipeline-architecture.md), "The retake loop as studio
+commands"): step 1 for fixes is automatic (`studio.fixes` keeps `notes/old/fixes.rNpre.json`; `rounds log` keeps
+`notes/old/ROUNDS.rNpre.md`); step 2 is `rounds start` (write `notes/rounds/rN.md` by hand) then `rounds log`; steps 5,
+6, 8 and 9 are `rounds save … --transcript FILE.jsonl` (`--rehearse` does step 7 on the fake bucket first; it writes
+`notes/rounds/rN.saved.json` with both version numbers); `rounds check` is the end-of-round list. Steps 3, 4, 10 and 11
+stay yours: what goes in the review folder, `--keep-renders`, reading what the save skipped, and the report. None of
+these commands has saved a real film yet; Tianmu's rounds were saved as the steps below describe.
 
 **What counts as a round.** The rule covers any fix → check cycle (`CLAUDE.md`). So a change to the film that you
 make and check is a round and ends with the full record, even when one owner note caused it. Notes that arrive

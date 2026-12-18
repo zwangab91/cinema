@@ -96,8 +96,24 @@ python -m studio.produce run films/tianmu --only video:A05   # send one request,
 
 `plan` needs no key and no network. Nothing is sent to a provider until the film's maker has approved spending
 and set a budget in the work folder; a request is never sent twice by itself; what comes back is kept as it came
-and measured before the film uses it. `docs/MODELS.md` has the routes, the rules and what has been checked: so far
-everything offline, and no request has been sent to a live provider.
+and measured before the film uses it. `docs/MODELS.md` has the routes, the rules and what has been checked, offline
+and with live accounts.
+
+## The API path
+
+In December 2026 the whole film was made again this way: key frames by GPT Image 2.6, clips by Gemini Omni 1.2
+Flash and Seedance 2.5, the voice by Gemini 3.8 Flash TTS and the score by Lyria 3 Pro and Lyria 3.5, each asked
+for through `studio.produce`. The retake of 16 December, reviewed with the owner and fixed over seven rounds, is 443
+requests in its journal, about $375 by the studio's estimates.
+
+A film made this way goes through more than the CPU steps above: the shot lengths fixed from the voice before any
+clip is asked for, the providers' dropped frames put back (`python -m studio.mend`), each clip checked
+(`python -m studio.qc`), and the review's changes kept as data beside the film (`films/<slug>/fixes.json`,
+`python -m studio.fixes`). Every round is saved to the bucket with its notes (`CLAUDE.md`, `docs/STORAGE.md`).
+
+The full method, with what each stage decides and checks, what the models can and cannot do, what things cost and
+what went wrong on the first film, is the film-studio skill: `.claude/skills/film-studio/SKILL.md` (its
+`reference/00-quickstart.md` has the commands in order).
 
 ## Rebuild
 

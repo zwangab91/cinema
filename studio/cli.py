@@ -55,8 +55,9 @@ def stamp(t):
     return f"{int(h):02d}:{int(m):02d}:{int(s):02d},{int(round((s % 1) * 1000)) % 1000:03d}"
 
 
-def export(film):
-    d = film.__dir_path__
+def export_texts(film) -> dict:
+    """{name: text} of the three exports of a loaded film (its fixes laid over: studio.fixes), as `export` writes
+    them. The timings come from the film's work folder ($CINEMA_WORK/<SLUG>): its narration and voice lines."""
     tl = timeline.build(film)
     at = {s["id"]: s for s in tl["shots"]}
     poem = film.poem_parts()
@@ -74,8 +75,8 @@ def export(film):
         for key in CHECKS:  # what must be seen in the shot's key frame and in its clip: only where the shot says
             if s.get(key) is not None:
                 shots[-1][key] = checklist(s, key)
-    (d / "shots.json").write_text(json.dumps(dict(title=film.TITLE_ZH, title_en=film.TITLE_EN, fps=film.FPS, size=list(film.SIZE),
-                                                  seconds=tl["duration"], shots=shots), ensure_ascii=False, indent=1) + "\n")
+    out = {"shots.json": json.dumps(dict(title=film.TITLE_ZH, title_en=film.TITLE_EN, fps=film.FPS, size=list(film.SIZE),
+                                         seconds=tl["duration"], shots=shots), ensure_ascii=False, indent=1) + "\n"}
 
     # the film's own words on paper (film.SCREENPLAY): a paragraph under the running time, and who says each spoken line
     paper = getattr(film, "SCREENPLAY", None) or {}
@@ -106,15 +107,29 @@ def export(film):
     md += ["", "## Music cues", "", "| Cue | From | To | Tempo | Brief |", "|---|---|---|---|---|"]
     for c in film.CUES:
         md.append(f"| {c['id']} | {c['first']} | {c['last']} | {c['bpm']} bpm | {c['prompt']} |")
-    (d / "screenplay.md").write_text("\n".join(md) + "\n")
+    out["screenplay.md"] = "\n".join(md) + "\n"
 
     srt, k = [], 1
     for e in sorted(tl["titles"], key=lambda e: e["t0"]):
         if e["kind"] in ("sub", "card"):
             srt += [str(k), f"{stamp(max(0, e['t0']))} --> {stamp(e['t1'])}", e["args"][0], e["args"][1], ""]
             k += 1
-    (d / "subtitles.srt").write_text("\n".join(srt))
-    print(f"wrote screenplay.md, shots.json, subtitles.srt in {d}" + ("  (timings estimated: no narration yet)" if tl["voice_estimated"] else ""))
+    out["subtitles.srt"] = "\n".join(srt)
+    out[ESTIMATED] = bool(tl["voice_estimated"])
+    return out
+
+
+ESTIMATED = "__estimated__"     # export_texts: True when no narration was there to time the film by
+
+
+def export(film):
+    d = film.__dir_path__
+    texts = export_texts(film)
+    for name, text in texts.items():
+        if name != ESTIMATED:
+            (d / name).write_text(text, encoding="utf-8")
+    print(f"wrote screenplay.md, shots.json, subtitles.srt in {d}" + ("  (timings estimated: no narration yet)"
+                                                                       if texts[ESTIMATED] else ""))
 
 
 def main(argv=None):

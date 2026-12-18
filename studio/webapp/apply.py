@@ -405,7 +405,8 @@ def family_voice(st: S.Store, area: str, film: str, route: str, speaker: str) ->
     for _, a, f, v in latest:
         rec = st.record(a, f, v) or {}
         layer = {}
-        for got in (F.literal(F.film_source(rec, None), "PRODUCTION"), F.rj(rec, "production.json")):
+        for got in (F.literal(F.film_source(rec, None), "PRODUCTION", F.film_fixes(rec, None)),
+                    F.rj(rec, "production.json")):
             for k, x in (got or {}).items() if isinstance(got, dict) else []:
                 layer[k] = {**layer[k], **x} if isinstance(x, dict) and isinstance(layer.get(k), dict) else x
         voices = layer.get("voices") if isinstance(layer.get("voices"), dict) else {}
@@ -892,6 +893,13 @@ def _save(st, desk, result, *, area, film, version, latest, draft, d, gen, edits
     label = _label(made_jobs, done_picks, prep["gains"], prep["tags"], failure, prep.get("grades"))
     _changes_note(wd, n_next, area, film, version, prep, made_jobs, failed, done_picks, failure, log)
     new_edits = _after(merged, edits, prep, made_jobs, n_next, done_picks, log)
+    try:    # the film loads from its own records, and its exports are the film as loaded (studio.store.refresh_film)
+        S.refresh_film(str(film_dir), str(wd), log=log)
+    except S.StoreError as e:
+        why = f"not saved: {_short(e)}; the run's folder is kept: {folder}"
+        log(why)
+        result.update(notSaved=why, label=label)
+        return result
     kept = S.collect(str(film_dir), str(wd), slug)
     kept.records[F.EDITS] = json.dumps(new_edits, ensure_ascii=False, indent=1)
     try:

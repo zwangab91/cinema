@@ -1,6 +1,7 @@
 // One Retake dialog for every kind of item (a key frame, a clip, a line, a cue, a cast sheet). It starts from the take
 // in use: the same model, the same prompt (or, for a line, the same delivery), one take. The request waits in the
-// Queue until Run there; the price shown is the page's guess, which the runner checks again.
+// Queue until it is run; the price shown is the page's guess, which the runner checks again. firstRoute and makeAsk
+// are the dialog's choices without the dialog: the Watch panel's Retake queues a clip's retake with them.
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Ask, AskKind, Edits, FilmView, RouteInfo } from '../types';
@@ -9,15 +10,46 @@ import { field } from './kit';
 
 const KIND: Record<AskKind, string> = { image: 'key frame', video: 'clip', speech: 'line', music: 'cue', sheet: 'cast sheet' };
 export const kindLabel = (k: AskKind) => KIND[k] || k;
-const MAX = 4000;
+export const MAX = 4000; // the most text an ask's prompt, delivery or note may hold (the server's films.TEXT_MAX)
 const runnable = (r: RouteInfo) => r.runnable ?? (r.execution ? r.execution === 'api' : !r.local);
 
 export interface RetakeSpec {
   kind: AskKind;
   target: string;
-  prompt?: string | null; // as sent
+  prompt?: string | null; // what the form starts from: a proposed prompt, else the one written or sent
+  own?: string | null; // the item's own prompt, when `prompt` is a proposed one (default: `prompt`)
   delivery?: string | null; // a line's
   route?: string | null; // the model of the take in use
+}
+
+/** The model a retake starts from: the ask's own; else the model of the take in use, if the site's runner can send
+ *  it; else the cheapest one it can ('' when it can send none for this kind of item). */
+export function firstRoute(view: FilmView, spec: RetakeSpec, existing?: Ask): string {
+  const all = view.routes.filter((r) => r.kind === routeKind(spec.kind));
+  const routes = all.filter(runnable);
+  const inUse = all.find((r) => r.id === spec.route);
+  const b = askBasis(view, spec);
+  const cheapest = routes
+    .filter((r) => r.estimate)
+    .sort((x, y) => (estimate(x, b.seconds, b.references) ?? 0) - (estimate(y, b.seconds, b.references) ?? 0))[0];
+  return existing?.route || (inUse && runnable(inUse) ? inUse.id : '') || cheapest?.id || routes[0]?.id || '';
+}
+
+/** A retake as the Queue keeps it (edits.asks). The prompt (a line's delivery) goes with it only when it differs
+ *  from the item's own: unchanged, the runner makes it from the item's own prompt or delivery (with the model's own
+ *  additions, a cue's tempo and key), as the pipeline does. */
+export function makeAsk(spec: RetakeSpec, o: { route: string; text: string; takes: number; note: string; existing?: Ask }): Ask {
+  const speech = spec.kind === 'speech';
+  const base = ((speech ? spec.delivery : spec.own ?? spec.prompt) || '').trim(); // what the item is made from now
+  const a: Ask = { id: o.existing?.id || newAskId(), kind: spec.kind, target: spec.target, route: o.route, takes: o.takes,
+    added: o.existing?.added || new Date().toISOString() };
+  const text = o.text.trim();
+  if (text && (text !== base || (speech ? o.existing?.delivery : o.existing?.prompt))) {
+    if (speech) a.delivery = o.text;
+    else a.prompt = o.text;
+  }
+  if (o.note.trim()) a.note = o.note;
+  return a;
 }
 
 export function RetakeDialog({ view, spec, existing, update, onClose }: {
@@ -29,13 +61,8 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
   // only the models the site's runner can send; the rest (on this machine, through an agent) are made with the pipeline
   const routes = useMemo(() => all.filter(runnable), [all]);
   const inUse = all.find((r) => r.id === spec.route);
-  const cheapest = routes
-    .filter((r) => r.estimate)
-    .sort((x, y) => (estimate(x, b.seconds, b.references) ?? 0) - (estimate(y, b.seconds, b.references) ?? 0))[0];
-  const first = existing?.route || (inUse && runnable(inUse) ? inUse.id : '') || cheapest?.id || routes[0]?.id || '';
-  const [model, setModel] = useState(first);
+  const [model, setModel] = useState(() => firstRoute(view, spec, existing));
   const speech = kind === 'speech';
-  const base = ((speech ? spec.delivery : spec.prompt) || '').trim(); // what the item is made from now
   const [text, setText] = useState((speech ? existing?.delivery ?? spec.delivery : existing?.prompt ?? spec.prompt) || '');
   const [takes, setTakes] = useState(existing?.takes || 1);
   const [note, setNote] = useState(existing?.note || '');
@@ -51,15 +78,7 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
 
   const save = () => {
     if (!ok) return;
-    const a: Ask = { id: existing?.id || newAskId(), kind, target, route: model.trim(), takes, added: existing?.added || new Date().toISOString() };
-    // sent only when changed: unchanged, the runner makes it from the item's own prompt or delivery (with the model's own
-    // additions, a cue's tempo and key), as the pipeline does
-    if (text.trim() && (text.trim() !== base || (speech ? existing?.delivery : existing?.prompt))) {
-      if (speech) a.delivery = text;
-      else a.prompt = text;
-    }
-    if (note.trim()) a.note = note;
-    update((e) => putAsk(e, a));
+    update((e) => putAsk(e, makeAsk(spec, { route: model.trim(), text, takes, note, existing })));
     onClose();
   };
 
@@ -119,7 +138,7 @@ export function RetakeDialog({ view, spec, existing, update, onClose }: {
           </div>
         </details>
         <p className="text-[12px] text-ink-muted">
-          {price != null ? <>About <b className="text-ink">{usd(price)}</b></> : 'Price not known here'}; runs when you press Run in Queue.
+          {price != null ? <>About <b className="text-ink">{usd(price)}</b></> : 'Price not known here'}; waits in the Queue until it is run.
         </p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-md px-3 py-1.5 text-[13px] text-ink-muted hover:bg-muted">Cancel</button>

@@ -19,6 +19,10 @@ the pages (studio/ui/src/types.ts, FilmView):
 Nothing is signed here: every media file is a link to /api/media/<object>, which the API answers with a signed link
 (on Vercel) or the bytes (locally). Records written by older code, or a key-frame round without clips, give what they
 have: a shot with no clip has clip None.
+
+film.py is read, never run (`constants`, `shot_calls`), and the film's fixes (film/fixes.json, studio/fixes.py) are
+laid over what is read (`film_fixes`, then `literal` and `shot_calls` with fixes=): the site shows the film as the
+studio loads it, not as its film.py alone writes it.
 """
 from __future__ import annotations
 
@@ -32,9 +36,12 @@ import time
 import urllib.parse
 
 from .. import ROOT
+from .. import fixes as FIXES
+from ..routes import FilmError
 
 EDITS = "site/edits.json"  # the site's own record in a version: notes, verdicts, proposed prompts, frame marks,
 #                            picks of takes, cue levels, character tags, and asks (retakes to run: studio/webapp/apply.py)
+FIXES_RECORD = "film/" + FIXES.NAME     # the film's fixes, saved with film.py since they were made data
 FILMS_DIR = ROOT / "films"
 TEXT_NOTES = (".md", ".txt", ".json", ".py", ".srt")
 IMAGE = (".png", ".jpg", ".jpeg", ".webp")
@@ -225,17 +232,25 @@ def constants(source: str) -> dict:
     return env
 
 
-def literal(source: str | None, name: str):
-    """The value of a top-level constant of a film.py (see `constants`), read without running it, or None."""
+def literal(source: str | None, name: str, fixes: dict | None = None):
+    """The value of a top-level constant of a film.py (see `constants`), read without running it, or None. fixes: the
+    film's fixes (`film_fixes`), whose film-wide values are laid over film.py's, as the studio loads the film."""
     if not source:
         return None
-    got = constants(source).get(name)
-    return copy.deepcopy(got)
+    env = constants(source)
+    if fixes:
+        env = FIXES.overlay_constants(env, fixes)
+    return copy.deepcopy(env.get(name))
 
 
-def shot_calls(source: str | None) -> dict:
+def shot_calls(source: str | None, fixes: dict | None = None) -> dict:
     """{shot id: {keyword: value}} for every S("P08", ...) in a film.py, with the keywords whose values are
-    constants (libai=True, say=(...)); read without running it."""
+    constants (libai=True, say=(...)); read without running it. fixes: the film's fixes (`film_fixes`), each shot's
+    laid over its keywords (a field set, text added or words replaced)."""
+    return FIXES.overlay_shot_calls(_shot_calls(source), fixes) if fixes else _shot_calls(source)
+
+
+def _shot_calls(source: str | None) -> dict:
     if not source:
         return {}
     try:
@@ -264,6 +279,8 @@ def shot_calls(source: str | None) -> dict:
 
 
 def film_source(rec: dict, slug: str | None) -> str | None:
+    """The version's film.py (its film/film.py record), or, for a version that holds none, the repository's
+    films/<slug>/film.py."""
     text = (rec.get("records") or {}).get("film/film.py")
     if text:
         return text
@@ -273,6 +290,32 @@ def film_source(rec: dict, slug: str | None) -> str | None:
         except OSError:
             return None
     return None
+
+
+def film_fixes(rec: dict, slug: str | None) -> dict | None:
+    """The fixes the studio lays over that film.py as it loads it (studio/fixes.py), from the same place: the
+    version's film/fixes.json beside its film/film.py, or, for a version that holds no film.py, the repository's
+    films/<slug>/fixes.json. A version saved with its own film.py and no fixes.json had none (an older version is not
+    shown with fixes made since). None where there are none, or where the file is not a fixes file (the film is then
+    shown as its film.py writes it)."""
+    records = rec.get("records") or {}
+    if records.get("film/film.py"):
+        text = records.get(FIXES_RECORD)
+    elif slug:
+        try:
+            text = (FILMS_DIR / slug / FIXES.NAME).read_text(encoding="utf-8")
+        except OSError:
+            text = None
+    else:
+        text = None
+    if not text:
+        return None
+    try:
+        data = json.loads(text)
+        FIXES.check_shape(data)
+    except (ValueError, FilmError):
+        return None
+    return data
 
 
 def _text(v, cap: int = TEXT_MAX) -> str | None:
@@ -554,9 +597,9 @@ def describe_edits(e: dict) -> str:
     return (", ".join(parts) or "no notes").capitalize()
 
 
-def _acts(source: str | None, shots: list[dict]) -> list[dict]:
+def _acts(source: str | None, shots: list[dict], fixes: dict | None = None) -> list[dict]:
     names = {}
-    for a in literal(source, "ACTS") or []:
+    for a in literal(source, "ACTS", fixes) or []:
         if isinstance(a, (list, tuple)) and len(a) >= 3:
             names[a[0]] = (a[1], a[2])
     out, seen = [], {}
@@ -632,6 +675,7 @@ def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> di
     paper = rj(rec, "film/shots.json") or _repo_json(slug, "shots.json") or {}
     timeline = rj(rec, "timeline.json") or {}
     source = film_source(rec, slug)
+    fixes = film_fixes(rec, slug)
     fps = int(timeline.get("fps") or paper.get("fps") or 24)
     size = timeline.get("size") or paper.get("size") or [1920, 1080]
     by_id = {s["id"]: s for s in paper.get("shots") or [] if isinstance(s, dict) and s.get("id")}
@@ -761,14 +805,14 @@ def build(rec: dict, latest: int | None = None, edits: dict | None = None) -> di
                  "files": len(files), "renders": len(rec.get("renders") or {}),
                  "bytes": sum(int(e.get("bytes") or 0) for e in list(files.values()) +
                               list((rec.get("renders") or {}).values()))},
-        "title": {"zh": paper.get("title") or literal(source, "TITLE_ZH"),
-                  "en": paper.get("title_en") or literal(source, "TITLE_EN")},
+        "title": {"zh": paper.get("title") or literal(source, "TITLE_ZH", fixes),
+                  "en": paper.get("title_en") or literal(source, "TITLE_EN", fixes)},
         "fps": fps, "size": size,
         "duration": float(timeline.get("duration") or paper.get("seconds") or t),
-        "acts": _acts(source, shots_out), "shots": shots_out, "music": music, "titles": titles,
+        "acts": _acts(source, shots_out, fixes), "shots": shots_out, "music": music, "titles": titles,
         "renders": renders, "notes": notes, "records": records, "edits": edits, "repoFilm": slug,
         **stages.build(rec, source, shots_out, timeline,
-                       {**journal_sent, **{k: v for k, v in sent.items() if isinstance(v, dict)}}),
+                       {**journal_sent, **{k: v for k, v in sent.items() if isinstance(v, dict)}}, fixes=fixes),
     }
 
 

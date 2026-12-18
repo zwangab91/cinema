@@ -468,8 +468,14 @@ class HostedHandler(BaseHTTPRequestHandler):
                 return self._json(200, desk.versions(area, film))
             if parts[0] == "film":
                 view = desk.film(area, film, self._version(q))
+                # local, cloud: whether this person may run the asks here or on the Cloud Run job. runner: what runs
+                # them on this site, whoever asks ("local", "cloud", or None: nothing does, and the Queue gives the
+                # command to run on a computer with the studio). hosted: the site on Vercel, where runs are turned on
+                # by setting up the Cloud Run job (docs/CLOUD_RUN.md); here, by starting with --work DIR
                 view["runs"] = {**view["runs"], "local": bool(app.runs) and app.auth.can_edit(role),
-                                "cloud": app.cloud_on and app.auth.can_edit(role)}
+                                "cloud": app.cloud_on and app.auth.can_edit(role),
+                                "runner": "local" if app.runs else "cloud" if app.cloud_on else None,
+                                "hosted": app.s.on_vercel}
                 if app.runs and view.get("editing"):
                     view["runs"]["command"] = self._command(desk, area, film)
                 return self._json(200, view)

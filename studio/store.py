@@ -75,15 +75,22 @@ MEDIA_CACHE = "private, max-age=43200, immutable"
 # What a film's work folder holds, by how it is kept ("What is kept" in docs/STORAGE.md). Paths are relative to the
 # work folder; a pattern matches files in exactly that folder.
 FILM_RECORDS = ("film.py", "screenplay.md", "shots.json", "subtitles.srt")  # beside film.py, in the repository
+# ... and every other top-level text file of the film's folder (film_records): fixes.json (studio.fixes) and any file
+# film.py reads. A version must hold everything its film.py needs: Tianmu's v20 read a retake.json that was never saved.
+FILM_EXPORTS = ("screenplay.md", "shots.json", "subtitles.srt")   # written from the film as loaded (studio.cli)
 WORK_RECORDS = ("timeline.json", "stills/prompts.json", "stills/accepted.json", "voice/voice.json", "score/score.json",
                 "mix/mix.json",
                 # the takes a person chose (the studio site's picks), which win over the automatic ranking
                 "voice/choices.json", "score/choices.json",
                 # which models were asked for what, and what it cost (docs/MODELS.md)
                 "production.json", "journal/attempts.json", "journal/spend.json", "journal/accepted.json",
+                # paid calls that make no asset of the plan (reviews, finishing, voice conversion): studio.ledger
+                "journal/services.json",
                 # what was done to a clip after it was accepted (studio.mend, studio.restore): the journal reads these
                 # to take the mended or restored clip as the accepted one, and they are the only record of it
-                "clips/mended.json", "clips/restored.json")
+                "clips/mended.json", "clips/restored.json",
+                # where a line cut from its shot's own take came from (studio.lipsync): the only record of it
+                "voice/lipsync.json")
 MEDIA = ("stills/*.png", "stills/old/*.png", "depth/*.npz", "flow/*.npy", "voice/raw/*.wav", "voice/parts/*.wav",
          "score/*.wav", "score/takes/*.wav", "face/*.npy", "face/*.json", "face/*.jpg", "clips/*.mp4",
          # takes set aside when another was put in their place, and what providers returned, as it came
@@ -98,6 +105,7 @@ MEDIA = ("stills/*.png", "stills/old/*.png", "depth/*.npz", "flow/*.npy", "voice
 # folder, and what was set aside for it, stays on record whichever version is loaded.
 JOURNAL = {f"{journal.FOLDER}/{name}": name for name, _ in journal.MERGED}
 APPROVAL = "production.json"    # the maker's go-ahead and budgets: a load does not change the ones given here
+SERVICES = "journal/services.json"  # paid calls outside the plan (studio.ledger): merged on a load, like the journal
 RENDERS = ("mix/*.wav", "out/{slug}.mp4")
 # A work folder's notes: what changed and why, the prompts as they were sent. Text files in notes/ (at any depth) are
 # records, kept in the version and as plain files beside it; its pictures (contact sheets, before and after) are files.
@@ -266,7 +274,7 @@ def collect(film_dir: str, work: str, slug: str, extra_renders=()) -> Plan:
     """A film made here: its folder in the repository and its work folder, sorted into what is kept and how.
     extra_renders: more files of the work folder to keep as renders (delivery copies, which have their own names)."""
     plan = Plan("work")
-    for name in FILM_RECORDS:
+    for name in film_records(film_dir):
         text = _text(os.path.join(film_dir, name))
         if text is not None:
             plan.records["film/" + name] = text
@@ -309,6 +317,92 @@ def collect(film_dir: str, work: str, slug: str, extra_renders=()) -> Plan:
         else:
             plan.scratch.append((rel, size))
     return plan
+
+
+def film_records(film_dir: str) -> list[str]:
+    """The film's records: film.py, its exports and every other top-level text file of its folder (fixes.json, a file
+    film.py reads), but no temporary file (*.tmp, dot files)."""
+    try:
+        names = sorted(os.listdir(film_dir))
+    except OSError:
+        return []
+    out = [n for n in names if os.path.isfile(os.path.join(film_dir, n)) and n.endswith(TEXT)
+           and not n.startswith((".", "#")) and not n.endswith((".tmp", "~"))]
+    return [n for n in FILM_RECORDS if n in out] + [n for n in out if n not in FILM_RECORDS]
+
+
+@contextlib.contextmanager
+def _work_root(work: str):
+    """CINEMA_WORK set so that work_dir(<SLUG>) is this work folder, for as long as the block runs."""
+    old = os.environ.get("CINEMA_WORK")
+    os.environ["CINEMA_WORK"] = os.path.dirname(os.path.normpath(os.path.abspath(work)))
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("CINEMA_WORK", None)
+        else:
+            os.environ["CINEMA_WORK"] = old
+
+
+def refresh_film(film_dir: str, work: str, *, write: bool = True, log=print) -> dict:
+    """Before a save: the film's records must load on their own, and its exports must be the film as loaded.
+
+    1. film.py and every other text file of the film's folder are copied into an empty folder and loaded there with
+       their fixes (studio.load_film): a film that needs a file it does not keep beside it is refused (409), so a
+       version can always be pulled and run.
+    2. screenplay.md, shots.json and subtitles.srt are made again from the loaded film and the work folder's voice
+       (studio.cli.export_texts) and, with write, put in the film's folder where they differ: the site reads them.
+       Only when the work folder is <root>/<SLUG>, where the studio's steps look for it; otherwise they are left as
+       they are and that is said.
+    Returns {"slug", "exports": {name: "refreshed"|"written"|"same"}, "skipped": reason or None}."""
+    import shutil
+    import tempfile
+    from . import cli, load_film
+    if not os.path.isfile(os.path.join(film_dir, "film.py")):
+        return {"slug": None, "exports": {}, "skipped": "no film.py"}
+    with tempfile.TemporaryDirectory(prefix="film-alone-") as tmp:
+        for name in film_records(film_dir):
+            shutil.copyfile(os.path.join(film_dir, name), os.path.join(tmp, name))
+        try:
+            with _work_root(os.path.join(tmp, "work", "x")):
+                slug = getattr(load_film(tmp), "SLUG", None)
+        except Exception as e:   # noqa: BLE001 - whatever stops the film from loading stops the save
+            raise StoreError(409, f"{film_dir}: the film does not load from its own records alone ({type(e).__name__}: "
+                                  f"{str(e)[:300]}). Keep every file film.py reads beside it as text (fixes in "
+                                  "fixes.json: python -m studio.fixes), then save again.") from None
+    report = {"slug": slug, "exports": {}, "skipped": None}
+    if not slug:
+        report["skipped"] = "film.py names no SLUG, so it has no exports to make"
+        return report
+    if os.path.basename(os.path.normpath(work)) != slug:
+        report["skipped"] = (f"the work folder is not named {slug!r}, so the exports were not made again from it "
+                             "(python -m studio.cli export with CINEMA_WORK set)")
+        log(f"[store] {report['skipped']}")
+        return report
+    try:
+        with _work_root(work):
+            texts = cli.export_texts(load_film(film_dir))
+    except Exception as e:   # noqa: BLE001 - a film too unfinished to export is saved with the exports it has
+        report["skipped"] = (f"the exports could not be made from the film ({type(e).__name__}: {str(e)[:200]}); "
+                             "they are saved as they are on disk")
+        log(f"[store] {report['skipped']}")
+        return report
+    for name in FILM_EXPORTS:
+        path = os.path.join(film_dir, name)
+        old = _text(path)
+        state = "same" if old == texts[name] else "refreshed" if old is not None else "written"
+        report["exports"][name] = state
+        if state != "same" and write:
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                f.write(texts[name])
+            os.replace(path + ".tmp", path)
+    changed = [n for n, st in report["exports"].items() if st != "same"]
+    if changed:
+        log(f"[store] {', '.join(changed)} " + ("made again from the film as loaded" if write else
+            "differ from the film as loaded (save makes them again)") +
+            (" (timings estimated: the work folder has no narration)" if texts[cli.ESTIMATED] else ""))
+    return report
 
 
 def collect_folder(folder: str) -> Plan:
@@ -685,6 +779,12 @@ class Store:
             path = local_path(layout, key, "record", work, film_dir)
             if path is None or (saved is not None and key in JOURNAL):
                 continue
+            if layout == "work" and key == SERVICES:    # merged, never written over (studio.ledger.merge)
+                from . import ledger
+                got = ledger.merge(work, text)
+                if got["added"]:
+                    self.log(f"[store] {SERVICES}: merged, not replaced; {got['added']} bookings taken from the version")
+                continue
             if saved is not None and key == APPROVAL and os.path.isfile(path):
                 if _text(path) != text:
                     self.log(f"[store] {APPROVAL}: the one in {work} differs from the version's and is kept (it "
@@ -904,6 +1004,9 @@ def main(argv=None, store: Store | None = None) -> int:
                    help="store the renders beside the latest, named by content, instead of as the latest")
     p.add_argument("--force", action="store_true", help="save even if nothing changed")
     p.add_argument("--dry-run", action="store_true", help="read the bucket, write nothing")
+    p.add_argument("--no-refresh", action="store_true",
+                   help="save the film's exports as they are on disk, without making them again from the loaded film "
+                        "(the film must still load from its records)")
     sub.add_parser("bucket", help="the bucket's settings and what it holds")
     p = sub.add_parser("films")
     p.add_argument("--area", default="films", choices=AREAS)
@@ -930,6 +1033,8 @@ def main(argv=None, store: Store | None = None) -> int:
     try:
         if a.cmd == "plan":
             area, film, _ = parse_ref(a.ref)
+            if not a.folder:
+                refresh_film(a.film_dir or str(ROOT / "films" / film), a.work or str(work_dir(film)), write=False)
             plan, where = _plan_of(a, film)
             _print_plan(plan, where, area, film, a.manifest)
             return 0
@@ -946,6 +1051,9 @@ def main(argv=None, store: Store | None = None) -> int:
             return 0
         area, film, version = parse_ref(a.ref)
         if a.cmd == "save":
+            if not a.folder:      # the film must load from its records; its exports are made again unless told not
+                refresh_film(a.film_dir or str(ROOT / "films" / film), a.work or str(work_dir(film)),
+                             write=not (a.dry_run or a.no_refresh))
             plan, _ = _plan_of(a, film)
             for rel, size in plan.scratch:  # every file passed over is said, so nothing is left out unseen
                 if rel in TEMP or rel.endswith("_picture.mp4") or "_picture_parts/" in rel:

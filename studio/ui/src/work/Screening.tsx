@@ -160,7 +160,7 @@ export function Screening({ view, edits, editable, update, startAt, onOpenShot, 
             {shot.caption && <p className="text-[12px] text-ink-faint">{[shot.caption].flat().map((c, i) => <span key={i} className="block">{c}</span>)}</p>}
           </div>
           <div className="border-t border-hairline pt-3">
-            <ShotNotes shot={shot} edits={edits} editable={editable} update={update} compact />
+            <ShotNotes view={view} shot={shot} edits={edits} editable={editable} update={update} compact />
           </div>
         </aside>
       )}

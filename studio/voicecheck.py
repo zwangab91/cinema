@@ -200,6 +200,17 @@ def run(film, tempo_floor=0.86, target_rate=2.15, verbose=True):
         return cands[0], cands
 
     out = dict(parts={}, lines={}, report=[])
+
+    def keep(key):
+        """A line cut from its shot's own take (studio.lipsync) stays as it was made, and so does its length."""
+        from .lipsync import made_here
+        kept = made_here(wd.parent, key)
+        if kept:
+            out["parts" if kept["entry"].get("unit") is not None else "lines"][key] = kept["entry"]
+            if verbose:
+                print(f"  {key}: kept as studio.lipsync made it from shot {kept['shot']}'s take", flush=True)
+        return bool(kept)
+
     for unit, parts in film.POEM:
         say = "".join(p[3] for p in parts)
         if verbose:
@@ -236,6 +247,8 @@ def run(film, tempo_floor=0.86, target_rate=2.15, verbose=True):
                 pause_at = ((r[0] + r[1]) / 2 if r else tgt) - a + lead
             y = resample_poly(y, 2, 1).astype(np.float32)  # 24k -> 48k
             y = level(stretch(y, SR, tempo))
+            if keep(pid):
+                continue
             sf.write(parts_dir / f"{pid}.wav", y, SR, subtype="PCM_24")
             out["parts"][pid] = dict(file=f"voice/parts/{pid}.wav", dur=round(len(y) / SR, 3), unit=unit,
                                      pause_at=None if pause_at is None else round(pause_at / tempo, 3))
@@ -246,6 +259,8 @@ def run(film, tempo_floor=0.86, target_rate=2.15, verbose=True):
     for key, d in film.DIALOGUE.items():
         if verbose:
             print(f"line {key}: {d['text']}", flush=True)
+        if keep(key):
+            continue
         c, cands = best_take(key, d["text"])
         x, sr = c["x"], c["sr"]
         db = envelope(x, sr)

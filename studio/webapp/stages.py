@@ -14,7 +14,8 @@
 And for GET /api/takes: `refs`, every take file of one version by the slot it fills ("speech:u05", "image:B11").
 
 Everything here is plain Python: it is served on Vercel, which has no numpy, PIL or torch. film.py and
-studio/stills.py are read with ast (films.constants), never run. A version without a record gives an empty list.
+studio/stills.py are read with ast (films.constants), never run, with the film's fixes laid over film.py's values
+(films.film_fixes): what the studio loads. A version without a record gives an empty list.
 """
 from __future__ import annotations
 
@@ -210,9 +211,9 @@ def refs(rec: dict) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------------------ voice
-def _poem_lines(source) -> list[dict]:
-    poem = F.literal(source, "POEM") or []
-    delivery = F.literal(source, "DELIVERY") or {}
+def _poem_lines(source, fixes=None) -> list[dict]:
+    poem = F.literal(source, "POEM", fixes) or []
+    delivery = F.literal(source, "DELIVERY", fixes) or {}
     lines = []
     for u in poem if isinstance(poem, list) else []:
         if not (isinstance(u, (list, tuple)) and len(u) == 2 and isinstance(u[0], int) and isinstance(u[1], list)):
@@ -227,14 +228,15 @@ def _poem_lines(source) -> list[dict]:
                       "delivery": delivery.get(unit) or delivery.get(str(unit)) or delivery.get("default")
                       if isinstance(delivery, dict) else None,
                       "_parts": [str(p[0]) for p in parts]})
-    for key, d in (F.literal(source, "DIALOGUE") or {}).items():
+    for key, d in (F.literal(source, "DIALOGUE", fixes) or {}).items():
         if isinstance(d, dict):
             lines.append({"id": key, "kind": "dialogue", "speaker": d.get("voice") or key, "text": d.get("text"),
                           "say": None, "en": d.get("en"), "delivery": d.get("style"), "_parts": [key]})
     return lines
 
 
-def voice(rec: dict, source: str | None, timeline: dict, jinfo: dict, production: dict) -> list[dict]:
+def voice(rec: dict, source: str | None, timeline: dict, jinfo: dict, production: dict,
+          fixes: dict | None = None) -> list[dict]:
     vj = F.rj(rec, "voice/voice.json") or {}
     vj = vj if isinstance(vj, dict) else {}
     report: dict = {}
@@ -243,7 +245,7 @@ def voice(rec: dict, source: str | None, timeline: dict, jinfo: dict, production
             line = f"u{r['unit']:02d}" if isinstance(r.get("unit"), int) else r.get("line")
             if isinstance(line, str):
                 report[line] = r
-    lines = _poem_lines(source)
+    lines = _poem_lines(source, fixes)
     known = {ln["id"] for ln in lines}
     takes_of: dict = {}
     for key, e in (rec.get("files") or {}).items():
@@ -297,9 +299,9 @@ def voice(rec: dict, source: str | None, timeline: dict, jinfo: dict, production
 
 
 # ------------------------------------------------------------------------------------------------ score
-def cues(rec: dict, source: str | None, timeline: dict, jinfo: dict) -> list[dict]:
-    written = {c.get("id"): c for c in F.literal(source, "CUES") or [] if isinstance(c, dict)}
-    key = F.literal(source, "KEY")
+def cues(rec: dict, source: str | None, timeline: dict, jinfo: dict, fixes: dict | None = None) -> list[dict]:
+    written = {c.get("id"): c for c in F.literal(source, "CUES", fixes) or [] if isinstance(c, dict)}
+    key = F.literal(source, "KEY", fixes)
     sj = F.rj(rec, "score/score.json") or {}
     sj = sj if isinstance(sj, dict) else {}
     spans = [m for m in timeline.get("music") or [] if isinstance(m, dict) and m.get("id")]
@@ -360,7 +362,7 @@ def _sheet_users(rec: dict, frames_to_shot) -> dict:
 
 
 def cast(rec: dict, source: str | None, shots_out: list, lines: list, jinfo: dict, production: dict,
-         frame_prompts: dict) -> list[dict]:
+         frame_prompts: dict, fixes: dict | None = None) -> list[dict]:
     files = rec.get("files") or {}
     shot_ids = [s["id"] for s in shots_out]
 
@@ -370,7 +372,7 @@ def cast(rec: dict, source: str | None, shots_out: list, lines: list, jinfo: dic
     tags = production.get("cast") or {}
     voices = production.get("voices") or {}
     ids = []
-    if F.literal(source, "LIBAI") or any(k.endswith("stills/REF_libai.png") for k in files):
+    if F.literal(source, "LIBAI", fixes) or any(k.endswith("stills/REF_libai.png") for k in files):
         ids.append("libai")
     for ln in lines:
         if ln["speaker"] not in ids:
@@ -382,7 +384,7 @@ def cast(rec: dict, source: str | None, shots_out: list, lines: list, jinfo: dic
     for cid in tags:
         if cid not in ids:
             ids.append(cid)
-    flags = F.shot_calls(source)
+    flags = F.shot_calls(source, fixes)
     out = []
     for cid in ids:
         sheet = F.item(rec, f"stills/REF_{cid}.png")
@@ -410,8 +412,9 @@ def cast(rec: dict, source: str | None, shots_out: list, lines: list, jinfo: dic
         # site cannot untag)
         given = {s for s in (tags.get(cid) or {}).get("shots") or [] if isinstance(s, str)}
         tagged = [s for s in shot_ids if s in given | own] + sorted((given | own) - set(shot_ids))
-        looks = F.literal(source, "LIBAI_SHEETS") if look else None
-        description = (tags.get(cid) or {}).get("prompt") or (F.literal(source, "LIBAI") if cid == "libai" else None) \
+        looks = F.literal(source, "LIBAI_SHEETS", fixes) if look else None
+        description = (tags.get(cid) or {}).get("prompt") \
+            or (F.literal(source, "LIBAI", fixes) if cid == "libai" else None) \
             or (looks.get(look) if isinstance(looks, dict) and isinstance(looks.get(look), str) else None)
         name = "Li Bai" if cid == "libai" else f"Li Bai ({look.replace('_', ' ')})" if look else \
             cid.replace("_", " ").capitalize()
@@ -425,7 +428,8 @@ def cast(rec: dict, source: str | None, shots_out: list, lines: list, jinfo: dic
 
 
 # (name, label, where it goes): "use" says which prompt the text is put in, or that no step sends it (it is kept in
-# film.py as a description only). The look of a key frame comes from stills.py's LEAD, GRADES and TAIL.
+# film.py as a description only). The look of a key frame comes from stills.py's LEAD, GRADES and TAIL, or the film's
+# own STILL_LEAD, GRADE_LINES and STILL_TAIL where it gives them (stills.look; the same for REF_LEAD and REF_PROMPT).
 STYLE_FILM = (("LIBAI", "Li Bai, near", ("Written into the picture text of his shots (01), so every key frame of "
                                          "him (03) and his sheet (02) is made from it")),
               ("STYLE_VIDEO", "Clips: the look", "Starts every clip prompt (04)"),
@@ -438,6 +442,7 @@ STYLE_CODE = (("LEAD", "Every key-frame prompt begins", "Starts every key-frame 
                                                                            "also get his sheet as a picture (03)")),
               ("TAIL", "Every key-frame prompt ends", "Ends every key-frame prompt (03)"),
               ("REF_PROMPT", "A character's reference sheet", "The prompt of a sheet (02)"))
+FILM_OWN = {"LEAD": "STILL_LEAD", "REF_LEAD": "REF_LEAD", "TAIL": "STILL_TAIL", "REF_PROMPT": "REF_PROMPT"}  # stills.py
 
 
 def stills_constants() -> dict:
@@ -448,26 +453,46 @@ def stills_constants() -> dict:
         return {}
 
 
-def style(rec: dict, source: str | None) -> list[dict]:
+def style(rec: dict, source: str | None, fixes: dict | None = None) -> list[dict]:
+    """The film's look as text, in the order a key-frame prompt is put together: each text the studio uses, the
+    film's own where it gives one (STILL_LEAD over stills.py's LEAD ...), then film.py's descriptions. A film text
+    the fixes set (film/fixes.json) says so (fixed)."""
     out = []
     code = stills_constants()
+    fixed = set((fixes or {}).get("globals") or {}) | set((fixes or {}).get("merge") or {})
+
+    def put(name, label, use, text, own=None):
+        b = {"id": own or name, "label": label, "text": text, "source": "film" if own else "code", "use": use}
+        if own in fixed:
+            b["fixed"] = True
+        out.append(b)
+
+    def put_code(name, label, use):
+        own = FILM_OWN[name]
+        v = F.literal(source, own, fixes)
+        if isinstance(v, str):      # the film's own; "" for none (a prompt that begins with the picture text)
+            if v.strip():
+                put(name, label, use, v, own)
+            return
+        v = code.get(name)
+        if isinstance(v, str) and v.strip():
+            put(name, label, use, v)
     for name, label, use in STYLE_CODE[:2]:
-        v = code.get(name)
-        if isinstance(v, str) and v.strip():
-            out.append({"id": name, "label": label, "text": v, "source": "code", "use": use})
-    grades = code.get("GRADES")
-    if isinstance(grades, dict) and grades:
-        out.append({"id": "GRADES", "label": "Colour grades a shot can name", "source": "code",
-                    "use": "The shot's grade, after its picture text, in every key-frame prompt (03)",
-                    "text": "\n".join(f"{k}: {v}" for k, v in grades.items() if isinstance(v, str))})
+        put_code(name, label, use)
+    grades = code.get("GRADES") if isinstance(code.get("GRADES"), dict) else {}
+    lines = F.literal(source, "GRADE_LINES", fixes)
+    lines = lines if isinstance(lines, dict) else {}
+    if grades or lines:
+        put("GRADES", "Colour grades a shot can name",
+            "The shot's grade, after its picture text, in every key-frame prompt (03)",
+            "\n".join(f"{k}: {v}" for k, v in {**grades, **lines}.items() if isinstance(v, str)),
+            "GRADE_LINES" if lines else None)
     for name, label, use in STYLE_CODE[2:]:
-        v = code.get(name)
-        if isinstance(v, str) and v.strip():
-            out.append({"id": name, "label": label, "text": v, "source": "code", "use": use})
+        put_code(name, label, use)
     for name, label, use in STYLE_FILM:
-        v = F.literal(source, name)
+        v = F.literal(source, name, fixes)
         if isinstance(v, str) and v.strip():
-            out.append({"id": name, "label": label, "text": v, "source": "film", "use": use})
+            put(name, label, use, v, name)
     for key, text in sorted((rec.get("records") or {}).items()):
         if key.startswith("notes/") and re.search(r"(style|look)", key.rsplit("/", 1)[1], re.I) and text.strip():
             out.append({"id": key, "label": key[6:], "text": text[:20000], "source": "note"})
@@ -541,8 +566,8 @@ def estimate(rec: dict, edits: dict) -> dict:
     timeline = F.rj(rec, "timeline.json") or {}
     shots = {s.get("id"): s for s in timeline.get("shots") or [] if isinstance(s, dict)}
     music = {m.get("id"): m for m in timeline.get("music") or [] if isinstance(m, dict)}
-    source = F.film_source(rec, F.repo_film_dir(rec.get("film") or ""))
-    flags = F.shot_calls(source)
+    slug = F.repo_film_dir(rec.get("film") or "")
+    flags = F.shot_calls(F.film_source(rec, slug), F.film_fixes(rec, slug))
     production = F.rj(rec, "production.json") or {}
     drawn = {k for k, c in ((production.get("cast") or {}) if isinstance(production, dict) else {}).items()
              if isinstance(c, dict) and c.get("prompt")} | {"libai"}
@@ -600,10 +625,11 @@ def estimate(rec: dict, edits: dict) -> dict:
 IDENTITY_GRADE = {"slope": [1.0, 1.0, 1.0], "offset": [0.0, 0.0, 0.0], "power": [1.0, 1.0, 1.0], "sat": 1.0}
 
 
-def build(rec: dict, source: str | None, shots_out: list, timeline: dict, frame_prompts: dict) -> dict:
-    """The stages' part of the film view (films.build)."""
+def build(rec: dict, source: str | None, shots_out: list, timeline: dict, frame_prompts: dict,
+          fixes: dict | None = None) -> dict:
+    """The stages' part of the film view (films.build). fixes: the film's (films.film_fixes), laid over film.py."""
     production = {}
-    film_production = F.literal(source, "PRODUCTION")
+    film_production = F.literal(source, "PRODUCTION", fixes)
     overlay = F.rj(rec, "production.json")
     for layer in (film_production, overlay):
         for k, v in (layer or {}).items() if isinstance(layer, dict) else []:
@@ -615,8 +641,8 @@ def build(rec: dict, source: str | None, shots_out: list, timeline: dict, frame_
         if g and g != IDENTITY_GRADE:
             s["grade"] = g
     jinfo = journal_index(rec)
-    lines = voice(rec, source, timeline, jinfo, production)
-    return {"voice": lines, "cues": cues(rec, source, timeline, jinfo),
-            "cast": cast(rec, source, shots_out, lines, jinfo, production, frame_prompts),
-            "style": style(rec, source), "routes": routes(),
+    lines = voice(rec, source, timeline, jinfo, production, fixes)
+    return {"voice": lines, "cues": cues(rec, source, timeline, jinfo, fixes),
+            "cast": cast(rec, source, shots_out, lines, jinfo, production, frame_prompts, fixes),
+            "style": style(rec, source, fixes), "routes": routes(),
             "runs": {"local": False, "command": command(rec.get("area"), rec.get("film"), rec.get("version"))}}

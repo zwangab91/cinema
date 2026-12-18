@@ -8,8 +8,8 @@
 **In short**:
 - **Generalize the pipeline before film #2.** Tianmu's real review loop ran from scratchpad scripts with absolute
   paths, the lead was hard-coded as `libai`, and the film's patch was never saved as a film record. Fix the six items
-  in "Before film #2" first (about two days; all still open on 17 Dec); each one cost Tianmu hours or a broken saved
-  version.
+  in "Before film #2" first; each one cost Tianmu hours or a broken saved version. Round 13 (18 Dec) built items 1,
+  3 and 4, the site's half of 5 and the docs; 2 and 6 wait, and none of it has met a real film yet.
 - **Work out the spec before any key frame, and show it as pictures.** Most of Tianmu's 139 owner-raised issues
   trace back to about ten choices that were made late: the lead's age and mood, headwear by scene, props, the
   saturation ceiling, the emotional range of each act, and who speaks on camera. Research and reason them out
@@ -43,21 +43,21 @@ Each row names the Tianmu evidence; the status table below says which can wait. 
 Also fix the stale documents that still say no request was sent to a live provider (`docs/MODELS.md`, `README.md`,
 `studio/providers.py`), so that a new agent is not misled.
 
-**Status on 17 Dec** (checked in the code), with a time for each (an estimate, from how long similar studio steps
-took to write in Tianmu) and what to do without it:
+**Status on 18 Dec, after round 13** (checked in the code; built and tested offline, not yet used on a real film),
+with a time for what is left (an estimate) and what to do without it:
 
-| # | Status | Time (estimate) | Without it |
+| # | Status | Time left (estimate) | Without it |
 |---|---|---|---|
-| 1 | Partly (round 11–12): the gate scripts are in `eval_utils/`, cleaned; reference copies of the retake builder and the other helpers are in `case/scripts/`; still no `studio.review` or `studio.retake` | ≈1 day | Run the gates from `eval_utils/` (`checks.md`); make retakes by editing `film.py` and `production.json` (`reference/14-pipeline-architecture.md`, "How to start a new film"); read `case/scripts/` for how Tianmu drove the loop |
+| 1 | Built (round 13): `studio.review` (checks as data, gate, verdicts, the site's verdicts, summary), `studio.fixes` in place of `studio.retake`, `studio.produce drive`, `studio.rounds` (log, scan, the two saves and their checks), `studio.lipsync`; the other gate scripts stay in `eval_utils/` (`checks.md`) | — | — |
 | 2 | Open: `libai` / `LIBAI` in 10 `studio/` modules (64 lines; 192 with the tests) | ≈4 h | Write the lead into the `LIBAI` fields and ask for `image:REF_libai`; other characters get sheets from `production.json` `cast` |
-| 3 | Open: `FILM_RECORDS` holds only `film.py` and its three exports | 1–2 h | Keep every fix in `film.py` as data and re-export before every save. Only Tianmu's film depends on a side patch: keep it in `notes/film_patch/` (saved with the notes) and copy `retake.json` beside `film.py` after a pull |
-| 4 | Open | 2–3 h | Log every outside charge in `ROUNDS.md` by hand |
-| 5 | Partly: `HOURS=12` is in the script but unconfirmed on this project (15, "Tokens and access"); Cloud Run is not deployed (`docs/CLOUD_RUN.md`, "Status") | The owner's 10 min to try `HOURS=12`; 1–2 h for Cloud Run | A waiting saver; start retakes from the session, not the site |
-| 6 | Partly (round 12): the screenplay's intro and labels, the credits' poem and sound rows, the poem page's byline and the lead's sheet sentences now come from the film (`reference/14-pipeline-architecture.md`, the `film.py` table). Open: `SPEAKING` still says "in Mandarin" (`plan.py`); the local Qwen route's narrator preset is `Uncle_Fu` (`voice.py`). The Gemini route takes each speaker's voice from `PRODUCTION["voices"]` instead, and `plan.py` refuses a speech request without one | 2–3 h | Nothing breaks for a Mandarin film set in the Tang; otherwise fix it first |
-| Docs | Open | 15 min | — |
+| 3 | Built (round 13): `fixes.json` as data, every top-level text file of the film's folder saved, a save refused when the film cannot load from its records alone, the exports made again before each save | — | — |
+| 4 | Built (round 13): `studio.ledger` (`show`, `adopt`, `reconcile --bill`), restores and the review's model watch and voice conversion booked, imports booked on their maker. No bill has been reconciled yet | the owner's bill export, then `ledger reconcile` | — |
+| 5 | Partly: `HOURS=12` is in the script but unconfirmed on this project (15, "Tokens and access"); Cloud Run is not deployed, and the site now says so (no Run button; the command to copy) | The owner's 10 min to try `HOURS=12`; 1–2 h for Cloud Run | A waiting saver; start retakes from the session, not the site |
+| 6 | Partly (rounds 12–13): the screenplay's intro and labels, the credits' rows, the poem page's byline, the lead's sheet sentences and the lip-sync language (`LANGUAGE`) come from the film. Open: `SPEAKING` still says "in Mandarin" (`plan.py`, the reference-audio path); the local Qwen route's narrator preset is `Uncle_Fu` (`voice.py`) | 2–3 h | Nothing breaks for a Mandarin film set in the Tang; otherwise fix it first |
+| Docs | Done (round 13), with `tests/test_docs.py` | — | — |
 
-In all, about two working days. For a film like Tianmu (one lead, Mandarin, the Tang), items 2 and 6 can wait and
-item 1 has a workaround; do 3–5 first, about half a day. Stage 0's "1 h" in `SKILL.md` does not include this work.
+For a film like Tianmu (one lead, Mandarin, the Tang), items 2 and 6 can wait; nothing else blocks it. Stage 0's
+"1 h" in `SKILL.md` does not include fixing 2 or 6.
 
 **A different kind of text or lead.** A prose text, a lead who is not the author, and a lead with no portrait are
 covered (untested) in `case/04-screenplay-and-shots.md` and `case/05-characters-and-identity.md`.

@@ -6,13 +6,14 @@
 > which step and where each result is recorded.
 
 **Contents:** The pipeline at a glance · Stages: the local CPU path · Stages: the API path · Clip finishing · The data
-model · Model routing · The retake loop as actually run · Helper scripts · How to start a new film · Tests · Known gaps
-and debt · Pointers
+model · Model routing · The retake loop as studio commands · The retake loop as actually run · Helper scripts · How to
+start a new film · Tests · Known gaps and debt · Pointers
 
 **In short**:
-- One hand-written file drives a film: `films/<slug>/film.py`. Every other text file is an export of it, a model's
-  output or a record of what was sent. Keep every per-film change in film.py (or in a side file saved as a film
-  record), and re-export after each change.
+- One hand-written file drives a film: `films/<slug>/film.py`, with the review's changes beside it as data in
+  `films/<slug>/fixes.json` (`studio.fixes`, since round 13), laid over film.py every time the film loads. Every
+  other text file is an export of the two, a model's output or a record of what was sent. Every save re-exports
+  (`store.refresh_film`), and refuses a film that cannot load from its saved records alone.
 - Each job (key frames, clips, voice, music) runs either on the local CPU steps or on a paid route through
   `python -m studio.produce`, which records every request in the work folder's journal. It never sends twice, never
   retries and never falls back to another route. It sends nothing without `production_approved`, a known price and a
@@ -20,11 +21,11 @@ and debt · Pointers
 - API clips need finishing before the cut: `studio.mend` (the 1 Hz dropped frame), `studio.restore` (Topaz, for soft
   clips), an ASC CDL grade per shot, `clip_in` to skip a model's opening frames, then `studio.qc`.
 - Tianmu's real retake loop ran from scratchpad scripts (`make_retake.py`, `rt.sh`, `drive.sh`, `gate_loop.sh`,
-  `round_log.py`) over a patched copy of the film in `/dev/shm`. It worked, but it is not a studio step, and its
-  patch was never saved as a film record. Reference copies of those scripts are in `case/scripts/` (round 12), with
-  Tianmu's paths; a new film edits `film.py` and `production.json` as data instead ("How to start a new film"). Move
-  the loop into `studio/` before you make many films. Every helper script the skill names is in "Helper scripts"
-  below: where it is saved, its command line, what to edit before reuse.
+  `round_log.py`) over a patched copy of the film in `/dev/shm`, and its patch was never saved as a film record.
+  Since round 13 (18 Dec 2026) the loop is studio commands that take the film as an argument: `studio.fixes`,
+  `studio.produce drive`, `studio.review`, `studio.lipsync`, `studio.ledger` and `studio.rounds` ("The retake loop as
+  studio commands"). The scripts' reference copies in `case/scripts/` and "Helper scripts" below are the record of
+  how Tianmu ran, not the way to run the next film.
 - Run the tests one file at a time, and keep about 3 GB of RAM free for `mix` and `edit`. The container's memory limit
   (13,674 MiB) counts `/dev/shm`.
 - Every iteration of a loop ends with the round log, two saves and `verify --download` on both (the repo's CLAUDE.md,
@@ -68,7 +69,8 @@ order:
    "shot lengths are estimates" and `timeline.json` records `voice_estimated`.
 4. **Clips** (`video:<shot>`): each needs its key frame accepted (`image:<shot>`, and `<shot>b` on a first-last route)
    and asks for the timeline's length. A speaking shot also takes its voice part (`part:<line>`) into its fingerprint,
-   so the line comes first; a changed part makes the clip `missing` again.
+   so the line comes first; a changed part makes the clip `missing` again. A shot with `lipsync=dict(...)` on a route
+   that says the line itself (Omni) takes no part: it asks for the line's phrases at their times instead.
 5. **Music** (`music:<cue>_s<k>`, then `score pick` or `choose`): needs only the timeline (cue lengths). It can run
    beside the clips.
 6. **Clip finishing:** `mend`, then `restore` (it sends the clip in place), then re-time any line synced to a mended
@@ -197,15 +199,16 @@ is trimmed, use its last used frame, not the file's last frame. The request stil
 the record says the frame was imported, not drawn. Tianmu's note names `stills/imported/D09_f143.png`; no studio code
 uses that folder.
 
-**Known gap (an Omni take on a speaking shot).** Omni has no reference audio, so the plan refuses it for a speaking
-shot (`cannot be made to follow a selected voice recording`). Tianmu therefore kept P07/P08 on
+**An Omni take on a speaking shot (a gap in Tianmu; closed in round 13).** Omni has no reference audio, so the plan
+refused it for a speaking shot (`cannot be made to follow a selected voice recording`). Tianmu therefore kept P07/P08 on
 `fal:seedance-2.5-reference` and imported the Omni takes into handoffs of that route. Those takes were made by
 `lipomni.py` straight on Gemini, about $0.76 each, outside the journal. The receipts gave no `amount`, so the journal
 booked $32.40 of Seedance-reference estimates, and the attempts say `requested_route fal:seedance-2.5-reference`,
-`reported_model gemini-omni-1.2-flash`. **Workaround for the next film:** do the same, but put the Omni charge
-(seconds × $0.069504) in the receipt's `amount`. Note in `notes/decisions.md` that it sits under the Seedance route
-and `fal_usd`. **Fix:** let a speaking shot take a route without reference audio when the take is imported with
-matching `synced_audio_hashes`, and book it under the route that made it (Known gaps, 4).
+`reported_model gemini-omni-1.2-flash`. **Since round 13:** put `lipsync=dict(...)` on the shot. The plan then lets it
+take Omni: the request asks Omni to say the line phrase by phrase (settings `speaks_itself`, `phrases`, `language`),
+sends no recording, and is made, booked on Omni and held for review through the journal like any clip. Then
+`python -m studio.lipsync line` cuts the line from the take ("The retake loop as studio commands", the lip sync row;
+case/09). Not yet used on a real film.
 
 ## Clip finishing
 
@@ -280,7 +283,10 @@ shot's own acceptance checklist, written into `shots.json` when set). Tianmu's `
 ### Exports: `shots.json`, `screenplay.md`, `subtitles.srt`
 
 `python -m studio.cli export films/<slug>` writes them beside film.py. They are views: no step reads them back, and
-the plan builds the clip prompt with the same function (`cli.video_prompt`). One shot of `shots.json` (film v20, cut):
+the plan builds the clip prompt with the same function (`cli.video_prompt`). Since round 13 they are made again from
+the film as loaded (film.py with its fixes, and the work folder's voice) before every `studio.store save`, by the
+site's runner before it saves, and by `rounds save` (`store.refresh_film`); `studio.store plan` says which would
+change. `save --no-refresh` keeps them as they are. One shot of `shots.json` (film v20, cut):
 
 ```json
 {"id": "P04", "act": "prologue", "start": 27.0, "seconds": 9.0, "transition": "cut",
@@ -404,7 +410,19 @@ Shot starts in film v20, for before/after pointers (seconds into the cut): P06 5
 //   "sha256": "9147…", "replaced": "stills/old/B01_1.png"}
 ```
 
-### The fix lists, the retake lists and the film patch (`notes/film_patch/`)
+### `fixes.json`: the review's changes as data (since round 13)
+
+`films/<slug>/fixes.json`, written by `python -m studio.fixes` (never by hand: it checks each change against the film
+before it writes). Format 1: `globals` (a film-wide UPPERCASE name replaced, such as `LIBAI` or `STILL_LEAD`),
+`merge` (entries of a film-wide dict, such as `RETOUCH` or `PRODUCTION`), `shots` (`{id: {set, append, replace}}`,
+applied in that order; `replace` lists `[old, new]` and the old words must still be there), `cues` (`{id: {set}}`),
+`new_cues` (`[{after, cue}]`) and `log` (one entry per change: round, time, by, target, before/after, note).
+`studio.load_film` lays it over film.py every time (`load_film(path, fixes=False)` gives film.py as written), and a
+fix that no longer fits stops the load with the reason. It is a film record: saved with film.py, and the site shows
+a version with its own fixes.json (`webapp/films.py`, `film_fixes`). It does everything `PATCH` did, Tianmu's four
+cue edits included, as data.
+
+### The fix lists, the retake lists and the film patch (`notes/film_patch/`), Tianmu
 
 These were the retake overlay's inputs, kept in the scratchpad and copied into the versions' notes. The copy in the
 work folder stopped being refreshed after round 5: v20's `notes/film_patch/fixes.json` is byte for byte the review
@@ -471,7 +489,8 @@ Every music route appends "Instrumental only, no vocals." A job a film leaves un
 5. `prices`: a price for a route the catalog has none for (Tianmu priced Seedance-reference at $0.6/s this way).
 
 The plan refuses a route that cannot do the job: too many references, a length outside its range, or a speaking shot
-on a route without reference audio. That last rule is why Omni "won't take" P07, P08 and F05 [O059]. Tianmu decision:
+on a route without reference audio (unless the shot has `lipsync=dict(...)` and the route makes sound: round 13). That
+last rule is why Omni "won't take" P07, P08 and F05 [O059]. Tianmu decision:
 F05 became voice-over and went to Omni; P07/P08 went to Seedance-reference, and their final takes were Omni lip-sync
 takes made outside the journal after the owner asked "Why don't we just use Omni to narrate…" [O201]. Routes were mixed
 because Omni failed some shots repeatedly; the owner asked the rationale [O198].
@@ -507,6 +526,30 @@ because Omni failed some shots repeatedly; the owner asked the rationale [O198].
 `providers.scrub()` replaces any run of 8 characters of a key with `[key]` in every message, answer and receipt. In a
 cloud session the real keys were network secrets on the session proxy, and the variables held placeholders that share
 no 8 characters with the provider's addresses. Never put a key in `production.json`, a log or a saved record.
+
+## The retake loop as studio commands (since round 13, 18 Dec 2026)
+
+Each command takes the film (`films/<slug>`) and finds its work folder from `SLUG` (or `--work`). What each writes is
+a text file of the film's folder or the work folder's notes, so it goes up with every save. None of these has run on a
+real film yet: they were built and tested offline after Tianmu, from its scripts ("Known gaps", which each closes).
+The first real use is the second film ([19 · Scaling playbook](19-scaling-playbook.md), "Before film #2").
+
+| Step of a round | Command (one line each; `--help` lists the rest) | Writes | Replaces |
+|---|---|---|---|
+| open the round | `python -m studio.rounds start films/x --round N --title "…"`, then write the owner's words and the decisions into `notes/rounds/rN.md` | `notes/rounds/rN.json`, `rN.md` | `rounds_head.md` |
+| change the film | `python -m studio.fixes shot films/x P07 --round N --by owner --note "…" --replace video "old words" "new words"` (also `--set F=V`, `--unset F`, `--append F TEXT`; `value` for a film-wide name such as `LIBAI`; `cue` for a music cue); `show` and `check` read | `films/x/fixes.json` (its `log` keeps round, who, before/after, note) and `notes/old/fixes.rNpre.json` once a round | `make_retake.py`, `PATCH`, `retake.json`, `fixes.json` of the scratchpad |
+| make | `python -m studio.produce drive films/x --only video --max-new-jobs 4 --gate N [--look]` | the journal; `notes/logs/drive-<time>.txt` | `rt.sh`, `drive.sh`, `gate_loop.sh` |
+| gate each clip | `python -m studio.review gate films/x --round N [--only IDs] [--look] [--watch]`; `checks` prints each shot's list (film-wide `REVIEW_CHECKS`, the lead's, the shot's `clip_checks`) | `notes/review/rN/<SHOT>.gate.json`; `--look` is booked in the ledger | `clipcheck.py` |
+| the binding verdict | `python -m studio.review verdict films/x SHOT --round N --by eye1 --verdict use\|trim\|fix\|retake [--usable-until S] [--problem "2.1s major: …"] [--note …]` (`--from FILE` for a subagent's JSON); `from-site … --edits FILE` takes the site's verdicts and notes (`python -m studio.webapp notes films/x [--draft] --json > FILE`) | `notes/review/rN/<SHOT>.<who>.json` | `review/eye/<shot>.json` |
+| what is left | `python -m studio.review summary films/x --round N` | (prints) the call per shot (retake > fix > trim > use) and the to-do list | — |
+| lip sync | `python -m studio.lipsync phrases films/x SHOT --write …`, then the Omni take through `produce`, then `lipsync line films/x SHOT --voice own\|convert …`, `remend` after a mend, `score` | `voice/parts/<line>.wav`, `voice/lipsync.json`, the shot's `vo_at` in fixes.json | `lipomni.py`, `vc_try.py`, `mendline.py`, `lipparts.py` (case/09) |
+| money | `python -m studio.ledger show films/x`; `adopt` for restores made before booking; `reconcile --bill FILE.csv` once the provider's bill is in | `journal/services.json`; charges on `spend.json` | the spend lines of `round_log.py`; restores booked nowhere; estimates never checked against a bill |
+| the log | `python -m studio.rounds log films/x` | `notes/ROUNDS.md` from every round's head, fixes, gates, verdicts, spend and saves; the old log as `notes/old/ROUNDS.rNpre.md` | `round_log.py` |
+| the end | `python -m studio.rounds save films/x --round N --ref films/x --review-folder DIR --review-ref experiments/x_review --what "…" --transcript FILE.jsonl` (`--rehearse` first, on the fake bucket); then `python -m studio.rounds check films/x` | both versions, `verify --download` on each, `notes/rounds/rN.saved.json` | `retake_saves20.py`, `session_log.py`, `save_when_token20.sh` |
+
+`rounds save` stops before saving anything if its secrets scan finds a key, a personal address, a home path or the
+project id in either save (`python -m studio.rounds scan PATH…` runs it alone). A finishing step books itself:
+`studio.restore` (kind "finish"), `review gate --look` ("review"), `lipsync line --voice convert` ("voice").
 
 ## The retake loop as actually run (Tianmu, 16 Dec, rounds 1–7)
 
@@ -683,9 +726,11 @@ saved them in the skill's sources record (`experiments/film_studio_skill_sources
 | the lead's picture | `work/<slug>/cast/<name>.png` | the owner's reference picture | named by `LIBAI_PICTURE`; `REF_PROMPT` turns it into `REF_libai`; each `LIBAI_SHEETS` look makes `REF_libai_<look>` |
 | `production.json` | `work/<slug>/` | the v20 example | routes per job, `voices`, takes, budgets per unit and `budget_usd`; `production_approved: true` once the work is priced (the code sends nothing without it) |
 | `notes/bible.md` | `work/<slug>/notes/` | Tianmu's sections | the lead's face, age, mood; banned words; dress by scene; the look; who must not look like the lead |
-| `notes/decisions.md`, `notes/ROUNDS.md`, `notes/CHANGES.md` | `work/<slug>/notes/` | film v20's notes | the owner's words quoted, per round |
+| `notes/decisions.md`, `notes/rounds/rN.md`, `notes/CHANGES.md` | `work/<slug>/notes/` | film v20's notes | the owner's words quoted, per round (`notes/ROUNDS.md` is made from them by `studio.rounds log`) |
 
-Keep every fix in film.py as data. If you must keep a side file, save it as a film record (Known gaps, 2).
+Write the film in film.py; once review starts, make each change with `python -m studio.fixes`, so it is data with its
+reason and round (`fixes.json`). Any other file film.py reads must sit beside it: every top-level text file of the
+film's folder is saved as a film record, and a save is refused if the film cannot load from its records alone.
 
 ### Commands, in order, with a check per stage (API path)
 
@@ -694,7 +739,7 @@ Keep every fix in film.py as data. If you must keep a side file, save it as a fi
    `scripts/setup_storage.sh` (one hour; `HOURS=12` may give more, unconfirmed: 15, "Tokens and access"). `python -m
    studio.fetch opencv fonts samples` (plus `whisper-turbo clap-music` for the listening steps; `opencv` is the face
    models every identity check needs).
-1. **Script.** `python -m studio.cli export films/<slug>`. Check: `screenplay.md` reads as the story; every shot has
+1. **Script.** `python -m studio.cli export films/<slug>` (every save also re-exports). Check: `screenplay.md` reads as the story; every shot has
    still and video text; `line_at` makes sense; cards and glosses are right.
 2. **Cost.** `python -m studio.produce routes`, then `python -m studio.produce plan films/<slug> --items`. Check: every
    request has a route and a price. Set `production_approved` and the budgets for the work you are about to run, and report the totals.
@@ -711,11 +756,13 @@ Keep every fix in film.py as data. If you must keep a side file, save it as a fi
    version per review round (Tianmu film v1–12 did).
 5. **Voice.** `produce run --only speech`, then `python -m studio.voicecheck films/<slug>`, then
    `python -m studio.timeline films/<slug>`. Check `voice/voice.json` `report` (wrong syllables, rate) and listen.
-6. **Clips.** Loop `produce run --only video --max-new-jobs N`. Speaking shots need their voice part first and a
-   route with reference audio, or an imported lip-sync take ("Importing a take made outside the plan"). Check each
-   clip as it lands: `python -m studio.qc films/<slug> --only <id>`, a watcher against per-shot checks, the bible,
-   mouth sync. Retake by writing what to avoid into the prompt; trim the model's opening frames with `clip_in` instead
-   of retaking.
+6. **Clips.** `python -m studio.produce drive films/<slug> --only video --max-new-jobs N --gate N` (repeats `run` and
+   gates each clip as it lands). Speaking shots need their voice part first and either a route with reference audio,
+   or `lipsync=dict(...)` on the shot so Omni says the line itself (`studio.lipsync`; the method is case/09). Check
+   each clip: the gate (`studio.review gate`, `--look` for the model's watch), then an eye reviewer's verdict
+   (`studio.review verdict`) against the per-shot checks, the bible, mouth sync. Retake by writing what to avoid into
+   the prompt (`studio.fixes shot … --append video "…"`); trim the model's opening frames with `clip_in` instead of
+   retaking.
 7. **Clip finishing.** `python -m studio.mend films/<slug>` (check `clips/mended.json`), `python -m studio.restore
    films/<slug> --only <soft clips>` (check detail against the key frame), the shot grade (then `timeline` again).
 8. **Music** (needs only the timeline, so it can run beside steps 6–7). `produce run --only music` (two routes ×
@@ -729,9 +776,11 @@ Keep every fix in film.py as data. If you must keep a side file, save it as a fi
     finished file: check the file with case/11's "Checks"); `--deliver 500` for a copy under 500 MiB. Check titles,
     subtitles, black cards and the speaking shots' sync end to end; for a full re-audit, split the film by act among
     reviewers.
-11. **Save** the work folder and the review record, then `verify --download` on both (commands, areas and ids in
-    `reference/15-storage-and-records.md`). Report the version numbers: `save` prints `[store] saved <area>/<id>@N: …`,
-    and `history <ref>` lists every version.
+11. **Save** with `python -m studio.rounds save films/<slug> --round N …` (the log, the exports, the secrets scan,
+    the work folder and the review record, `verify --download` on both; "The retake loop as studio commands"), or by
+    hand with the commands in `reference/15-storage-and-records.md`. Report the version numbers: `save` prints
+    `[store] saved <area>/<id>@N: …`, `notes/rounds/rN.saved.json` keeps them, and `history <ref>` lists every
+    version.
 12. **Site.** The film appears in the Library if `STUDIO_FOLDERS` matches (an owner-side setting: see
     `reference/16-review-web-app.md`, step 3, before telling the owner to look). Further retakes can come from the
     site's asks (`python -m studio.webapp apply … --yes`).
@@ -753,29 +802,40 @@ The local CPU path instead: `fetch` → `stills encode/render/accept` → `depth
 | `studio/stills.py` `POSE_LEAD`, `SHEET_LEAD`, `REF_LEAD` | "man", "his", "beard" | done in round 12: the film can set its own; one `STILL_LEAD` per film, with a shot's `still_lead` for exceptions |
 | `POEM`, `DELIVERY`, `voicecheck` | a classical poem in units and parts; Mandarin pinyin comparison | any text in units; checks per language |
 | `studio/titles.py` | Noto Serif SC + English; bilingual subtitles | the film's languages |
-| `PATCH` in v20's film.py | cue edits M7/M7b/M10/M3 written as code | data in `CUES` |
-| the helper scripts | absolute paths, shot ids, checks, store refs and version numbers (the "Edit" column of Helper scripts) | studio steps that take the film as an argument (Known gaps, 7) |
+| `PATCH` in v20's film.py | cue edits M7/M7b/M10/M3 written as code | done in round 13: `fixes.json` `cues` and `new_cues` |
+| the helper scripts | absolute paths, shot ids, checks, store refs and version numbers (the "Edit" column of Helper scripts) | done in round 13: studio commands that take the film as an argument ("The retake loop as studio commands") |
 
 The `S()` docstring still names prototype-era models ("SDXL-class", "MiniMax H3 / Veo / Wan").
 
 ## Tests, and how to run them under the memory limit
 
 All tests are offline: providers, the bucket and Cloud Run go to stand-ins (`tests/gcs_fake.py` can fail with 503,
-drop, half-write, lose a reply and forget). A static count gives 373 test methods:
+drop, half-write, lose a reply and forget). A static count on 18 Dec 2026 (after round 13) gives 518 test methods in 26
+files; round 7's count was 373:
 
 | File | Tests | Covers |
 |---|---|---|
 | `test_models.py` | 181 | routes, plan, journal, providers, produce (classes Catalog, Planning, Asked, Gates, Speaking, Handoff, Healing, Merging, …) |
-| `test_site.py` | 68 | the site's API over the fake bucket with the demo film: checkpoints, auth, middleware, signing, stages, `apply` |
+| `test_site.py` | 72 | the site's API over the fake bucket with the demo film: checkpoints, auth, middleware, signing, stages, `apply`, `notes --json` |
 | `test_cloudrun.py` | 44 | the Cloud Run client, job and metadata token |
 | `test_store.py` | 37 | `gcs.py` and `store.py`: save, pull, verify, faults |
+| `test_lipsync.py` | 25 | round 13: `studio.lipsync` phrases, line (own voice or converted), remend, score; plan's lip-sync fields |
+| `test_rounds.py` | 22 | round 13: `studio.rounds` start, log, scan (the secrets patterns), session (the conversation record), save, check |
+| `test_review.py` | 21 | round 13: `studio.review` checks, gate (`--look`, `--watch`), verdict, from-site, summary |
+| `test_ledger.py` | 19 | round 13: `studio.ledger` book, settle, merge, note, adopt, report, reconcile with a bill |
+| `test_new_film.py` | 14 | round 12: a new film's credits, screenplay, checklists, leads and sound names |
+| `test_fixes.py` | 9 | round 13: `fixes.json` apply and overlay; a pulled version loads from its records alone |
 | `test_qc.py`, `test_mix.py`, `test_grade.py` | 9, 9, 8 | qc faults; the music ride and piecewise mix; CDL arithmetic (same as `cdl.ts`) |
-| `test_timeline_black.py`, `test_mend.py`, `test_restore.py`, `test_hosted_cloud.py`, `test_clip_in.py`, `test_score_put.py` | 5, 3, 3, 3, 2, 1 | black cards; 1 Hz gaps; restore takes back only the same shot; the run endpoint; `clip_in`; a cue put in place |
+| `test_docs.py` | 6 | round 13: the docs say what the code does (live routes, keys, the runner, storage counts) |
+| `test_timeline_black.py`, `test_restore.py`, `test_eval_tone_pitch.py` | 5, 5, 5 | black cards; restore takes back only the same shot and books its cost; the tone and pitch check |
+| `test_store_rehearsal.py`, `test_hosted_cloud.py`, `test_eval_audit_defaults.py` | 4, 4, 4 | saves on the stand-in bucket; the run endpoint and `runs.runner`; the audit tools' defaults |
+| `test_mend.py`, `test_eval_onsets.py`, `test_eval_clip_in.py`, `test_fetch.py` | 3, 3, 3, 3 | 1 Hz gaps; onsets; `clip_in` in the eval tools; `fetch` names |
+| `test_clip_in.py`, `test_score_put.py` | 2, 1 | `clip_in`; a cue put in place |
 
-Round 7's record says 372 pass file by file (22:52 UTC, 16 Dec); `af8d8a1` (23:06) added the 373rd, a `test_store` test. Not
-covered: stills, depth, flow, voice, voicecheck, score gen/pick, face, motion, foley, titles, `cli export`, the edit's
-conform as a whole, the retake overlay and every scratchpad review tool. There is no UI test, no type-check script and
-no CI (no `.github/`).
+Round 13's file-by-file run is in its record (`notes/review/` of the skill sources' round 13 folder). Not covered:
+stills, depth, flow, voice, voicecheck, score gen/pick, face, motion, foley, titles, the edit's conform as a whole and
+every scratchpad review tool. There is no UI test and no CI (no `.github/`); `npx tsc --noEmit` in `studio/ui` is the
+type check.
 
 ```bash
 python -m pytest -q -p no:cacheprovider tests/test_models.py   # one file at a time: what round 7 did
@@ -792,7 +852,9 @@ point. Before a test run, a mix or an edit: check `free -m` and `df -h /dev/shm 
 
 ## Known gaps and debt
 
-Each gap: what it is, the evidence, and what a scaled pipeline must fix first.
+Each gap: what it is, the evidence, and what a scaled pipeline must fix first. Round 13 (18 Dec 2026) built a fix for
+each of the seven, offline and with tests; none has met a real film yet, and the second film is their first use
+("Done in round 13" under each; [19](19-scaling-playbook.md), "Before film #2").
 
 1. **The saved exports are stale.** `make_retake.py` copied the repo's `screenplay.md`, `shots.json` and
    `subtitles.srt` into the film copy and never re-exported. Film v20's three files are byte-identical to the
@@ -801,17 +863,26 @@ Each gap: what it is, the evidence, and what a scaled pipeline must fix first.
    retake's export. The site's 01 Story step shows these files.
    **Fix first:** make `studio.store save` export the film as loaded (or refuse to save when the saved exports differ
    from a fresh `studio.cli export`).
+   **Done in round 13:** `store.refresh_film` makes the three exports again from the film as loaded before every
+   `save`, in the site's runner and in `rounds save`; `store plan` reports which would change.
 2. **The film patch is not saved as a film record.** `store.FILM_RECORDS` is film.py, screenplay.md, shots.json and
    subtitles.srt. v20's `film/film.py` loads `retake.json` from its own folder, but `film/retake.json` was never saved,
    so a `pull` of v20 cannot run its own film.py. `notes/film_patch/retake.json` is an early copy (no C10 sfx, no P06
    refs). The final `fixes.json` (sha `b3256ca9…`) and `make_retake.py` (`c2d6647f…`) exist only in the review record.
    **Fix first:** forbid side files, or add every file film.py reads to `FILM_RECORDS`; add a test that pulls a version
    into an empty folder and loads its film.py.
+   **Done in round 13:** every top-level text file of the film's folder is a film record (`store.film_records`), the
+   fixes are data in `fixes.json` instead of a patch, and a save is refused (409) when the film cannot load from its
+   records alone in an empty folder; `tests/test_fixes.py` pulls a version and loads it. v20 itself still lacks its
+   `retake.json` (a records-only version would add it; the film loop is paused).
 3. **The site cannot see the overlay.** `studio/webapp/films.py` reads film.py with `ast` only, so values the `PATCH`
    sets at import time (the retake's prompts, look, cue edits) are invisible. The site shows the base film's texts "as
    written" while the journal holds what was sent.
    **Fix first:** put the film's data in a declarative file (JSON/TOML) that both the studio and the site read, or have
    the site read a fully resolved `shots.json` saved by fix 1.
+   **Done in round 13:** both: the site lays the version's own `film/fixes.json` over what it reads of film.py
+   (`webapp/films.py`, `film_fixes`), and the saved exports are fresh. The look texts (`STILL_LEAD`, `REF_PROMPT`, …)
+   are now read from the film too, labelled "set in fixes.json" where the fixes set them.
 4. **Spend and provenance outside the journal.** Restore ($3.16) is only in `clips/restored.json`. No Gemini review or
    listening call is booked anywhere. The lip-sync comparison and the Omni lip-sync takes were made outside the
    journal, and $32.40 of Seedance-reference estimates is booked on the five imported P07/P08 takes (accepted P07
@@ -819,6 +890,11 @@ Each gap: what it is, the evidence, and what a scaled pipeline must fix first.
    443 spend records are unconfirmed estimates.
    **Fix first:** every paid call (finishing, review, trials) goes through the journal under its own route; an
    imported take is booked on the route that made it; reconcile against provider bills once per film.
+   **Done in round 13:** `studio.ledger` (`journal/services.json`): restore, the review's model watch and voice
+   conversion book each call before it is sent; `produce import --route NAME [--charged]` books a take on its maker;
+   `ledger show` totals every unit and lists money still outside, `adopt` books old restores, `reconcile --bill CSV`
+   sets the bill's figures. A speaking shot's Omni take is now the plan's own request, booked on Omni
+   (`lipsync=dict(...)`, `studio.lipsync`). The 443 Tianmu records are still estimates until a bill is reconciled.
 5. **Cloud Run was never deployed.** The runner (`cloudrun/Dockerfile`, `studio/webapp/job.py`, `cloudrun.py`,
    `scripts/setup_cloud_run.sh`) is built and tested offline only; `studio/store.json` has no `cloudRun` entry, so the
    hosted site answers 501 with a command. No live `python -m studio.webapp apply --yes` appears in the session record
@@ -827,26 +903,33 @@ Each gap: what it is, the evidence, and what a scaled pipeline must fix first.
    token updated" [O186]; "How do I increase the retention of the secret…" [O204]).
    **Fix first:** deploy the job, run one dry run and one $1 live `apply` from the site, and confirm 16 GiB is enough
    for the largest film; or remove the run button and say so.
+   **Done in round 13 (the second choice):** the film view says where runs happen (`runs.runner`: local, cloud or
+   none); with none, the Queue shows no Run button, only the command to run in a studio on your own computer and one
+   line on turning runs on. Deploying the job is still the owner's step (`docs/CLOUD_RUN.md`).
 6. **Stale documentation.** `docs/MODELS.md` line 6, `studio/providers.py` line 8 and `README.md` line 100 say no
    request reached a live provider (443 did). MODELS.md "Keys" says the proxy-secret path "has not been tried yet" (it
    made the whole GPT film). `docs/CLOUD_RUN.md` "Status" says `hosted.py` does not start runs (it does). The README
    describes only the local CPU film. STORAGE.md's object count predates v19/v20.
    **Fix first:** correct these lines, and add a docs check to the end-of-round list.
+   **Done in round 13:** all corrected (MODELS.md has a "Live" status paragraph), and `tests/test_docs.py` fails if a
+   stale phrase comes back or a doc names a `python -m studio.X` that does not exist; `rounds check` runs it.
 7. **The real loop lives in the scratchpad.** The gates, the overlay builder, the round log, the session log and the
    save scripts (all in "Helper scripts") are not in the repository (the checks are, since round 11: `eval_utils/`). They use absolute paths in `/dev/shm/rt` and
    `/dev/shm/audit`, which no longer exist, and their only copies are in the review record.
    **Fix first:** move them into the repository as studio steps that take the film as an argument (for example
    `studio.retake` for the fix lists, `studio.review` for the gates with per-shot checks as data, `studio.rounds` for the
    round log, and one save step that does the two saves, the secrets scan and `verify --download`), each with tests.
+   **Done in round 13:** "The retake loop as studio commands" (`studio.fixes` in place of `studio.retake`,
+   `produce drive`, `studio.review`, `studio.lipsync`, `studio.ledger`, `studio.rounds`), with tests.
 
-Smaller debts: no CI, UI tests or type-check; the site grade (via `apply`) and `grade_match_r7.py` both write the shot
+Smaller debts: no CI or UI tests (the type check, `npx tsc --noEmit` in `studio/ui`, is run by hand); the site grade (via `apply`) and `grade_match_r7.py` both write the shot
 grade, `production.json` `grade`: per shot the later write wins, and `grade_match_r7.py` also drops the grade of any
 shot in its groups that it no longer grades, a site grade included; nothing checks the bible's banned words against
 prompts; the old-copy names differ between bucket and scratchpad (map them by SHA-256); v16–18 lack `mended.json`,
 `restored.json`, `cast/` and other folders (copies in review v4 `rounds_5_7/work_extras/`).
 
-Order to fix them for scale: 7 and 2 together (the loop and the film's data become repository code and records), then
-1 and 3 (one resolved film the site reads), then 4 (one ledger), then 5 and 6.
+Order they were fixed in (round 13): 7 and 2 together (the loop and the film's data become repository code and
+records), then 1 and 3 (one resolved film the site reads), then 4 (one ledger), then 5 and 6.
 
 ## Pointers
 

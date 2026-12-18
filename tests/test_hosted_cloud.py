@@ -63,7 +63,7 @@ class CloudRunEndpointTest(RunFixtures):
         self.assertEqual((code, "Nothing to run" in got["error"]), (400, True))
         self.draft(asks=[self.ask("a0001", "image", "A01")])
         code, got = site.get("/api/film/films/reel")
-        self.assertEqual((got["runs"]["cloud"], got["runs"]["local"]), (True, False))
+        self.assertEqual((got["runs"]["cloud"], got["runs"]["local"], got["runs"]["runner"]), (True, False, "cloud"))
         code, got = site.get("/api/run/films/reel")
         self.assertEqual((code, got["state"], got["cloud"], got["from"], got["pending"], got["maxBudget"]),
                          (200, "idle", True, 1, 1, cloudrun.MAX_BUDGET_USD))
@@ -115,9 +115,35 @@ class CloudRunEndpointTest(RunFixtures):
         self.assertEqual(app._cloud.logs, [False])    # a reader follows the run without its log
         code, got = site.get("/api/film/films/reel", headers={"Authorization": "Bearer tok"})
         self.assertFalse(got["runs"]["cloud"])          # nor is offered a run
+        self.assertEqual((got["runs"]["runner"], got["runs"]["hosted"]), ("cloud", True))   # though the site has one
         code, _ = site.post("/api/run/films/reel", {"dryRun": True}, headers={"Authorization": "Bearer tok"})
         self.assertIn(code, (401, 403))
 
+
+    def test_with_no_runner_the_page_is_told_so(self):
+        """Before the Cloud Run job is set up (no "cloudRun" in studio/store.json), the hosted site offers no Run:
+        the film view says nothing runs the asks here (runner None) and that this is the hosted site (the Queue then
+        gives the command, and how to turn runs on: scripts/setup_cloud_run.sh); the run endpoint answers 501 with
+        the command. A local studio started without --work says the same, as not hosted."""
+        with mock.patch.object(cloudrun, "settings", return_value={"configured": False}):
+            app = HostedApp(Settings(env=VERCEL), store=self.st)
+        site = self.serve(app)
+        self.draft(asks=[self.ask("a0001", "image", "A01")])
+        st, h, _ = site.req("POST", "/api/login", {"password": "pw"}, raw=True)
+        site.cookie = h["Set-Cookie"].split(";")[0]                                     # an editor
+        code, got = site.get("/api/film/films/reel")
+        self.assertEqual(code, 200)
+        runs = got["runs"]
+        self.assertEqual((runs["local"], runs["cloud"], runs["runner"], runs["hosted"]), (False, False, None, True))
+        self.assertTrue(runs["command"].startswith("python -m studio.webapp apply films/reel"))
+        code, got = site.post("/api/run/films/reel", {"dryRun": True})
+        self.assertEqual((code, got["local"]), (501, False))
+        self.assertTrue(got["command"].startswith("python -m studio.webapp apply films/reel --draft"))
+        for work, runner in ((None, None), (self.tmp, "local")):
+            site = self.serve(HostedApp(Settings(env={}, local_edit=True), store=self.st, work=work))
+            code, got = site.get("/api/film/films/reel")
+            self.assertEqual((got["runs"]["runner"], got["runs"]["hosted"], got["runs"]["local"]),
+                             (runner, False, runner == "local"))
 
     def test_a_local_run_can_remake_dependents(self):
         argvs = []

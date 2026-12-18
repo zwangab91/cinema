@@ -5,7 +5,8 @@ Gemini pictures and voices through generateContent, Lyria clips as a stream, Omn
 API; fal through its queue. Lyria's full-length models are asked for the way Google's guide shows it (Interactions).
 They were compared with Google's guides and fal's published endpoint descriptions on 2026-12-13 (docs/MODELS.md,
 "Status", lists the two places where Google's examples are written differently), and are exercised here against
-recorded answers only (tests/test_models.py): no request has been sent to a live account from this repository.
+recorded answers (tests/test_models.py). They have also gone to live accounts since 13 December 2026: on 16 December
+the whole Tianmu film was made again through them, 443 requests (docs/MODELS.md, "Status", "Live").
 
 Runway has no adapter: its routes are made by a connected tool from an exported request (studio.produce run).
 

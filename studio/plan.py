@@ -48,7 +48,9 @@ A request is known by its fingerprint: the route, the prompt, its settings and t
 from. How long a clip or cue has to run is not part of it: where a cue sits or how a shot is trimmed can change
 without anything being made again, and a take is measured against the cut when it is accepted.
 
-Building a plan reads the film script and the timeline only: no network, no model library, no media.
+Building a plan reads the film script and the timeline only: no network, no model library, no media (but for
+one thing: a shot whose clip says its line itself, studio.lipsync, is asked for the line's phrases at the times
+the recorded line has them, measured on voice/parts/<line>.wav unless the film gives them).
 """
 from __future__ import annotations
 
@@ -508,7 +510,7 @@ ENGINE = ("cam", "fx", "grade", "reuse", "pose2", "pre2", "strike", "recede", "s
 
 def build(film) -> Plan:
     """The film's requests, or a FilmError that lists everything a chosen route cannot do."""
-    from . import cli, stills, timeline, voice
+    from . import cli, lipsync, stills, timeline, voice
     work = work_dir(film.SLUG)
     data = production(film)
     names = route_names(film, data)
@@ -538,6 +540,9 @@ def build(film) -> Plan:
                 can = [r.name for r in catalog().values() if r.capability == "video" and r.reference_audio]
                 hint = (f". Someone speaks on camera in this shot: give it a route that can, "
                         f"PRODUCTION['overrides'][{request_id!r}] = one of {can}")
+                if lipsync.makes_sound(route):
+                    hint += (f"; or let {route.name} say the line itself: lipsync=dict(...) on the shot "
+                             "(studio.lipsync)")
             errors.append(f"{request_id}: {e}{hint}")
         take = data["takes"].get(request_id) or data["takes"].get(_group(request_id)) or 1
         requests.append(kind(request_id, route.name, prompt_for(data, request_id, prompt, wrap), tuple(references), take,
@@ -628,18 +633,27 @@ def build(film) -> Plan:
         t = at[shot["id"]]
         needed = round(t["head"] + t["dur"] + t["tail"], 4)
         first, last, every = key_frames(film, shot)
-        spoken = []
+        spoken, lip = [], None
         if shot["say"] and shot["vo"]:      # someone is seen saying the line: the clip has to follow the recording
             line = next(v for v in tl["vo"] if v["shot"] == shot["id"])
-            spoken.append({"id": line["id"], "offset": round(line["t"] - t["start"] + t["head"], 3)})
-            sources[f"part:{line['id']}"] = f"voice/parts/{line['id']}.wav"
+            if lipsync.speaks_itself(shot, route):
+                # ... or its model says the line itself, phrase by phrase at the times asked (studio.lipsync): no
+                # recording is sent, so none is part of the request, and the line is later cut from the take
+                try:
+                    lip = lipsync.asked(film, shot, line, t, route)
+                    spoken.append({"id": line["id"], "offset": lip["phrases"][0][0]})
+                except FilmError as e:
+                    errors.append(f"{rid}: {e}")
+            else:
+                spoken.append({"id": line["id"], "offset": round(line["t"] - t["start"] + t["head"], 3)})
+                sources[f"part:{line['id']}"] = f"voice/parts/{line['id']}.wav"
         spec = route.transport
         settings = {"aspect_ratio": "16:9", "speech": spoken}
         if route.local:
             mode, pictures, asked, prompt = "key_frames", every, needed, ""
             settings["engine"] = {k: shot[k] for k in ENGINE}
         else:
-            prompt = cli.video_prompt(film, shot)
+            prompt = lip["base"] if lip else cli.video_prompt(film, shot)
             if spec.get("frame") == "image_urls" or spec.get("audio_image_mode") == "reference":
                 mode, pictures = "reference", [first] + ([stills.sheet_of(shot)] if shot.get("libai") else [])
             elif spec.get("frames") == "first_last" and last:
@@ -651,20 +665,22 @@ def build(film) -> Plan:
                 if needed > route.max_seconds:
                     errors.append(f"{rid}: {route.name} makes at most {route.max_seconds:g} seconds; the shot runs {needed:g}")
                 asked = min(route.max_seconds, max(route.min_seconds, asked))
-        said = SPEAKING.format(shot["say"][1]) if spoken and not route.local else ""
+        said = lip["said"] if lip else SPEAKING.format(shot["say"][1]) if spoken and not route.local else ""
 
         def wrap(text, said=said):
             return text + " " + said if said and said not in text else text
         prompt = wrap(prompt)
-        refs = [f"image:{p}" for p in pictures] + [f"part:{s['id']}" for s in spoken]
+        refs = [f"image:{p}" for p in pictures] + [f"part:{s['id']}" for s in spoken if not lip]
         for ref in refs:
             if ref.startswith("image:") and ref not in names:
                 errors.append(f"{rid}: needs the picture {ref}, which the film does not make")
         settings["image_mode"] = mode
         if not route.local:
             settings["resolution"] = spec.get("args", {}).get("resolution", RESOLUTION)
+        if lip:
+            settings.update(speaks_itself=True, phrases=lip["phrases"], language=lip["language"])
         add(VideoRequest, rid, route, prompt, refs, settings, {"seconds": asked, "needed": needed},
-            wrap=wrap, seconds=asked, audio=bool(spoken))
+            wrap=wrap, seconds=asked, audio=bool(spoken) and not lip)
 
     unused = set(data["prices"]) - set(routes)
     if unused:

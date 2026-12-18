@@ -63,7 +63,7 @@ export function ItemCard(p: Props) {
     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
       {p.take}
       {p.badge}
-      {p.changed && <span className="text-leaf">chosen here · used when you Run in Queue</span>}
+      {p.changed && <span className="text-leaf">chosen here · used when the Queue is run</span>}
     </div>
   );
   const actions = (

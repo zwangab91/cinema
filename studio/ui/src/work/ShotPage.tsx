@@ -119,7 +119,7 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
 
         <aside className="space-y-3 xl:sticky xl:top-[112px] xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <div className="rounded-lg border border-hairline bg-surface p-3">
-            <ShotNotes shot={shot} edits={edits} editable={editable} update={update}
+            <ShotNotes view={view} shot={shot} edits={edits} editable={editable} update={update}
               prompts={!!(se.still_prompt || se.video_prompt)} />
           </div>
         </aside>
@@ -135,7 +135,8 @@ export function ShotPage({ view, shot, edits, editable, update, onShot, onFilmAt
             take={clipPicked ? <span className="font-mono">{clipPicked.take || baseName(clipPicked.key)}</span> : null}
             changed={!!se.clip_pick}
             status={statusOf(view, edits, ['video'], [shot.id], se.verdict)}
-            retake={{ kind: 'video', target: shot.id, prompt: se.video_prompt || shot.clip?.written || shot.clip?.prompt, route: shot.clip?.route }}
+            retake={{ kind: 'video', target: shot.id, prompt: se.video_prompt || shot.clip?.written || shot.clip?.prompt,
+              own: shot.clip?.written || shot.clip?.prompt, route: shot.clip?.route }}
             others={() => (
               <TakeRefs view={view} takes={takes} slots={[`video:${shot.id}`]} as="video" skip={new Set(shot.clip ? [shot.clip.key, shot.clip.url] : [])}
                 inUse={(k) => !se.clip_pick && k === shot.clip?.key} picked={se.clip_pick} editable={editable} onPick={pickClip} limit={8} />
@@ -236,7 +237,7 @@ function FrameCard({ s, shot, p, onZoom }: {
       take={picked ? <span className="font-mono">{baseName(picked.key)}</span> : s.reused ? <span>reuses {s.reused}</span> : null}
       changed={!!picked}
       status={statusOf(view, edits, ['image'], [s.id, shot.id], se.verdict)}
-      retake={{ kind: 'image', target: s.id, prompt: se.still_prompt || s.written || s.prompt, route: s.route }}
+      retake={{ kind: 'image', target: s.id, prompt: se.still_prompt || s.written || s.prompt, own: s.written || s.prompt, route: s.route }}
       others={() => (
         <div className="space-y-3">
           {aside.length > 0 && (

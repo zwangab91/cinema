@@ -4,7 +4,9 @@
                                                      when no STUDIO_PASSWORD is set
     python -m studio.webapp --demo --edit            the site over an in-memory bucket holding a small made-up film
     python -m studio.webapp notes films/tianmu[@N]   the notes, verdicts, proposed prompts and frame marks the site
-                                                     saved in a version (or its open draft: --draft)
+                                                     saved in a version (or its open draft: --draft); --json prints
+                                                     the site's record itself (site/edits.json), for
+                                                     python -m studio.review from-site
     python -m studio.webapp notes ... --studio https://<site>   read them through a deployed site with
                                                      STUDIO_READ_TOKEN, when this machine has no bucket token
     python -m studio.webapp --edit --work DIR        ... and run the asks and picks from the site's Runs page here
@@ -80,6 +82,8 @@ def print_notes(view_edits: dict, shots: list[dict] | None, fps: int, out=print)
 
 def notes(a) -> int:
     area, film, version = S.parse_ref(a.ref)
+    # with --json, stdout holds only the record; the lines meant for a person go to stderr
+    say = (lambda text: print(text, file=sys.stderr)) if getattr(a, "json", False) else print
     if a.studio:
         token = os.environ.get("STUDIO_READ_TOKEN") or ""
         q = f"?version={version}" if version else ""
@@ -88,31 +92,37 @@ def notes(a) -> int:
         with urllib.request.urlopen(req, timeout=60) as r:
             view = json.loads(r.read().decode("utf-8"))
         if a.draft and not view.get("draft"):
-            print("(no open draft)")
-        print(f"{area}/{film} " + (f"version {view['version']}" if not view.get("draft") else
-                                   f"draft on version {view['draft']['base']}"))
-        print_notes(view.get("edits") or {}, view.get("shots"), int(view.get("fps") or 24))
-        return 0
+            say("(no open draft)")
+        say(f"{area}/{film} " + (f"version {view['version']}" if not view.get("draft") else
+                                 f"draft on version {view['draft']['base']}"))
+        return _show_notes(a, view.get("edits") or {}, view.get("shots"), int(view.get("fps") or 24))
     st = S.open_store()
     desk = Desk(st)
     if a.draft:
         d, _ = desk.draft_of(area, film)
         if d is None:
-            print("(no open draft)")
+            say("(no open draft)")
             return 0
         rec = st.record(area, film, d.get("from") or d.get("base"))
-        print(f"{area}/{film} draft on version {d.get('base')}" + (f", from version {d['from']}" if d.get("from")
-                                                                    else "") + f": {d.get('what')}")
+        say(f"{area}/{film} draft on version {d.get('base')}" + (f", from version {d['from']}" if d.get("from")
+                                                                  else "") + f": {d.get('what')}")
         view = F.build(rec, None, d.get("edits"))
     else:
         rec = st.record(area, film, version)
         if rec is None:
             print(f"{S.ref_text(area, film, version)}: no such version", file=sys.stderr)
             return 1
-        print(f"{area}/{film} version {rec['version']}: {rec.get('what')}" +
-              (f"  «{rec['label']}»" if rec.get("label") else ""))
+        say(f"{area}/{film} version {rec['version']}: {rec.get('what')}" +
+            (f"  «{rec['label']}»" if rec.get("label") else ""))
         view = F.build(rec)
-    print_notes(view["edits"], view["shots"], view["fps"])
+    return _show_notes(a, view["edits"], view["shots"], view["fps"])
+
+
+def _show_notes(a, edits, shots, fps) -> int:
+    if getattr(a, "json", False):
+        print(json.dumps(edits or {}, ensure_ascii=False, indent=1))
+    else:
+        print_notes(edits, shots, fps)
     return 0
 
 
@@ -126,6 +136,8 @@ def main(argv=None) -> int:
         ap.add_argument("ref", help="films/<id>[@N] or experiments/<id>[@N]")
         ap.add_argument("--draft", action="store_true", help="the open draft's notes instead of a version's")
         ap.add_argument("--studio", help="read through this deployed site (with $STUDIO_READ_TOKEN)")
+        ap.add_argument("--json", action="store_true",
+                        help="print the site's record (site/edits.json) as JSON, for python -m studio.review from-site")
         return notes(ap.parse_args(argv[1:]))
     ap = argparse.ArgumentParser(prog="python -m studio.webapp", description="The studio site on this machine.")
     ap.add_argument("--edit", action="store_true", help="allow saves with no STUDIO_PASSWORD set (this machine only)")

@@ -1,7 +1,9 @@
 // Queue (the render queue): the draft's retake requests (each with the page's estimate) and the other takes chosen
 // (with levels and shots tagged with a sheet), the total, a spending limit, and how to run them: Dry run / Run on a
 // local studio started with a work folder (python -m studio.webapp --edit --work DIR) or, on the hosted site, on the
-// studio's Cloud Run job (docs/CLOUD_RUN.md; Stop ends it), else the command to run on a machine with the studio.
+// studio's Cloud Run job (docs/CLOUD_RUN.md; Stop ends it). Where nothing runs them (view.runs.runner null) there is
+// no Run button: the page says runs happen in a studio on your own computer, gives the command to copy, and says in
+// one line how to turn runs on here.
 // While a run is going its state and the end of its log are read every 5 seconds (every 10 on Cloud Run).
 import { Check, ClipboardCopy, ExternalLink, LoaderCircle, Play, Square, Terminal, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -43,7 +45,9 @@ export function Queue(p: StageProps) {
   const base = remote || view.runs?.command || `python -m studio.webapp apply ${view.area}/${view.film} --draft --work <folder>`;
   // the asks and picks still in the draft: the runner reads them only with --draft
   const withDraft = view.draft && !/--draft\b/.test(base) ? base.replace(/^(python -m studio\.webapp apply \S+)/, '$1 --draft') : base;
-  const command = withBudget(withDraft, budgetNum);
+  // the limit the field suggests (its placeholder) stands in the command until one is typed, so the two agree
+  const suggested = total ? Math.ceil(total * 1.25 * 100) / 100 : null;
+  const command = withBudget(withDraft, budgetNum ?? suggested);
 
   useEffect(() => {
     if (nPicks && takes.state === 'idle') takes.load();
@@ -175,7 +179,7 @@ export function Queue(p: StageProps) {
             <label className="text-[12px]">
               <span className="mb-1 block font-semibold">Spend at most (USD)</span>
               <input type="number" min={0} max={cloud ? maxBudget : undefined} step={0.5} value={budget} onChange={(e) => setBudget(e.target.value)}
-                placeholder={total ? (Math.ceil(total * 1.25 * 100) / 100).toFixed(2) : '5.00'}
+                placeholder={suggested != null ? suggested.toFixed(2) : '5.00'}
                 className="w-28 rounded-md border border-hairline px-2.5 py-1.5 font-mono text-[13px] outline-none focus:border-ink-muted" />
             </label>
             {(local || cloud) && editable && (
@@ -209,7 +213,7 @@ export function Queue(p: StageProps) {
               A dry run shows what would be sent and what it costs, and spends nothing.
             </p>
           )}
-          {!local && !cloud && <Command command={command} remote={!!remote} />}
+          {!local && !cloud && <Command command={command} none={view.runs?.runner === null || !!remote} hosted={!!view.runs?.hosted} />}
           {err && <p className="flex items-center gap-1.5 text-[12px] text-cinnabar"><TriangleAlert size={13} /> {err}</p>}
           {run && <RunPanel run={run} onOpen={reload} />}
         </section>
@@ -273,13 +277,16 @@ function withBudget(cmd: string, budget: number | null): string {
   return /--budget\s+\S+/.test(cmd) ? cmd.replace(/--budget\s+\S+/, `--budget ${b}`) : `${cmd} --budget ${b}`;
 }
 
-function Command({ command, remote }: { command: string; remote: boolean }) {
+/** The command that runs the asks on a computer with the studio. none: nothing runs them on this site, so it says where
+ *  runs happen and, in one line, how to turn them on here (hosted: the Cloud Run job; a local studio: a work folder). */
+function Command({ command, none, hosted }: { command: string; none: boolean; hosted: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="space-y-1.5">
       <p className="text-[12px] text-ink-muted">
-        {remote ? 'This studio does not run jobs (runs need a local studio with a work folder). ' : 'Runs are made on a local studio. '}
-        Run this in the repository on a machine with the model keys:
+        {none
+          ? 'Runs happen in a studio on your own computer: copy this command and run it there, in the repository, with the model keys.'
+          : 'Run this in the repository on a computer with the studio and the model keys:'}
       </p>
       <div className="flex items-start gap-2 rounded-md border border-hairline bg-[#141414] p-2.5">
         <Terminal size={14} className="mt-0.5 shrink-0 text-white/60" />
@@ -295,6 +302,13 @@ function Command({ command, remote }: { command: string; remote: boolean }) {
       </div>
       {!/--yes\b/.test(command) && (
         <p className="text-[11px] text-ink-faint">Without --yes it is a dry run: it prints the requests, routes and estimates and spends nothing. Add --yes to run them.</p>
+      )}
+      {none && (
+        <p className="text-[11px] text-ink-faint">
+          {hosted
+            ? <>To run from this site instead, set up the studio's Cloud Run job: <code className="font-code">scripts/setup_cloud_run.sh</code> (docs/CLOUD_RUN.md).</>
+            : <>To run from this page instead, start the studio with a work folder: <code className="font-code">python -m studio.webapp --edit --work DIR</code>.</>}
+        </p>
       )}
     </div>
   );

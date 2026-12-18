@@ -204,6 +204,20 @@ round 7 the owner raised no further lip-sync note, and wrote "The overall qualit
 
 ## Method for a new film
 
+**As studio commands (round 13, 18 Dec; built and tested offline, not yet used on a film).** The steps below are
+what Tianmu did by hand. `studio/lipsync.py` makes them one stage of the studio:
+
+| Steps | Now |
+|---|---|
+| 4 (phrase timings into the Omni prompt) | `lipsync=dict(voice="own"\|"convert", phrases=…, target=…, voice_desc=…)` on the shot (in film.py or with `studio.fixes`). `python -m studio.lipsync phrases films/<slug> SHOT --write …` measures the phrases on the recorded line and keeps them. The plan then lets the shot take Omni without reference audio and asks it to say the line at those times |
+| 5 (two takes) | `production.json` `takes` for the shot's clip request; `python -m studio.produce run` (the take is held for review like any speaking clip) |
+| 6 (choose the voice) | `python -m studio.lipsync line films/<slug> SHOT --voice own\|convert …`: cuts the line from the accepted take, cleans it, holds the gaps 30 dB down, levels it ("own") or converts it to the target voice ("convert", booked in the ledger), writes `voice/parts/<line>.wav` (the old one kept) and `voice/lipsync.json` |
+| 7, 11 (score) | `python -m studio.lipsync score films/<slug> SHOT` (`eval_utils.lipscore` and `lipcurve`; the take's own native lag) |
+| 8 (import with a receipt) | not needed: the take is the plan's own request, booked on Omni |
+| 9 (mend, then re-time) | `line` sets the shot's `vo_at` (in fixes.json) for the head, `clip_in` and the mend's 25/24; after a later mend, `python -m studio.lipsync remend films/<slug>` |
+
+Steps 1–3 and 10 stay yours. `python -m studio.lipsync --help` lists every option.
+
 1. **Mark the speaking shots when you write the shot list.** For each line, say whether a mouth is seen speaking it.
    Keep it to the few shots where the story needs it. Restage the rest as voice-over: lips closed, a breath, a blink.
 2. **Stage a speaking shot so the mouth can be read.** Use a close or medium shot with the face toward the camera and

@@ -21,8 +21,11 @@
 ## Before you start
 
 - **The repository.** The cinema repo, `studio/` package. Read `CLAUDE.md` (the records rule) and `docs/STORAGE.md`.
-- **The pipeline is still Tianmu-shaped.** Six changes are due before film #2; read their status and what breaks
-  without each in `reference/19-scaling-playbook.md`, "Before film #2".
+- **The pipeline is still partly Tianmu-shaped.** Of the six changes planned before film #2, round 13 built the
+  review loop, the film's fixes as data and the spend ledger; the lead is still the `LIBAI` fields and the
+  reference-audio prompt still says Mandarin. Status and what breaks without each: `reference/19-scaling-playbook.md`,
+  "Before film #2". The loop's commands are in `reference/14-pipeline-architecture.md`, "The retake loop as studio
+  commands".
 - **The environment.**
   - Set the work root and models: `export CINEMA_WORK=<work root> CINEMA_MODELS=<models>`.
   - Keys go in as proxy network secrets. Put placeholders only in `GEMINI_API_KEY` and `FAL_KEY`; never put a real
@@ -91,13 +94,17 @@
    AST instrument check (`case/10-voice-music-sound.md`).
 
    ```bash
-   python -m studio.produce run films/<slug> --only video --max-new-jobs 10
+   python -m studio.produce drive films/<slug> --only video --max-new-jobs 10 --gate 1
    ```
 
-   - Gate each clip as it lands: `python -m studio.qc films/<slug> --only <id>`, then identity, softness and
-     dropped frames, then the eye reviewer's verdict (`case/13-automated-eval.md`).
-   - When a clip fails, rewrite its whole prompt. After two failures, move the shot to Seedance.
-   - For speaking shots, follow `case/09-lipsync-and-dialogue.md`.
+   - Each clip is gated as it lands (`studio.review gate`: `studio.qc` on the part used; add `--look` to have a model
+     watch it against the shot's checks). Then identity, softness and dropped frames, then the eye reviewer's
+     verdict, recorded with `python -m studio.review verdict films/<slug> <SHOT> --round N --by <who> --verdict
+     use|trim|fix|retake …` (`case/13-automated-eval.md`). `python -m studio.review summary films/<slug> --round N`
+     lists what is left.
+   - When a clip fails, rewrite its whole prompt with `python -m studio.fixes shot films/<slug> <SHOT> --round N --by
+     <who> --note "…" --set video="…"`. After two failures, move the shot to Seedance.
+   - For speaking shots, put `lipsync=dict(...)` on the shot and use `studio.lipsync` (`case/09-lipsync-and-dialogue.md`).
 8. **Finish, mix and cut.** Mend, restore, grade, mix and cut (`case/11-edit-and-finishing.md`):
 
    ```bash
@@ -123,9 +130,18 @@
 10. **Owner.** Show the cut in the web app (`reference/16-review-web-app.md`). Treat each batch of notes as a sample of fault
     classes, fix the causes, and change only what the notes name (`case/12-review-loop.md`). The issue catalogue
     (`case/issues/INDEX.md`) lists every fault class the Tianmu owner found.
-11. **Record.** At the end of every stage and every round, write `notes/ROUNDS.md` and keep old copies of changed
-    files. Then save the work folder and the review record, verify both, and report the version numbers
-    (`reference/15-storage-and-records.md`, "Method"):
+11. **Record.** At the end of every stage and every round, write the round's head (`python -m studio.rounds start
+    films/<slug> --round N`, then the owner's words and decisions in `notes/rounds/rN.md`) and keep old copies of
+    changed files. Then one command makes `notes/ROUNDS.md` again, scans for secrets, saves the work folder and the
+    review record and verifies both (rehearse it first with `--rehearse`):
+
+    ```bash
+    python -m studio.rounds save films/<slug> --round N --ref films/<slug> --review-folder <review folder> \
+        --review-ref experiments/<slug>_review --what "Round N: <what changed>" --transcript <session>.jsonl
+    python -m studio.ledger show films/<slug>      # the round's spend, for the report
+    ```
+
+    Report the two version numbers it prints. By hand, the same is (`reference/15-storage-and-records.md`, "Method"):
 
     ```bash
     python -m studio.store save films/<slug> --keep-renders --what "Round N: <what changed>" --note "<the owner's words>"

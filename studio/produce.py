@@ -7,9 +7,10 @@
     python -m studio.produce prepare films/tianmu         # write the open requests to journal/requests.json
     python -m studio.produce run films/tianmu --only video:A05 [--max-new-jobs N] [--handoff]
     python -m studio.produce resume films/tianmu --job ATTEMPT
-    python -m studio.produce import films/tianmu --job ATTEMPT --file FILE [--receipt FILE]
+    python -m studio.produce import films/tianmu --job ATTEMPT --file FILE [--receipt FILE] [--route NAME] [--charged AMOUNT]
     python -m studio.produce reconcile films/tianmu --job ATTEMPT [--ticket FILE | --failed] [--charged AMOUNT]
     python -m studio.produce install films/tianmu --job ATTEMPT
+    python -m studio.produce drive films/tianmu --only video [--max-new-jobs N] [--every 20] [--rounds 200] [--gate N] [--look]
 
 plan needs nothing but the film script. Nothing is sent to a provider before the film's maker has said so in the
 work folder's production.json, a price is known for the route and its unit has a budget; then ``run`` starts one
@@ -20,9 +21,18 @@ reconcile puts on record what the provider's own pages show of an attempt: its j
 is asked after from then on), that it failed or was never started (--failed), and what it was charged (--charged,
 alone or with either; also for an attempt that has its result, and for a second sending listed under
 sent_from_two_machines). import takes a file for any attempt that was started, one settled as failed included.
+import --route names the route that really made the take, where that is not the attempt's (an Omni take imported
+over a Seedance attempt): the attempt's money is booked on that route, in its unit, at --charged (or the receipt's
+amount) or else at that route's price for the take, and the attempt says which route made it. Imported again with
+the same file, only the booking changes. --charged is what the provider's own record shows, as for reconcile.
+The whole film's spending, its other paid calls and its provider bills: python -m studio.ledger.
 
 --only takes request ids (video:A05), a line's or cue's takes (speech:u05, music:M3) or a whole job (image, video,
 speech, music). --handoff writes the request out for a connected tool or a person instead of sending it.
+
+drive repeats run (every --every seconds, at most --rounds times) until no chosen row is running, ready, missing or
+blocked without an error, locking the journal for each run only; with --gate N it gates each clip a run puts in
+place into review round N (python -m studio.review). It ends with 0 when nothing is open and no row has an error.
 
 One request that cannot be moved on does not stop a run: what went wrong is in its row, under "error", and the
 others go on. The command ends with 0 when no row has an error, with 1 when one has, with 2 when it was refused or
@@ -44,7 +54,7 @@ from .journal import (RECEIPT_FIELDS, Journal, Unusable, Unwritable, atomic_json
                       second_hint, settle_hint)
 from .plan import MAX_TAKE, Plan, prompt_as_sent, request_from
 from .providers import Adapters, Failed, NotSent, Rejected, Response, scrub
-from .routes import CAPABILITIES, FilmError, Route, describe
+from .routes import CAPABILITIES, FilmError, Route, describe, resolve
 
 
 class Engine:
@@ -552,11 +562,26 @@ class Engine:
         return {"request_id": request.id, "route": route.name, "state": "waiting_for_asset",
                 "attempt_id": job["id"], "handoff": str(target)}
 
-    def import_asset(self, job_id: str, source, metadata=None) -> dict:
-        """Take a file that a connected tool or a person made for an exported request."""
+    def import_asset(self, job_id: str, source, metadata=None, *, route: str | None = None, charged=None) -> dict:
+        """Take a file that a connected tool or a person made for an exported request.
+
+        route: the take was made by another route than the attempt's (an Omni take imported over a Seedance
+        attempt). The attempt's money is booked on that route, in its unit, at what it was charged (``charged``,
+        or the receipt's amount, which is then that route's) or else at that route's price for the take; the
+        attempt's record says which route made it (journal.Journal.book_on). Imported again (the same file) with
+        route, only the booking changes. charged: what the provider's own record shows the take was charged,
+        as reconcile --charged."""
         job = self.journal.jobs.get(job_id)
         if not job:
             raise FilmError(f"no attempt {job_id!r}: a file is imported for a request that was exported (run --handoff)")
+        maker = None
+        if route is not None:
+            capability = job["request"]["id"].split(":", 1)[0]
+            maker = self.plan.routes.get(route) or resolve(route, capability)
+            if maker.capability != capability:
+                raise FilmError(f"{route} makes {maker.capability}, not {capability}")
+            if maker.name == job["request"]["route"] and not job.get("made_by"):
+                maker = None    # the route the attempt asked: booked as it is
         if job["state"] == "rejected":
             raise FilmError(f"{job['request']['id']}: this attempt was refused before anything was started, so there "
                             "is no file of it to take; `run` sends the request again")
@@ -571,6 +596,10 @@ class Engine:
             planning.number(metadata["amount"], "the receipt's amount")
         elif metadata.get("confirmed"):
             raise FilmError("a confirmed charge needs the amount that was charged")
+        if charged is not None:
+            planning.number(charged, "the charged amount")
+            if metadata.get("amount") not in (None, charged):
+                raise FilmError("give the charge once: the receipt's amount and --charged differ")
         for key in ("reported_model", "reported_revision", "source_job_id"):
             if metadata.get(key) is not None and (not isinstance(metadata[key], str) or not metadata[key].strip()):
                 raise FilmError(f"{key} must be text, or left out when the tool did not report it")
@@ -582,10 +611,23 @@ class Engine:
         source_job_id = metadata.get("source_job_id")
         if source_job_id and job.get("ticket") and job["ticket"].get("id") != source_job_id:
             raise FilmError("the receipt names another job than the one on record for this attempt")
+        amount, confirmed = metadata.get("amount"), metadata.get("confirmed", False)
+        if charged is not None:
+            amount, confirmed = charged, True
+        if maker is not None:   # the receipt's amount is the maker's, in its unit: it is booked there, not here
+            if amount is None and maker.estimate() is None:
+                raise FilmError(f"{maker.name}: no price is known for it; give what the take was charged "
+                                "(--charged AMOUNT, or the receipt's amount). Nothing was taken")
+            metadata = {k: v for k, v in metadata.items() if k not in ("amount", "confirmed")}
         self.journal.complete(job, Path(source), **metadata)
         if source_job_id and not job.get("ticket"):
             # on record only now that its file is: a file that was refused leaves nothing of its receipt behind
-            self.journal.note(job, ticket={"provider": job["request"]["route"].split(":")[0], "id": source_job_id})
+            made_on = (maker.name if maker else job["request"]["route"]).split(":")[0]
+            self.journal.note(job, ticket={"provider": made_on, "id": source_job_id})
+        if maker is not None:
+            self.journal.book_on(job, maker, amount, confirmed=bool(confirmed and amount is not None))
+        elif charged is not None:
+            self.journal.ledger.charged(job_id, charged)
         self._install(job)
         self.prepare()
         return self._report(job)
@@ -676,6 +718,78 @@ def summary(rows: list) -> dict:
     return counts
 
 
+OPEN = ("running", "ready", "missing", "blocked")    # what drive waits on, in a row without an error (drive.sh's list)
+
+
+def drive(film_path, only=None, *, max_new_jobs=1, every=20.0, rounds=200, gate=None, look=False, log_file=None,
+          sleep=None, say=None) -> dict:
+    """``run`` again and again until no chosen request is open (running, ready, missing or blocked, without an
+    error): what Tianmu's drive.sh did. The film is loaded again for each run, and the journal is locked for each run
+    only, so that other commands (a gate, a status) get in between; a run that finds it held waits for the next. With
+    gate=N, each clip a run puts in place is gated into review round N (studio.review: studio.qc, and with look a
+    model watching it, booked). Every run's line goes to the log (default <work>/notes/logs/drive-<time>.txt, kept with
+    the notes). -> the last run's report."""
+    import contextlib
+    import time
+    from . import review, work_dir
+    if gate is None and look:
+        raise FilmError("--look goes with --gate N: the model watches the clips gated into round N")
+    if type(rounds) is not int or rounds < 1 or every < 0:
+        raise FilmError("--rounds is a whole number from 1, --every a number of seconds")
+    sleep = sleep or time.sleep
+    film = load_film(film_path)
+    work = work_dir(film.SLUG)
+    log_path = Path(log_file) if log_file else \
+        work / "notes" / "logs" / f"drive-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.txt"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def line(text):
+        stamp = time.strftime("%H:%M:%S", time.gmtime())
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(f"{stamp} {text}\n")
+        (say or (lambda t: print(t, file=sys.stderr, flush=True)))(f"[drive] {text}")
+
+    def clip_mark(sid):
+        p = work / "clips" / f"{sid}.mp4"
+        return (p.stat().st_size, p.stat().st_mtime_ns) if p.is_file() else None
+
+    line(f"drive {film_path} --only {' '.join(only or []) or '(all)'} --max-new-jobs {max_new_jobs}"
+         + (f" --gate {gate}" + (" --look" if look else "") if gate is not None else ""))
+    seen = {p.stem: clip_mark(p.stem) for p in (work / "clips").glob("*.mp4")}    # clips there before: not new
+    out = {"film": None, "rounds": 0, "open": [], "errors": [], "gated": {}, "log": str(log_path)}
+    for k in range(1, rounds + 1):
+        film = load_film(film_path) if k > 1 else film
+        plan = planning.build(film)
+        out.update(film=plan.slug, rounds=k)
+        with contextlib.ExitStack() as held:
+            try:
+                held.enter_context(lock(plan.slug))
+            except FilmError:
+                line(f"round {k}: another command is working on the journal; waiting")
+                sleep(every)
+                continue
+            engine = Engine(plan)
+            rows = engine.run(only, max_new_jobs=max_new_jobs)
+            spent = engine.journal.ledger.totals()
+        open_rows = [r["request_id"] for r in rows if r["state"] in OPEN and not r.get("error")]
+        out.update(open=open_rows, errors=[{"request_id": r["request_id"], "error": r["error"]}
+                                           for r in rows if r.get("error")], summary=summary(rows), spent=spent)
+        line(f"round {k}: open {len(open_rows)}  {summary(rows)}  spent {spent}")
+        if gate is not None:
+            shots = [r["request_id"].split(":", 1)[1] for r in rows if r["request_id"].startswith("video:")]
+            new = [sid for sid in shots if clip_mark(sid) is not None and clip_mark(sid) != seen.get(sid)]
+            if new:
+                for sid, rec in review.gate(film, work, gate, new, with_look=look, log=line).items():
+                    seen[sid] = clip_mark(sid)
+                    out["gated"][sid] = rec["result"]
+        if not open_rows:
+            break
+        if k < rounds:
+            sleep(every)
+    line(f"drive done after {out['rounds']} runs: open {len(out['open'])}, errors {len(out['errors'])}")
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m studio.produce", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
@@ -706,11 +820,34 @@ def main(argv=None) -> int:
         if name == "import":
             cmd.add_argument("--file", type=Path, required=True)
             cmd.add_argument("--receipt", type=Path)
+            cmd.add_argument("--route", help="the route that made the take, if not the attempt's: its money is booked there")
+            cmd.add_argument("--charged", type=float, help="what the provider's record shows the take was charged")
         if name == "reconcile":
             cmd.add_argument("--ticket", type=Path, help="the provider's job, as JSON: it is asked after from now on")
             cmd.add_argument("--failed", action="store_true", help="the provider's record shows it failed, or no such job")
             cmd.add_argument("--charged", type=float, help="what the provider's record shows was charged, in the route's unit")
+    cmd = sub.add_parser("drive", help="run again and again until no chosen request is open; gate each new clip")
+    cmd.add_argument("film")
+    cmd.add_argument("--only", nargs="*", help="request ids, a line's or cue's takes, or a whole job")
+    cmd.add_argument("--max-new-jobs", type=int, default=1, help="new requests each run may start")
+    cmd.add_argument("--every", type=float, default=20.0, help="seconds between runs")
+    cmd.add_argument("--rounds", type=int, default=200, help="at most this many runs")
+    cmd.add_argument("--gate", type=int, metavar="N", help="gate each clip a run puts in place into review round N")
+    cmd.add_argument("--look", action="store_true", help="with --gate: a model watches each clip too (paid, booked)")
+    cmd.add_argument("--log", type=Path, help="the drive's log (default: <work>/notes/logs/drive-<time>.txt)")
     a = ap.parse_args(argv)
+    if a.command == "drive":    # a block of its own: drive locks the journal for each run only
+        try:
+            out = drive(a.film, a.only, max_new_jobs=a.max_new_jobs, every=a.every, rounds=a.rounds, gate=a.gate,
+                        look=a.look, log_file=a.log)
+        except Unwritable:
+            print(scrub(traceback.format_exc()), file=sys.stderr)
+            return 3
+        except (FilmError, OSError, ValueError) as e:
+            print(scrub(f"studio.produce: {e}"), file=sys.stderr)
+            return 2
+        print(json.dumps(out, ensure_ascii=False, indent=1, allow_nan=False))
+        return 0 if not out["open"] and not out["errors"] else 1
     troubled = []
     try:
         if a.command == "routes":
@@ -751,7 +888,8 @@ def main(argv=None) -> int:
                     elif a.command == "resume":
                         out = engine.resume(a.job)
                     elif a.command == "import":
-                        out = engine.import_asset(a.job, a.file, json.loads(a.receipt.read_text()) if a.receipt else None)
+                        out = engine.import_asset(a.job, a.file, json.loads(a.receipt.read_text()) if a.receipt else None,
+                                                  route=a.route, charged=a.charged)
                     elif a.command == "reconcile":
                         ticket = json.loads(a.ticket.read_text()) if a.ticket else None
                         if a.ticket and not isinstance(ticket, dict):

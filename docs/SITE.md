@@ -52,6 +52,10 @@ place in Google Cloud is always in view.
     in the film and its line; a click goes to it, a double-click opens it. The strip's header steps through the shots to
     fix (or waiting on a retake), those with a new take to judge, or those with notes. Beside the picture (under the strip
     on a screen narrower than 1280 px) is the shot on screen: its name (which opens the shot), its line, verdict and note.
+    Marking a shot **Retake** there offers, in one line under the verdict, to queue a new take of its clip with the
+    shot's note as the ask's note (on the clip's route, or the cheapest one that can run, with its price); nothing is
+    sent until the Queue is run. **Fix** stays a mark and a note: `python -m studio.review from-site` turns the
+    verdicts and notes into a review round's records.
     **Compare** puts a second picture beside it, or under a wipe: another render of this version or the same render of
     another version. A version with no render yet plays as its **animatic** instead, without a switch: each shot's key
     frame held for the shot's length with the dialogue, the music and the titles. The sound stems (voice, music,
@@ -323,8 +327,12 @@ and at most $50 (`cloudrun.MAX_BUDGET_USD`; none given: $5), one run of a film a
 shape as a local run, plus `cloud: true`, `execution`, `url` (its page in the Cloud console), `phase` (queued,
 running, succeeded, failed, cancelled), `cancelled` and `message`; the log goes only to editors, and the Queue reads
 it every 10 seconds while the run goes (Cloud Logging's reads are a quota the project shares). The film view's
-`runs.cloud` says whether the person may run there. Before that line is in `studio/store.json`, the hosted site
-answers 501 with the command, as before. `dependents: true` (on either) adds `--dependents`.
+`runs.cloud` says whether the person may run there, and `runs.runner` where runs are made at all, whoever asks:
+`local` (a local site started with `--work`), `cloud` (the hosted site with Cloud Run set up) or `null` (neither);
+`runs.hosted` is true on Vercel. Before that line is in `studio/store.json`, the hosted site answers 501 with the
+command, as before, and with `runner` null the Queue shows no Run button: it says that runs happen in a studio on
+your own computer, with the command to copy and one line on turning runs on (on Vercel, `docs/CLOUD_RUN.md`; here,
+`--work`). `dependents: true` (on either) adds `--dependents`.
 
 ## Run it here
 
@@ -387,8 +395,8 @@ Production deploys from `main`, so these steps start once this work is merged th
 4. **Redeploy** (Deployments → … → Redeploy) so the variables apply, and open the production address.
 
 5. **Optional: run retakes from the site.** Follow `docs/CLOUD_RUN.md` (one setup script in Cloud Shell, the two
-   provider keys pasted when it asks, and one line added to `studio/store.json`). Until then the Queue shows the
-   command to run on a machine with the studio.
+   provider keys pasted when it asks, and one line added to `studio/store.json`). Until then the Queue has no Run
+   button: it shows the command to run in a studio on your own computer.
 
 If the project or team name differs, pass it to `setup_site.sh` (`VERCEL_TEAM`, `VERCEL_PROJECT`, `STUDIO_ORIGIN`).
 The site's error then names what to fix. For example, "Google's token exchange refused this identity: HTTP 400:

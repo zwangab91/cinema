@@ -244,7 +244,9 @@ function StyleCard({ s }: { s: StyleBlock }) {
     <div className="rounded-lg border border-hairline bg-surface p-3">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-[13px] font-semibold">{s.label}</span>
-        <span className="font-mono text-[11px] text-ink-faint">{s.source === 'code' ? `studio/stills.py ${s.id}` : s.source === 'film' ? `film.py ${s.id}` : s.id}</span>
+        <span className="font-mono text-[11px] text-ink-faint">
+          {s.source === 'code' ? `studio/stills.py ${s.id}` : s.source === 'film' ? `film.py ${s.id}` : s.id}{s.fixed ? ' · set in fixes.json' : ''}
+        </span>
       </div>
       {s.use && <p className={cx('mb-1 text-[12px]', unsent(s) ? 'text-ink-faint' : 'text-leaf')}>{s.use}</p>}
       <Prompt label="As written" text={s.text} clamp={2} />
