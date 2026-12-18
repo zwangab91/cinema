@@ -2,12 +2,14 @@
 import json
 import os
 import tempfile
+import threading
+import time
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio import ledger, restore
+from studio import journal, ledger, restore
 from studio.providers import Failed, Rejected
 from studio.routes import FilmError
 from tests.test_mend import pan, write
@@ -119,6 +121,78 @@ class Restore(unittest.TestCase):
         [booked] = ledger.read(self.work)      # it may still be charged: open, for fal's bill to settle
         self.assertEqual((booked["state"], booked["receipt"], booked["amount"]), ("reserved", "req-1", 0.02))
         self.assertIn("LOST", booked["error"])
+
+    def hold(self, release):
+        """Another run holds the film's journal until `release` is set (an Event) or a float of seconds passes."""
+        taken = threading.Event()
+
+        def run():
+            with journal.lock_at(self.work):
+                taken.set()
+                release.wait() if isinstance(release, threading.Event) else time.sleep(release)
+        holder = threading.Thread(target=run)
+        holder.start()
+        taken.wait(5)
+        return holder
+
+    def test_runs_side_by_side_take_turns_on_the_ledger(self):
+        # round 8 (Tianmu): four runs on different shots started together; one booked while another wrote, and was
+        # refused at once ("another command is working on this film's journal") - now it waits its turn
+        holder = self.hold(0.3)
+        started = time.monotonic()
+        done = restore.run(self.film, fal=FakeFal(), log=lambda *a: None)
+        holder.join()
+        self.assertGreaterEqual(time.monotonic() - started, 0.25)
+        self.assertEqual(list(done), ["A01"])
+        [booked] = ledger.read(self.work)
+        self.assertEqual((booked["state"], booked["receipt"]), ("done", "req-1"))
+
+    def test_a_ledger_busy_too_long_is_still_refused_before_anything_is_sent(self):
+        release = threading.Event()
+        holder = self.hold(release)
+        fal = FakeFal()
+        try:
+            with mock.patch.object(ledger, "WAIT", 0.1), self.assertRaises(FilmError):
+                restore.run(self.film, fal=fal, log=lambda *a: None)
+        finally:
+            release.set()
+            holder.join()
+        self.assertEqual(fal.sent, [])
+        self.assertFalse(ledger.path_of(self.work).exists())
+
+    def test_a_paid_clip_is_kept_when_the_ledger_stays_busy(self):
+        # once fal has the job it will charge for it: a ledger kept busy past WAIT must not lose the clip
+        release, lines = threading.Event(), []
+        holders = []
+
+        class Busy(FakeFal):
+            def ticket(inner, response):        # another run takes the journal just as fal names the job
+                holders.append(self.hold(release))
+                return super().ticket(response)
+        try:
+            with mock.patch.object(ledger, "WAIT", 0.1):
+                done = restore.run(self.film, fal=Busy(), log=lines.append)
+        finally:
+            release.set()
+            for h in holders:
+                h.join()
+        self.assertEqual(list(done), ["A01"])
+        self.assertTrue((self.work / "clips" / "restored.json").exists())
+        [booked] = ledger.read(self.work)       # open, with no request id: fal's bill settles it
+        self.assertEqual(booked["state"], "reserved")
+        self.assertNotIn("receipt", booked)
+        self.assertTrue(any("req-1" in line for line in lines))
+        self.assertTrue(any("did not take fal's request id" in line for line in lines))
+        self.assertTrue(any("still open" in line and "reconcile" in line for line in lines))
+
+    def test_a_command_is_still_refused_at_once(self):
+        holder = self.hold(0.5)
+        started = time.monotonic()
+        with self.assertRaises(FilmError):
+            with journal.lock_at(self.work):
+                pass
+        self.assertLess(time.monotonic() - started, 0.2)
+        holder.join()
 
     def test_dry_run_sends_nothing(self):
         done = restore.run(self.film, dry_run=True, log=lambda *a: None)

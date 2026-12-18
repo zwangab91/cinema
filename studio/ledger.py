@@ -54,7 +54,8 @@ A booking in services.json:
      "confirmed": false, "what": "P07: the gate watches the clip", "request": "video:P07" (the asset it is for),
      "receipt": "<provider's request id>", "at": "...", "by": "studio.review"}
 
-services.json is a journal file: one writer at a time (journal.lock_at), written whole or not at all, and merged,
+services.json is a journal file: one writer at a time (journal.lock_at; a booking waits up to WAIT seconds for its
+turn, so runs side by side do not refuse each other), written whole or not at all, and merged,
 not overwritten, when a version is loaded (``merge``: records are kept by id; a settled record wins over a reserved
 one, a confirmed amount over an estimate).
 
@@ -82,6 +83,10 @@ from .routes import USD_UNITS, FilmError, catalog, digest
 NAME = "services.json"
 KINDS = ("review", "finish", "voice", "trial", "lipsync", "other")
 STATES = ("reserved", "done", "failed")
+# How long a booking, a note on it or its settling waits for the journal while another run writes it. Each holds the
+# journal for a moment, so runs side by side (studio.restore on different shots) take turns; a whole command that
+# holds the journal longer is still waited for only this long, then refused.
+WAIT = 30.0
 RESTORED = "clips/restored.json"
 PROVIDERS = ("fal", "gemini")
 OPEN = ("reserved", "submitted", "generated_review_pending")    # set aside, and not yet settled
@@ -138,7 +143,7 @@ def book(work, *, kind: str, route: str, unit: str, amount: float, what: str, re
     """Set an amount aside for a paid call before it is sent. Returns the record (its id settles it)."""
     rec = _new(kind=kind, route=route, unit=unit, amount=amount, what=what, request=request, estimate=estimate, by=by,
                **more)
-    with (nullcontext() if locked else lock_at(work)):
+    with (nullcontext() if locked else lock_at(work, wait=WAIT)):
         rows = read(work)
         rows.append(rec)
         atomic_json(path_of(work), rows)
@@ -152,7 +157,7 @@ def settle(work, rec_id: str, *, state: str = "done", amount: float | None = Non
         raise FilmError(f"state must be one of {', '.join(STATES)}")
     if confirmed and amount is None:
         raise FilmError("a confirmed charge needs the amount that was charged")
-    with (nullcontext() if locked else lock_at(work)):
+    with (nullcontext() if locked else lock_at(work, wait=WAIT)):
         rows = read(work)
         rec = next((r for r in rows if r["id"] == rec_id), None)
         if rec is None:
@@ -173,7 +178,7 @@ def settle(work, rec_id: str, *, state: str = "done", amount: float | None = Non
 def note(work, rec_id: str, *, locked: bool = False, **fields) -> dict:
     """Write something down on a booking without settling it: the provider's request id as soon as it is known,
     or why a call ended without an answer (it may still be charged, so it stays open)."""
-    with (nullcontext() if locked else lock_at(work)):
+    with (nullcontext() if locked else lock_at(work, wait=WAIT)):
         rows = read(work)
         rec = next((r for r in rows if r["id"] == rec_id), None)
         if rec is None:

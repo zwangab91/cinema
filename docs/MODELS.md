@@ -424,8 +424,12 @@ and a figure that was withdrawn because the attempt went on stays withdrawn.
 that makes no request of the plan (a detail restore, a model watching a clip for review, a voice conversion, a trial)
 is booked in `journal/services.json` before it is sent and settled after it, under its own route and unit: done,
 failed (with what it was charged), or left open with the provider's request id when no clear answer came.
-`studio.restore`, `studio.review gate --look` and `studio.lipsync line --voice convert` book their calls this way. A
-take made by another route and imported over a request (`produce import --route NAME [--charged AMOUNT]`) is booked
+`studio.restore`, `studio.review gate --look` and `studio.lipsync line --voice convert` book their calls this way.
+A booking, a note on it and its settling each hold the journal's lock only for a moment, so runs side by side (a
+restore of one shot beside a restore of another) take turns: each waits up to 30 seconds (`studio.ledger.WAIT`)
+while another command writes the journal; any other command is still refused at once. Once fal has a restore's job,
+a ledger kept busy past that leaves the booking open, to be settled by `reconcile`, and the paid clip is still taken.
+A take made by another route and imported over a request (`produce import --route NAME [--charged AMOUNT]`) is booked
 on the route that made it, with what it was first booked as kept beside it (`booked_from`). Then:
 
 ```

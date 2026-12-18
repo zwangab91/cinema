@@ -18,8 +18,10 @@ Every call is paid for, so each is booked in the film's journal (journal/service
 sent: kind "finish", route fal:topaz-upscale-video, at its price as an estimate. fal's request id goes on the booking
 as soon as fal names it. Then it is settled: done (the restored clip was taken); failed with what it was charged
 (the clip came back another length, and was not taken); failed with nothing owed (fal refused the request, or said
-its job failed). A call that ended with no answer stays open, with its request id, for fal's bill to settle
-(python -m studio.ledger reconcile). Clips restored before the calls were booked: python -m studio.ledger adopt.
+its job failed). Runs side by side take turns on the ledger (studio.ledger.WAIT); once fal has a job, a ledger kept
+busy past that leaves the booking open rather than losing the paid clip. A call that ended with no answer stays open,
+with its request id, for fal's bill to settle (python -m studio.ledger reconcile). Clips restored before the calls
+were booked: python -m studio.ledger adopt.
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ import time
 from pathlib import Path
 
 from . import ledger, load_film, work_dir
+from .routes import FilmError
 
 ENDPOINT = "fal-ai/topaz/upscale/video"
 MODEL = "Starlight Precise 2.5"      # Topaz's diffusion restorer: the sharpest of those tried, steady frame to frame
@@ -106,9 +109,14 @@ def run(film, only=None, model=MODEL, dry_run=False, log=print, fal=None) -> dic
                               what=f"{sid}: detail restored ({model})", request=f"video:{sid}", by="studio.restore",
                               clip=sid, endpoint=ENDPOINT, model=model, seconds=round(before["seconds"], 3),
                               input_sha256=sha_before)
+        def named(request_id, booking=booking["id"]):
+            try:
+                ledger.note(wd, booking, receipt=request_id)
+            except FilmError as e:      # fal has the job and will charge for it: wait for the clip all the same
+                log(f"  the booking did not take fal's request id ({e}); it is the one above")
+
         try:
-            raw, job = _restore(fal, p, model, log,
-                                named=lambda request_id: ledger.note(wd, booking["id"], receipt=request_id))
+            raw, job = _restore(fal, p, model, log, named=named)
         except Exception as e:
             _unanswered(wd, booking["id"], e)
             raise
@@ -120,8 +128,8 @@ def run(film, only=None, model=MODEL, dry_run=False, log=print, fal=None) -> dic
             log(f"{sid}: came back with {after['frames']} frames at {after['fps']} (was {before['frames']} at "
                 f"{before['fps']}); not taken")
             # fal made it, so fal charged for it: what was set aside stands
-            ledger.settle(wd, booking["id"], state="failed", receipt=job["request_id"],
-                          error=f"came back with {after['frames']} frames at {after['fps']}; not taken")
+            _settle(wd, booking["id"], sid, log, state="failed", receipt=job["request_id"],
+                    error=f"came back with {after['frames']} frames at {after['fps']}; not taken")
             continue
         (clips / "old").mkdir(exist_ok=True)
         k = 1
@@ -143,10 +151,20 @@ def run(film, only=None, model=MODEL, dry_run=False, log=print, fal=None) -> dic
             tmp_notes = clips / ".restored.json.tmp"
             tmp_notes.write_text(json.dumps(done, indent=1) + "\n")
             tmp_notes.replace(clips / "restored.json")
-        ledger.settle(wd, booking["id"], state="done", receipt=job["request_id"],
-                      key=ledger.restore_key(sid, note["sha256"]), sha256=note["sha256"])
+        _settle(wd, booking["id"], sid, log, state="done", receipt=job["request_id"],
+                key=ledger.restore_key(sid, note["sha256"]), sha256=note["sha256"])
         log(f"{sid}: restored ({after['width']}x{after['height']}, {after['frames']} frames; was kept as {note['replaced']})")
     return restored
+
+
+def _settle(work, booking: str, sid: str, log, **how):
+    """Settle a call fal has answered. The clip is in hand (taken or not) and fal has charged for it, so a ledger
+    another run keeps busy past ledger.WAIT leaves the booking open, for reconcile to settle, rather than stopping the
+    run before the other shots."""
+    try:
+        ledger.settle(work, booking, **how)
+    except FilmError as e:
+        log(f"{sid}: its booking is still open ({e}); python -m studio.ledger reconcile settles it from fal's bill")
 
 
 def _unanswered(work, booking: str, error: Exception):

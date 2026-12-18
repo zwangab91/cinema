@@ -150,15 +150,22 @@ def inside(root: Path, relative: str) -> Path:
 
 
 @contextmanager
-def lock_at(work: Path):
-    """One command at a time writes the journal of the film in this work folder."""
+def lock_at(work: Path, wait: float = 0.0):
+    """One command at a time writes the journal of the film in this work folder. A command is refused at once while
+    another holds it; `wait` (seconds) lets a write that holds it only for a moment, such as a booking in the spend
+    ledger (studio.ledger), wait its turn instead."""
     root = Path(work) / FOLDER
     root.mkdir(parents=True, exist_ok=True)
     with open(root / ".lock", "w") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise FilmError("another command is working on this film's journal; try again when it is done") from None
+        until = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= until:
+                    raise FilmError("another command is working on this film's journal; try again when it is done") from None
+                time.sleep(0.05)
         yield
 
 

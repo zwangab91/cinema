@@ -810,8 +810,8 @@ The `S()` docstring still names prototype-era models ("SDXL-class", "MiniMax H3 
 ## Tests, and how to run them under the memory limit
 
 All tests are offline: providers, the bucket and Cloud Run go to stand-ins (`tests/gcs_fake.py` can fail with 503,
-drop, half-write, lose a reply and forget). A static count on 18 Dec 2026 (after round 13) gives 518 test methods in 26
-files; round 7's count was 373:
+drop, half-write, lose a reply and forget). A static count on 18 Dec 2026 (after round 13 and the restore round that followed) gives 522 test
+methods in 26 files; round 7's count was 373:
 
 | File | Tests | Covers |
 |---|---|---|
@@ -827,7 +827,7 @@ files; round 7's count was 373:
 | `test_fixes.py` | 9 | round 13: `fixes.json` apply and overlay; a pulled version loads from its records alone |
 | `test_qc.py`, `test_mix.py`, `test_grade.py` | 9, 9, 8 | qc faults; the music ride and piecewise mix; CDL arithmetic (same as `cdl.ts`) |
 | `test_docs.py` | 6 | round 13: the docs say what the code does (live routes, keys, the runner, storage counts) |
-| `test_timeline_black.py`, `test_restore.py`, `test_eval_tone_pitch.py` | 5, 5, 5 | black cards; restore takes back only the same shot and books its cost; the tone and pitch check |
+| `test_timeline_black.py`, `test_restore.py`, `test_eval_tone_pitch.py` | 5, 9, 5 | black cards; restore takes back only the same shot and books its cost, runs side by side take turns on the ledger, a paid clip is kept when the ledger stays busy; the tone and pitch check |
 | `test_store_rehearsal.py`, `test_hosted_cloud.py`, `test_eval_audit_defaults.py` | 4, 4, 4 | saves on the stand-in bucket; the run endpoint and `runs.runner`; the audit tools' defaults |
 | `test_mend.py`, `test_eval_onsets.py`, `test_eval_clip_in.py`, `test_fetch.py` | 3, 3, 3, 3 | 1 Hz gaps; onsets; `clip_in` in the eval tools; `fetch` names |
 | `test_clip_in.py`, `test_score_put.py` | 2, 1 | `clip_in`; a cue put in place |
