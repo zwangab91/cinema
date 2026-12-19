@@ -708,7 +708,8 @@ review; passing tests does not decide it.
   first and last frame interpolation is 3 to 10 seconds; a longer request with two pictures is refused). A longer
   shot starts on its first picture alone, as on the 720p route, unless all that runs past 10 seconds is under the
   shot's fade out: the clip is then asked for 10 seconds, ends where the fade starts, and the edit holds its last frame
-  under the fade (it reports the held frames). When the answer to the request already holds the clip (Google's guide shows it does, for a
+  under the fade (it reports the held frames). The request's ask says how long that hold is (`held`), and the journal
+  takes a clip that much shorter than the cut as covering its place. When the answer to the request already holds the clip (Google's guide shows it does, for a
   request that waits), the clip is taken from it; the reference code always asks after the interaction instead.
 - **An answer that cannot be read is kept** (`journal/answers/`) and read again later; the reference code drops it.
 - **Parts a picture model marks as its thinking are not results**, as in Google's guide; the reference code takes

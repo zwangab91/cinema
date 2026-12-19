@@ -833,16 +833,19 @@ class Journal:
         self.hashes.save()
 
     # ---- what the work folder holds
-    def _fit(self, request: AssetRequest, media: dict, *, local: bool, needed=None) -> str | None:
-        """Why a take does not cover its place in the cut, or None."""
+    def _fit(self, request: AssetRequest, media: dict, *, local: bool, needed=None, held=None) -> str | None:
+        """Why a take does not cover its place in the cut, or None. A clip may end `held` seconds early where the plan
+        asked it to end on its last key frame under the shot's fade out: the edit holds that frame there."""
         needed = request.ask.get("needed") if needed is None else needed
+        held = request.ask.get("held", 0) if held is None else held
         if needed is None or "duration" not in media:
             return None
         have = media["duration"]
         if request.capability == "video":
             frame = 1.5 / self.plan.film.FPS
-            if have + frame < needed:
-                return f"the clip runs {have:.2f} s; the cut needs {needed:.2f} s"
+            if have + frame < needed - held:
+                under = f" ({held:g} s of it under the fade out)" if held else ""
+                return f"the clip runs {have:.2f} s; the cut needs {needed - held:.2f} s{under}"
             if local and have > needed + frame:   # the 2.5D step paces its moves to the shot: render it to length
                 return f"the clip runs {have:.2f} s; it was made for another cut, which needs {needed:.2f} s"
         elif request.capability == "music" and have + 0.05 < needed:
@@ -858,7 +861,7 @@ class Journal:
         except FilmError as e:
             raise Unusable(f"{request.id}: {e}") from None
         now = next((r for r in self.plan.requests if r.id == request.id), request)   # the cut as it is today
-        problem = self._fit(request, media, local=False, needed=now.ask.get("needed"))
+        problem = self._fit(request, media, local=False, needed=now.ask.get("needed"), held=now.ask.get("held", 0))
         if problem:
             raise Unusable(f"{request.id}: {problem}; not accepted")
         return media

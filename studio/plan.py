@@ -657,6 +657,7 @@ def build(film) -> Plan:
             # a model that ends on a given picture only for short clips (Omni: 10 s) starts a longer one on its first,
             # unless all that runs past that is under the shot's fade out, where the edit holds the clip's last frame
             ends_within = spec.get("first_last_max_seconds", math.inf)
+            held = 0.0
             faded = (t.get("out_fade") or (None, 0.0))[1]
             if spec.get("frame") == "image_urls" or spec.get("audio_image_mode") == "reference":
                 mode, pictures = "reference", [first] + ([stills.sheet_of(shot)] if shot.get("libai") else [])
@@ -669,8 +670,9 @@ def build(film) -> Plan:
                 if needed > route.max_seconds:
                     errors.append(f"{rid}: {route.name} makes at most {route.max_seconds:g} seconds; the shot runs {needed:g}")
                 asked = min(route.max_seconds, max(route.min_seconds, asked))
-            if mode == "first_last":
-                asked = min(asked, ends_within)
+            if mode == "first_last" and asked > ends_within:
+                asked = ends_within
+                held = round(max(0.0, needed - asked), 4)   # under the fade out: the edit holds the last frame
         said = lip["said"] if lip else SPEAKING.format(shot["say"][1]) if spoken and not route.local else ""
 
         def wrap(text, said=said):
@@ -685,7 +687,8 @@ def build(film) -> Plan:
             settings["resolution"] = spec.get("args", {}).get("resolution", RESOLUTION)
         if lip:
             settings.update(speaks_itself=True, phrases=lip["phrases"], language=lip["language"])
-        add(VideoRequest, rid, route, prompt, refs, settings, {"seconds": asked, "needed": needed},
+        add(VideoRequest, rid, route, prompt, refs, settings,
+            {"seconds": asked, "needed": needed, **({"held": held} if not route.local and held else {})},
             wrap=wrap, seconds=asked, audio=bool(spoken) and not lip)
 
     unused = set(data["prices"]) - set(routes)

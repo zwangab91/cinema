@@ -404,6 +404,14 @@ class Planning(Studio):
             self.assertEqual(a05.settings["image_mode"], mode)
             if mode == "first_last":
                 self.assertEqual(a05.ask["seconds"], limit)        # asked no longer than the model can end on a picture
+                self.assertEqual(a05.ask["held"], round(needed - limit, 4))
+                from types import SimpleNamespace
+                fit = lambda seconds: Journal._fit(SimpleNamespace(plan=SimpleNamespace(film=self.film)), a05,  # noqa: E731
+                                                   {"duration": seconds}, local=False)
+                self.assertIsNone(fit(limit))                      # it ends where the fade starts: the cut can use it
+                self.assertIn("under the fade out", fit(limit - 0.5))
+            else:
+                self.assertNotIn("held", a05.ask)
 
     def refused(self, *needles, **selection):
         self.choose(**selection)
