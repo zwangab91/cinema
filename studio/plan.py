@@ -654,11 +654,13 @@ def build(film) -> Plan:
             settings["engine"] = {k: shot[k] for k in ENGINE}
         else:
             prompt = lip["base"] if lip else cli.video_prompt(film, shot)
-            # a model that ends on a given picture only for short clips (Omni: 10 s) starts a longer one on its first
+            # a model that ends on a given picture only for short clips (Omni: 10 s) starts a longer one on its first,
+            # unless all that runs past that is under the shot's fade out, where the edit holds the clip's last frame
             ends_within = spec.get("first_last_max_seconds", math.inf)
+            faded = (t.get("out_fade") or (None, 0.0))[1]
             if spec.get("frame") == "image_urls" or spec.get("audio_image_mode") == "reference":
                 mode, pictures = "reference", [first] + ([stills.sheet_of(shot)] if shot.get("libai") else [])
-            elif spec.get("frames") == "first_last" and last and needed <= ends_within:
+            elif spec.get("frames") == "first_last" and last and needed - faded <= ends_within:
                 mode, pictures = "first_last", [first, last]
             else:
                 mode, pictures = "start_frame", [first]

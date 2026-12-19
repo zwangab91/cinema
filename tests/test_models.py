@@ -393,6 +393,17 @@ class Planning(Studio):
         with mock.patch.dict(routes.catalog()[omni].transport, {"first_last_max_seconds": 5}):
             a02 = self.plan().request("video:A02")         # a longer clip than that starts on its first picture alone
         self.assertEqual((a02.settings["image_mode"], a02.references), ("start_frame", ("image:A02",)))
+        # ... unless all that runs past it is under the shot's fade out (A06 opening on white fades A05 out for 1 s):
+        # the clip then ends where the fade starts and the edit holds its last frame under the fade
+        next(s for s in self.film.SHOTS["act1"] if s["id"] == "A06")["trans"] = "white_in"
+        a05 = self.plan().request("video:A05")
+        needed = a05.ask["needed"]
+        for limit, mode in ((needed - 0.5, "first_last"), (needed - 1.5, "start_frame")):
+            with mock.patch.dict(routes.catalog()[omni].transport, {"first_last_max_seconds": limit}):
+                a05 = self.plan().request("video:A05")
+            self.assertEqual(a05.settings["image_mode"], mode)
+            if mode == "first_last":
+                self.assertEqual(a05.ask["seconds"], limit)        # asked no longer than the model can end on a picture
 
     def refused(self, *needles, **selection):
         self.choose(**selection)
