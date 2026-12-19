@@ -858,8 +858,9 @@ class Journal:
 
     def _retouched(self, request: AssetRequest, record: dict, sha: str) -> bool:
         """The file in place is the accepted correction of the recorded one: a still corrected with
-        studio.stills accept, or a clip given back the frame its provider dropped once a second (studio.mend), its
-        detail restored (studio.restore), or both, in that order."""
+        studio.stills accept, or a clip given back the frame its provider dropped once a second or retimed to an
+        even step (studio.mend), its detail restored (studio.restore), or both, in either order (each note names
+        the file it replaced by its SHA-256, so the chain is followed from the recorded file to the file in place)."""
         if request.capability == "image":
             from . import stills
             steps = [(stills.accepted(self.plan.film).get(request.name), "retouch", "studio.stills accept")]
@@ -869,16 +870,23 @@ class Journal:
                      (restore.notes(self.work).get(request.name), "restore", "studio.restore")]
         else:
             return False
-        chain, have = [], record["sha256"]
-        for note, step, tool in steps:
-            if note and note.get("replaced_sha256") == have and note.get("sha256"):
-                chain.append((note, step, tool))
-                have = note["sha256"]
+        chain, have, left = [], record["sha256"], [s for s in steps if s[0]]
+        while True:
+            nxt = next((s for s in left if s[0].get("replaced_sha256") == have and s[0].get("sha256")), None)
+            if nxt is None:
+                break
+            chain.append(nxt)
+            left.remove(nxt)
+            have = nxt[0]["sha256"]
         if not chain or have != sha:
             return False
         for note, step, tool in chain:
+            if step == "mend" and note.get("retimed"):
+                step = "retime"
             detail = {"retouch": note.get("retouch")} if step == "retouch" else \
                 {"gaps": len(note.get("gaps") or [])} if step == "mend" else \
+                {k: note["retimed"].get(k) for k in ("cadence", "phase", "source_steps", "double_steps", "step",
+                                                     "made_between")} if step == "retime" else \
                 {k: note.get(k) for k in ("endpoint", "model", "request_id", "price_usd")}
             record.setdefault("processing", []).append(
                 {"operation": step, "tool": tool, "input_path": note["replaced"], "input_sha256": note["replaced_sha256"],

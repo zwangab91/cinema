@@ -696,6 +696,51 @@ class Local(Studio):
                                                     "input_path": "clips/old/A01.1.mp4", "input_sha256": before,
                                                     "output_path": "clips/A01.mp4", "output_sha256": after, "gaps": 5})
 
+    def test_a_retimed_clip_that_replaced_a_mend_is_still_the_accepted_one(self):
+        # a clip made at 30 fps and handed over at 24 was mended once a second; the retime from the original takes
+        # the mend's place (kept under superseded), and the journal follows the recorded clip to the retimed one
+        self.local()
+        before = self.saved("accepted.json")["video:A01"]["sha256"]
+        (self.work / "clips" / "old").mkdir(exist_ok=True)
+        shutil.copyfile(self.work / "clips/A01.mp4", self.work / "clips/old/A01.1.mp4")
+        self.put("clips/old/A01.2.mp4", clip(5, look="smptebars"))       # the once-a-second mend, set aside
+        mended = hashlib.sha256((self.work / "clips/old/A01.2.mp4").read_bytes()).hexdigest()
+        self.put("clips/A01.mp4", clip(5, look="rgbtestsrc"))            # the retime, in place
+        after = hashlib.sha256((self.work / "clips/A01.mp4").read_bytes()).hexdigest()
+        retimed = {"cadence": 4, "double_steps": 30, "phase": 3, "source_steps": 119, "step": 1.25, "made_between": 90}
+        earlier = {"replaced": "clips/old/A01.1.mp4", "replaced_sha256": before, "sha256": mended, "gaps": [11, 35]}
+        self.put("clips/mended.json", json.dumps({"A01": {
+            "replaced": "clips/old/A01.1.mp4", "replaced_sha256": before, "sha256": after, "gaps": [], "frames": 120,
+            "retimed": retimed, "superseded": dict(earlier, kept_as="clips/old/A01.2.mp4", kept_sha256=mended)}}))
+        self.assertEqual(self.states()["video:A01"], "accepted")
+        record = self.saved("accepted.json")["video:A01"]
+        self.assertEqual(record["sha256"], after)
+        self.assertEqual(record["processing"][-1], {"operation": "retime", "tool": "studio.mend",
+                                                    "input_path": "clips/old/A01.1.mp4", "input_sha256": before,
+                                                    "output_path": "clips/A01.mp4", "output_sha256": after,
+                                                    **retimed})
+
+    def test_a_clip_retimed_after_its_restore_is_still_the_accepted_one(self):
+        # the restore came first and the retime was made from the restored clip: the chain is followed either way
+        self.local()
+        before = self.saved("accepted.json")["video:A01"]["sha256"]
+        (self.work / "clips" / "old").mkdir(exist_ok=True)
+        shutil.copyfile(self.work / "clips/A01.mp4", self.work / "clips/old/A01.1.mp4")
+        self.put("clips/old/A01.2.mp4", clip(5, look="smptebars"))       # the restored clip, set aside
+        restored = hashlib.sha256((self.work / "clips/old/A01.2.mp4").read_bytes()).hexdigest()
+        self.put("clips/A01.mp4", clip(5, look="rgbtestsrc"))
+        after = hashlib.sha256((self.work / "clips/A01.mp4").read_bytes()).hexdigest()
+        self.put("clips/restored.json", json.dumps({"A01": {"replaced": "clips/old/A01.1.mp4", "replaced_sha256": before,
+                                                            "sha256": restored, "model": "Starlight Precise 2.5"}}))
+        self.put("clips/mended.json", json.dumps({"A01": {
+            "replaced": "clips/old/A01.2.mp4", "replaced_sha256": restored, "sha256": after, "gaps": [], "frames": 120,
+            "retimed": {"cadence": 4, "double_steps": 30, "phase": 0, "source_steps": 119, "step": 1.25,
+                        "made_between": 90}}}))
+        self.assertEqual(self.states()["video:A01"], "accepted")
+        steps = self.saved("accepted.json")["video:A01"]["processing"]
+        self.assertEqual([(s["operation"], s["input_sha256"], s["output_sha256"]) for s in steps[-2:]],
+                         [("restore", before, restored), ("retime", restored, after)])
+
     def test_what_the_records_speak_against_is_not_adopted_unasked(self):
         self.put("stills/A01.png", picture("A01"))
         self.put("stills/prompts.json", json.dumps({"A01": "another prompt"}))

@@ -382,7 +382,12 @@ is the same request's frame with its correction on record. The end credits name 
 Two steps work on a clip after it is written into `clips/`, each keeping the clip it replaces in `clips/old/` and
 writing a note the journal follows (the clip's processing in `accepted.json`):
 
-- `studio.mend` fills the frames a provider dropped (notes in `clips/mended.json`).
+- `studio.mend` fills the frames a provider dropped once a second (a 25 to 24 fps conversion), and retimes a clip a
+  provider made at 30 fps and handed over at 24 by dropping every 5th frame, so that every 4th step is about twice
+  as long ("everyone moving in slow motion", Tianmu's F01): the clip is resampled at an even step, as long as it
+  was, with the frames in between made by optical flow. A clip mended once a second before is retimed from its
+  original. Notes in `clips/mended.json` (a retime: no gaps and a `retimed` entry); `studio.qc` reports the first
+  as `beat`, the second as `cadence`.
 - `studio.restore` sends the clip, after any mend, to a detail-restoring upscaler (fal's Topaz "Starlight Precise
   2.5" at factor 1, about $0.02 a second) and takes the result only if it has the same frames at the same rate
   (notes in `clips/restored.json`). Clips come back from the clip routes at 1280x720; restored, they keep the

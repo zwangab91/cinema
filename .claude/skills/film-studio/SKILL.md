@@ -107,7 +107,8 @@ measure each line so every shot gets its real length. Detail: `case/10-voice-mus
 not on its key frame (export that frame and import it as the shot's key frame: `reference/14-pipeline-architecture.md`,
 "Importing a take made outside the plan"). When a take fails, rewrite the video, motion and camera text together; notes
 added to the end of a prompt get ignored. If the key frame invites the wrong motion, edit the frame first. Plan a
-fallback route for shots that keep failing. Video models drop frames and some are soft: plan the mend and the restore.
+fallback route for shots that keep failing. Video models drop frames, some hand over a 30 fps clip at 24 (slow-looking
+motion), and some are soft: plan the mend (it also retimes) and the restore.
 Run the clip checks; the eye reviewer decides. An arriving take replaces the shot's clip at once, so don't cut while a
 verdict is open, or put the earlier take back (`checks.md`, principle 4). Detail: `case/07-clips-and-motion.md`,
 `case/02-models-and-routes.md`.

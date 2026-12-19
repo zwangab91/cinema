@@ -18,8 +18,8 @@ start a new film · Tests · Known gaps and debt · Pointers
   `python -m studio.produce`, which records every request in the work folder's journal. It never sends twice, never
   retries and never falls back to another route. It sends nothing without `production_approved`, a known price and a
   budget. Choose routes per job and per request in `production.json`.
-- API clips need finishing before the cut: `studio.mend` (the 1 Hz dropped frame), `studio.restore` (Topaz, for soft
-  clips), an ASC CDL grade per shot, `clip_in` to skip a model's opening frames, then `studio.qc`.
+- API clips need finishing before the cut: `studio.mend` (the 1 Hz dropped frame, and the 4-step cadence of a
+  30 → 24 fps clip, retimed), `studio.restore` (Topaz, for soft clips), an ASC CDL grade per shot, `clip_in` to skip a model's opening frames, then `studio.qc`.
 - Tianmu's real retake loop ran from scratchpad scripts (`make_retake.py`, `rt.sh`, `drive.sh`, `gate_loop.sh`,
   `round_log.py`) over a patched copy of the film in `/dev/shm`, and its patch was never saved as a film record.
   Since round 13 (18 Dec 2026) the loop is studio commands that take the film as an argument: `studio.fixes`,
@@ -73,8 +73,8 @@ order:
    that says the line itself (Omni) takes no part: it asks for the line's phrases at their times instead.
 5. **Music** (`music:<cue>_s<k>`, then `score pick` or `choose`): needs only the timeline (cue lengths). It can run
    beside the clips.
-6. **Clip finishing:** `mend`, then `restore` (it sends the clip in place), then re-time any line synced to a mended
-   clip, then the shot grade.
+6. **Clip finishing:** `mend` (which also retimes a 30 → 24 fps clip), then `restore` (it sends the clip in place),
+   then re-time any line synced to a mended clip (or to one whose mend a retime replaced), then the shot grade.
 7. **`timeline` again**, then `mix`, then `edit`, then `qc`. `mix` and `edit` take shot grades, cue levels, line
    lengths, `clip_in` and `flip` only from `timeline.json`, which `timeline` builds from film.py, `voice/voice.json`
    and `production.json` (`grade`, `cue_gain`). Re-run `timeline` after any change to those, or the cut won't show it.
@@ -213,18 +213,23 @@ case/09). Not yet used on a real film.
 ## Clip finishing
 
 Run these after the clips land and before the cut. The journal records the chain on each file under `processing`
-(retouch → mend → restore).
+(retouch → mend or retime → restore; a retime made after a restore is followed too).
 
 | Stage | Command | What it does | Record |
 |---|---|---|---|
-| Mend | `python -m studio.mend films/<slug> [--only F04 B12] [--dry-run] [--redo] [--lone]` | Finds the 1 Hz dropped-frame pattern (25 → 24 fps by dropping 1 frame in 25, seen in both Omni and Seedance files) and puts a flow-interpolated frame back at each gap. The clip gets 25/24 longer, so re-time anything synced to it (Tianmu re-timed the dialogue lines with `mendline.py` and B08's knocks to 5.38 s and 8.12 s) | `clips/mended.json`; originals in `clips/old/<id>.<n>.mp4` |
+| Mend | `python -m studio.mend films/<slug> [--only F04 B12] [--dry-run] [--redo] [--lone]` | Looks first for the 4-step cadence (`cadence`: a clip made at 30 fps and handed over at 24 by dropping every 5th frame, so every 4th step is about twice as long; Tianmu's F01, round 10) in the clip as its provider made it (the original kept, for a clip mended before), and retimes it: an even step of 1.25 source frames, as many frames as before, the in-between frames made by DIS flow, libx264 crf 12. Otherwise finds the 1 Hz dropped-frame pattern (25 → 24 fps by dropping 1 frame in 25, seen in both Omni and Seedance files) and puts a flow-interpolated frame back at each gap. A mended clip gets 25/24 longer, so re-time anything synced to it (Tianmu re-timed the dialogue lines with `mendline.py` and B08's knocks to 5.38 s and 8.12 s); a retimed clip keeps its timing | `clips/mended.json` (a retime: `gaps: []` and `retimed: {cadence, double_steps, phase, source_steps, step, made_between, fold, control, fold_after, speed}`, a mend it replaced under `superseded`); originals in `clips/old/<id>.<n>.mp4` |
 | Restore | `python -m studio.restore films/<slug> --only A07 C04 [--model "Starlight Precise 2.5"] [--dry-run]` | Sends the clip in place to fal's Topaz video upscaler at factor 1 and keeps the result only if it is frame for frame the same shot. `PRICE_PER_SECOND 0.02` | `clips/restored.json` (not in the journal) |
 | Grade (the shot grade) | the site grade (`studio.webapp apply`), or `python -m eval_utils.grade_match` (Tianmu's `grade_match_r7.py`, cleaned), writing `production.json` `grade` | ASC CDL `slope/offset/power/sat` per shot. `studio.timeline` copies it into `timeline.json` and `studio.edit` applies it as it conforms, so re-run `timeline` after a change. Same arithmetic as the site's preview (`studio/ui/src/cdl.ts`). Free | `production.json` |
 | Trim, mirror | shot fields `clip_in` (frames to skip at the clip's start) and `flip` | `clip_in` skips the step where an image-to-video take leaves the key frame for the model's own picture. Film v20: C10 51, D02 6, E06 1 | `timeline.json` shots |
-| QC | `python -m studio.qc films/<slug> [--only B06 C01] [--out qc.json]` | Measures `cut, change, dissolve, jump, jolt, flash, flicker, held, replay, beat` on each clip read from its first frame for the shot's length plus 1 s (`check_film` ignores `clip_in`, so a trimmed clip's end goes unchecked, and never calls `mouth()`); exit 1 on a fault in the cut | `work/<slug>/qc.json` |
+| QC | `python -m studio.qc films/<slug> [--only B06 C01] [--out qc.json]` | Measures `cut, change, dissolve, jump, jolt, flash, flicker, held, replay, beat, cadence` on each clip read from its first frame for the shot's length plus 1 s (`check_film` ignores `clip_in`, so a trimmed clip's end goes unchecked, and never calls `mouth()`); exit 1 on a fault in the cut | `work/<slug>/qc.json` |
 
 Mend: the first detector put frames in the wrong place; reviewers found it and it was rewritten (local follow,
 `--redo`, `--lone`) before mend5. The x264 encoder was once killed for memory mid-mend; free memory and re-run.
+The once-a-second detector also reads a 30 → 24 fps clip as a skip (a long step stands out near every place in the
+second), and a frame put back each second slows that clip further: `beat` now leaves a 4-step cadence alone, and
+`cadence` is looked for first. Its numbers: F01 folded to [0.83, 0.81, 0.82, 1.44] (84 double steps in 336, all at
+k ≡ 3 mod 4) and, retimed, to [1.01, 0.99, 1.0, 0.97] at 0.995 of its speed; a clean clip folds to about
+[1, 1, 1, 1]; under about 0.3 px a frame (D02, 0.15 px) the fold is noise and nothing is flagged.
 
 <!-- media: id=p03-mend kind=clip shot=P03 before="store://experiments/tianmu_full_gpt-image-2.6@19/clips/old/P03.1.mp4" after="store://experiments/tianmu_full_gpt-image-2.6@19/clips/P03.mp4" caption="P03: the Omni clip with its once-a-second dropped frame, and the mended clip" -->
 *Media:* [clip](../media/gen/p03-mend.mp4) · [still](../media/gen/p03-mend.jpg) — P03: the Omni clip with its once-a-second dropped frame, and the mended clip <!-- media-links -->
@@ -404,6 +409,11 @@ Shot starts in film v20, for before/after pointers (seconds into the cut): P06 5
 // clips/mended.json (34 clips in v20); P03 was mended twice, the earlier mend kept under "superseded"
 {"replaced": "clips/old/P03.1.mp4", "sha256": "a597…", "gaps": [35, 59, 83, "…"], "frames": 248,
  "superseded": {"gaps": [11, 35, 59, "…"], "frames": 250, "kept_as": "clips/old/P03.2.mp4"}}
+// a retimed clip (a 30 → 24 fps clip, studio.mend's cadence): no gaps, and how it was retimed. The form studio.mend
+// writes, with F01's counts (337 frames, 336 steps); F01 itself was retimed by a one-off script in round 10
+{"replaced": "clips/old/F01.<n>.mp4", "sha256": "…", "gaps": [], "frames": 337,
+ "retimed": {"cadence": 4, "double_steps": 84, "phase": 3, "source_steps": 336, "step": 1.25, "made_between": 252,
+             "fold": [0.83, 0.81, 0.82, 1.44], "fold_after": ["…"], "speed": "…"}}
 // clips/restored.json (13 clips, $3.16): replaced, sha256, endpoint, model "Starlight Precise 2.5",
 //   upscale_factor 1, request_id, frames, seconds, price_usd
 // stills/accepted.json (22 retouched frames): {"retouch": "Li Bai has taken off his black futou for the night: …",
@@ -763,7 +773,7 @@ film's folder is saved as a film record, and a save is refused if the film canno
    (`studio.review verdict`) against the per-shot checks, the bible, mouth sync. Retake by writing what to avoid into
    the prompt (`studio.fixes shot … --append video "…"`); trim the model's opening frames with `clip_in` instead of
    retaking.
-7. **Clip finishing.** `python -m studio.mend films/<slug>` (check `clips/mended.json`), `python -m studio.restore
+7. **Clip finishing.** `python -m studio.mend films/<slug>` (check `clips/mended.json`: gaps put back, clips retimed), `python -m studio.restore
    films/<slug> --only <soft clips>` (check detail against the key frame), the shot grade (then `timeline` again).
 8. **Music** (needs only the timeline, so it can run beside steps 6–7). `produce run --only music` (two routes ×
    takes via `overrides`), then `python -m studio.score pick films/<slug>`, or picks by ear into
@@ -831,6 +841,11 @@ files; round 7's count was 373:
 | `test_store_rehearsal.py`, `test_hosted_cloud.py`, `test_eval_audit_defaults.py` | 4, 4, 4 | saves on the stand-in bucket; the run endpoint and `runs.runner`; the audit tools' defaults |
 | `test_mend.py`, `test_eval_onsets.py`, `test_eval_clip_in.py`, `test_fetch.py` | 3, 3, 3, 3 | 1 Hz gaps; onsets; `clip_in` in the eval tools; `fetch` names |
 | `test_clip_in.py`, `test_score_put.py` | 2, 1 | `clip_in`; a cue put in place |
+
+On 19 Dec 2026 the 4-step cadence added 11: `test_mend.py` 11 (the fold on made-up motion, the retime of a
+30 → 24 fps clip, clean and near-still clips left alone, `mend.run` routing each clip to its fix and retiming a clip
+mended once a second from its original), `test_qc.py` 10 (the gate's `cadence`), `test_models.py` 183 (a retimed
+clip stays the accepted one, after a mend or a restore). The full suite ran 526 tests, all passing.
 
 Round 13's file-by-file run is in its record (`notes/review/` of the skill sources' round 13 folder). Not covered:
 stills, depth, flow, voice, voicecheck, score gen/pick, face, motion, foley, titles, the edit's conform as a whole and
