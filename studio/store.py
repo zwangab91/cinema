@@ -34,6 +34,7 @@ CLI (python -m studio.store):
     plan films/<id> [--manifest FILE]              what a save would hold, and what it would leave out (no access needed)
     save films/<id> --what ".." [--render REL ..]  save the film's work folder as its next version (if anything changed)
     save experiments/<id> --folder DIR --from films/<id>@N     save a plain folder as an experiment's next version
+    save experiments/<id> --folder DIR --add       ... laid over the latest version: what the folder lacks is kept
     films [--area experiments]                     list films with their latest version
     history films/<id>                             every version: time, who, what
     show films/<id>[@N] [--files]                  one version's record (without the long texts)
@@ -659,20 +660,30 @@ class Store:
     def save(self, area: str, film: str, plan: Plan, *, by: str, what: str, note: str | None = None,
              commit: str | None = None, link: str | None = None, session: str | None = None,
              start: dict | None = None, keep_renders: bool = False, force: bool = False,
-             dry_run: bool = False, label: str | None = None, carry_renders: dict | None = None) -> int | None:
+             dry_run: bool = False, label: str | None = None, carry_renders: dict | None = None,
+             add: bool = False) -> int | None:
         """Save the plan as the next version, if it differs from the latest. start: for a first version, the version
         it began from (an experiment's film): files it shares keep that version's objects, and it becomes the parent.
         label: a name for the version, as the studio site shows it ("Applied: two new takes of u05").
         carry_renders: renders of another version (key -> entry) kept in this one as they are, where the plan has
         none of that name (a version whose film was not rendered again keeps the render it had).
+        add: the plan is laid over the latest version instead of replacing it: every record, file and render of the
+        latest that the plan has not got is kept as it is, and nothing is dropped (a record that grows round by
+        round, saved from a folder holding only what is new, without fetching the rest first).
         -> the new version, or None (nothing changed, or a dry run)."""
         if not plan.records and not plan.files:
             raise StoreError(400, "nothing to save: no records and no files")
         latest = self.record(area, film)
+        if add and latest is None:
+            raise StoreError(404, f"{ref_text(area, film)} has no version to add to")
         base = latest or start
         rec = self.snapshot(area, film, plan, base, latest, keep_renders=keep_renders, dry_run=dry_run)
         for key, e in (carry_renders or {}).items():
             rec["renders"].setdefault(key, e)
+        if add:
+            for kind in ("records", "files", "renders"):
+                for key, e in sorted((latest.get(kind) or {}).items()):
+                    rec[kind].setdefault(key, e)
         if dry_run:
             self.log(f"[store] dry run: nothing was written to gs://{self.b.name}")
             return None
@@ -1004,6 +1015,9 @@ def main(argv=None, store: Store | None = None) -> int:
                    help="store the renders beside the latest, named by content, instead of as the latest")
     p.add_argument("--force", action="store_true", help="save even if nothing changed")
     p.add_argument("--dry-run", action="store_true", help="read the bucket, write nothing")
+    p.add_argument("--add", action="store_true",
+                   help="with --folder: keep everything the latest version holds and add (or replace) the folder's "
+                        "files; nothing is dropped")
     p.add_argument("--no-refresh", action="store_true",
                    help="save the film's exports as they are on disk, without making them again from the loaded film "
                         "(the film must still load from its records)")
@@ -1054,6 +1068,8 @@ def main(argv=None, store: Store | None = None) -> int:
             if not a.folder:      # the film must load from its records; its exports are made again unless told not
                 refresh_film(a.film_dir or str(ROOT / "films" / film), a.work or str(work_dir(film)),
                              write=not (a.dry_run or a.no_refresh))
+            if a.add and not a.folder:
+                raise StoreError(400, "--add saves a plain folder over the latest version: give --folder")
             plan, _ = _plan_of(a, film)
             for rel, size in plan.scratch:  # every file passed over is said, so nothing is left out unseen
                 if rel in TEMP or rel.endswith("_picture.mp4") or "_picture_parts/" in rel:
@@ -1070,7 +1086,7 @@ def main(argv=None, store: Store | None = None) -> int:
                     raise StoreError(404, f"{a.start}: no such version")
             n = st.save(area, film, plan, by=a.by, what=a.what, note=a.note, commit=a.commit or run_commit(),
                         link=a.link, session=a.session, start=start, keep_renders=a.keep_renders, force=a.force,
-                        dry_run=a.dry_run)
+                        dry_run=a.dry_run, add=a.add)
             return 0 if n or a.dry_run else 3
         if a.cmd == "history":
             for h in st.history(area, film):

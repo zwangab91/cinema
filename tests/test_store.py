@@ -649,6 +649,41 @@ class StoreTest(Base):
                          {k: S.hash_file(p)[0] for k, p in plan.paths().items()})
         self.assertEqual(S.collect_folder(back).records, plan.records)
 
+    def test_a_folder_added_to_the_latest_version(self):
+        exp = os.path.join(self.tmp.name, "rec1")
+        write(exp, "notes.md", "# round 1\n")
+        write(exp, "round1/log.txt", b"first round")
+        write(exp, "round1/frame.jpg", blob("frame", 700))
+        write(exp, "sheet.jpg", b"contact sheet")
+        self.assertEqual(self.st.save("experiments", "demo_record", S.collect_folder(exp), by="tests", what="one"), 1)
+        one = self.st.record("experiments", "demo_record")
+        new = os.path.join(self.tmp.name, "rec2")   # only what is new: round 2, and the notes grown
+        write(new, "notes.md", "# round 1\n# round 2\n")
+        write(new, "round2/log.txt", b"second round")
+        write(new, "round1/frame.jpg", blob("frame, corrected", 700))
+        with self.assertRaises(StoreError):          # nothing to add to
+            self.st.save("experiments", "demo_none", S.collect_folder(new), by="tests", what="x", add=True)
+        self.assertEqual(self.st.save("experiments", "demo_record", S.collect_folder(new), by="tests", what="two",
+                                      add=True), 2)
+        two = self.st.record("experiments", "demo_record")
+        self.assertEqual(sorted(two["files"]), ["round1/frame.jpg", "round1/log.txt", "round2/log.txt"])
+        self.assertEqual(two["files"]["round1/log.txt"], one["files"]["round1/log.txt"])     # kept, not sent again
+        self.assertNotEqual(two["files"]["round1/frame.jpg"], one["files"]["round1/frame.jpg"])  # the folder's wins
+        self.assertEqual(two["records"]["notes.md"], "# round 1\n# round 2\n")
+        self.assertEqual(two["renders"]["sheet.jpg"], one["renders"]["sheet.jpg"])
+        self.assertEqual(self.st.verify("experiments", "demo_record", download=True), [])
+        self.assertIsNone(self.st.save("experiments", "demo_record", S.collect_folder(new), by="tests", what="same",
+                                       add=True))   # nothing new: no version
+        back = os.path.join(self.tmp.name, "rec-back")
+        self.st.pull("experiments", "demo_record", back, renders=True)
+        self.assertEqual(sorted(S.collect_folder(back).paths()), ["round1/frame.jpg", "round1/log.txt",
+                                                                  "round2/log.txt", "sheet.jpg"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = S.main(["save", "experiments/demo_record", "--work", self.work, "--add", "--what", "x"], store=self.st)
+        self.assertEqual(code, 2)
+        self.assertIn("give --folder", out.getvalue())
+
     def test_names(self):
         self.assertEqual(S.parse_ref("films/tianmu@2"), ("films", "tianmu", 2))
         self.assertEqual(S.parse_ref("tianmu"), ("films", "tianmu", None))
