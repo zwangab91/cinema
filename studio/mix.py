@@ -38,7 +38,9 @@ RIDE_LEAD, RIDE_DOWN, RIDE_UP, RIDE_HOLD = 2.0, 2.0, 4.0, 8.0   # seconds: ahead
 # ... and however loud the scene, everything else together stays at least this far under a spoken line, as a slow ride too
 VOICE_MARGIN, MARGIN_MAX_CUT, MARGIN_SMOOTH = 7.0, -8.0, 3.0
 RATE = 100   # Hz: the fader rides are worked out at this rate and spread over the samples
-VERB = {"default": ("hall", -15.0), "eunuch": ("hall", -9.0), "friend": ("room", -11.0), "libai_intro": ("room", -11.0)}
+# The eunuch's edict had a 2.6 s hall 6 dB wetter than the narrator's; the owner heard it as an echo ("Why 公公's voice
+# has an echo / is so hollow?"), so it sits in a short room, well under the voice.
+VERB = {"default": ("hall", -15.0), "eunuch": ("room", -20.0), "friend": ("room", -11.0), "libai_intro": ("room", -11.0)}
 
 
 def rms_db(x):
