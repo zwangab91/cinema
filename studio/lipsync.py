@@ -35,8 +35,8 @@ booked on its own route and held for review through the journal like any clip in
         line, "convert" said again in the target voice (fal-ai/chatterbox/speech-to-speech; booked in
         journal/services.json before it is sent and settled after); written as voice/parts/<line>.wav (the old one
         set aside in voice/parts/old/), its length in voice/voice.json, and the shot's vo_at set (fixes.json) so
-        the line lands where the mouth speaks: after the shot's head and clip_in, and on a mended clip stretched by
-        25/24 and laid at 25/24 of its onset
+        the line lands where the mouth speaks: after the shot's head and clip_in, and on a mended clip laid where
+        the mended clip shows its onset and stretched to end where it shows its end (the frames the mend put back)
     python -m studio.lipsync remend films/x [--only SHOT ...] --round N --by NAME --note "..."
         the same placing done again for every line made here whose clip was mended (or trimmed) since
     python -m studio.lipsync score films/x SHOT [--at X,Y,W] [--no-native]
@@ -445,18 +445,22 @@ def mended_time(t: float, gaps, fps=24) -> float:
 def placed(onset: float, length: float, note, head: float, clip_in: int, fps=24) -> dict:
     """Where a line cut from the take at onset (s, in the take as the provider made it) is laid in the shot.
 
-    On a clip studio.mend gave back its once-a-second frame the picture runs 25/24 as long: a moment t seconds
-    into the take is shown at 25 t / 24, so the line is stretched by 25/24 and laid at 25/24 of its onset
-    (mendline.py). A mend of a few lone frames moves each moment by the frames put back before it. The cut shows
-    the clip from its head before the shot's start and from its clip_in-th frame; the line is laid on a whole frame
-    (vo_at) with the rest of its onset as silence in front of it (pad)."""
+    On a mended clip every moment is shown later by the frames studio.mend put back before it (mended_time): the
+    line is laid where the mended clip shows its onset and stretched to end where it shows its end. A once-a-second
+    mend puts its frames back at the gaps it found, not one every 24th of a second: averaged, its picture runs
+    about 25/24 as long, but a line starting at 1.56 s after gaps at frames 11 and 39 has one frame put back before
+    it, not 1.56 (25/24 of its onset laid it late). Over a line the beat's stretch is (the line's frames + the gaps
+    in it) / its frames; it is kept between 1 (no gap in it) and (fps + 2) / fps, which a line of a second or more
+    never passes (the gaps are 20-28 frames apart), so a shorter line with a gap near each end is not stretched
+    past two frames a second (its end then lands under a frame early). The cut shows the clip from its head
+    before the shot's start and from its clip_in-th frame; the line is laid on a whole frame (vo_at) with the rest
+    of its onset as silence in front of it (pad)."""
     gaps = list((note or {}).get("gaps") or [])
-    if gaps and is_beat(gaps, fps):
-        ratio = (fps + 1) / fps
-        shown = onset * ratio
-    elif gaps:
+    if gaps:
         shown = mended_time(onset, gaps, fps)
         ratio = (mended_time(onset + length, gaps, fps) - shown) / length if length > 0 else 1.0
+        if is_beat(gaps, fps):
+            ratio = min(max(ratio, 1.0), (fps + 2) / fps)
     else:
         ratio, shown = 1.0, onset
     target = shown - head - clip_in / fps
