@@ -279,7 +279,7 @@ class Studio(unittest.TestCase):
 class Catalog(unittest.TestCase):
     def test_the_routes(self):
         cat = routes.catalog()
-        self.assertEqual(len(cat), 21)
+        self.assertEqual(len(cat), 22)
         self.assertFalse([n for n in cat if n.startswith("chatgpt")])
         for capability, name in routes.DEFAULTS.items():
             self.assertTrue(cat[name].local and cat[name].capability == capability)
@@ -382,6 +382,17 @@ class Planning(Studio):
         self.choose(clip_model="gemini:gemini-omni-1.2-flash", overrides={"video:A03": LOCAL["video"], "video:A06": LOCAL["video"]})
         got = {r.name: (r.settings["image_mode"], r.references) for r in self.plan().requests if r.capability == "video"}
         self.assertEqual(got["A02"], ("start_frame", ("image:A02",)))                # one starting picture is all it takes
+        # at 1080p Omni also ends on the shot's last picture, but only for a clip of at most 10 seconds (Google's guide)
+        omni = "gemini:gemini-omni-1.2-flash-1080p"
+        self.choose(clip_model=omni, overrides={"video:A03": LOCAL["video"], "video:A06": LOCAL["video"]})
+        plan = self.plan()
+        a02 = plan.request("video:A02")
+        self.assertEqual((a02.settings["image_mode"], a02.references, a02.ask["seconds"], a02.settings["resolution"]),
+                         ("first_last", ("image:A02", "image:A02b"), 6, "1080p"))
+        self.assertEqual(plan.request("video:A01").settings["image_mode"], "start_frame")
+        with mock.patch.dict(routes.catalog()[omni].transport, {"first_last_max_seconds": 5}):
+            a02 = self.plan().request("video:A02")         # a longer clip than that starts on its first picture alone
+        self.assertEqual((a02.settings["image_mode"], a02.references), ("start_frame", ("image:A02",)))
 
     def refused(self, *needles, **selection):
         self.choose(**selection)
@@ -3914,7 +3925,7 @@ class Merging(unittest.TestCase):
 class CommandLine(Studio):
     def test_reading_commands(self):
         code, listed, _ = self.call("routes")
-        self.assertEqual((code, len(listed)), (0, 21))
+        self.assertEqual((code, len(listed)), (0, 22))
         self.assertEqual({r["capability"] for r in listed}, set(routes.CAPABILITIES))
         code, plan, _ = self.call("plan", self.film_dir, "--items")
         self.assertEqual((code, plan["requests"], len(plan["items"]), plan["totals"]), (0, 20, 20, {}))

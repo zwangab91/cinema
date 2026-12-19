@@ -286,7 +286,7 @@ class Imported(Base):
     def test_a_take_reported_by_another_model_is_shown_until_it_is_booked_on_its_maker(self):
         self.imported({"reported_model": "gemini-omni-1.2-flash"})
         [doubt] = self.show()["made_elsewhere"]
-        self.assertEqual((doubt["attempt_id"], doubt["booked_on"], doubt["maybe_made_by"]), (self.attempt, REFERENCE, [OMNI]))
+        self.assertEqual((doubt["attempt_id"], doubt["booked_on"], doubt["maybe_made_by"]), (self.attempt, REFERENCE, [OMNI, OMNI + "-1080p"]))   # the same model at two resolutions
         self.assertIn(f"--job {self.attempt}", doubt["next"])
         self.assertIn(f"--route {OMNI}", doubt["next"])
         code, out, _ = self.cli("show", self.film_dir)

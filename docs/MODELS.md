@@ -30,6 +30,7 @@ version's journal ("Status", "Live").
 | | `fal:flux-3.1` | api | up to 10 | $0.03 |
 | Clips | `local:studio-2.5d` | `studio.depth`, `flow`, `face`, `motion` | the shot's key frames; a close-up that speaks follows the selected recording | CPU time |
 | | `gemini:gemini-omni-1.2-flash` | api | one starting picture; 3 to 15 s; no voice recording | $0.0695 a second (720p) |
+| | `gemini:gemini-omni-1.2-flash-1080p` | api | the same at 1080p (upscaled by Google); a first and a last frame where the shot has one and the clip fits 10 s, else one starting picture | $0.104 a second |
 | | `fal:seedance-2.5` | api | a first frame and, where the shot has one, a last frame; 4 to 30 s; no voice recording | $0.473 a second (720p) |
 | | `fal:seedance-2.5-1080p` | api | the same at 1080p, for fine detail that 720p leaves still | $1.164 a second |
 | | `fal:seedance-2.5-reference` | api | reference pictures and a timed voice guide; 4 to 30 s | none known: quote one |
@@ -702,7 +703,10 @@ review; passing tests does not decide it.
   Lyria 3 models legacy and name `lyria-3.5` as the replacement for `lyria-3-pro-preview`, at the same price; no
   shutdown date is announced for either Lyria 3 model. It is asked for the same way.
 - **`gemini:gemini-omni-1.2-flash`**: 3 to 15 seconds (Google's guide; the reference catalog says 2) and one
-  starting picture. When the answer to the request already holds the clip (Google's guide shows it does, for a
+  starting picture. **`gemini:gemini-omni-1.2-flash-1080p`** asks the same model for `"resolution": "1080p"` and,
+  for a shot with a last key frame whose clip fits 10 seconds, sends both pictures (Google's guide, 19 December 2026:
+  first and last frame interpolation is 3 to 10 seconds; a longer request with two pictures is refused). A longer
+  shot starts on its first picture alone, as on the 720p route. When the answer to the request already holds the clip (Google's guide shows it does, for a
   request that waits), the clip is taken from it; the reference code always asks after the interaction instead.
 - **An answer that cannot be read is kept** (`journal/answers/`) and read again later; the reference code drops it.
 - **Parts a picture model marks as its thinking are not results**, as in Google's guide; the reference code takes

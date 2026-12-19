@@ -654,9 +654,11 @@ def build(film) -> Plan:
             settings["engine"] = {k: shot[k] for k in ENGINE}
         else:
             prompt = lip["base"] if lip else cli.video_prompt(film, shot)
+            # a model that ends on a given picture only for short clips (Omni: 10 s) starts a longer one on its first
+            ends_within = spec.get("first_last_max_seconds", math.inf)
             if spec.get("frame") == "image_urls" or spec.get("audio_image_mode") == "reference":
                 mode, pictures = "reference", [first] + ([stills.sheet_of(shot)] if shot.get("libai") else [])
-            elif spec.get("frames") == "first_last" and last:
+            elif spec.get("frames") == "first_last" and last and needed <= ends_within:
                 mode, pictures = "first_last", [first, last]
             else:
                 mode, pictures = "start_frame", [first]
@@ -665,6 +667,8 @@ def build(film) -> Plan:
                 if needed > route.max_seconds:
                     errors.append(f"{rid}: {route.name} makes at most {route.max_seconds:g} seconds; the shot runs {needed:g}")
                 asked = min(route.max_seconds, max(route.min_seconds, asked))
+            if mode == "first_last":
+                asked = min(asked, ends_within)
         said = lip["said"] if lip else SPEAKING.format(shot["say"][1]) if spoken and not route.local else ""
 
         def wrap(text, said=said):

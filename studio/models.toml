@@ -112,6 +112,21 @@ evidence_date = "2026-12-13"
 evidence_source = "5792 video tokens a second of 720p at $12/M (Google's price list); 3 to 15 seconds and no audio references (Google's guide). Sent as one starting picture"
 token_prices = { input = 1.50, output = 9.00, video_output = 12.00 }
 
+[routes."gemini:gemini-omni-1.2-flash-1080p"]
+capability = "video"
+execution = "api"
+native_model = "gemini-omni-1.2-flash"
+unit = "gemini_usd"
+max_refs = 2
+min_seconds = 3
+max_seconds = 15
+per_second = 0.104256
+credit = "Gemini Omni 1.2 Flash"
+evidence_date = "2026-12-19"
+evidence_source = "Google's guide and price list read 2026-12-19: 1080p is the model's 720p upscaled by Google, 8688 video tokens a second at $12/M; two pictures make a clip that runs from the first to the last, for 3 to 10 seconds only, and one picture allows up to 15. The first route for clips of the Tianmu film since round 9e (the owner: Omni first, Seedance only where Omni cannot do it)"
+token_prices = { input = 1.50, output = 9.00, video_output = 12.00 }
+transport = { frames = "first_last", first_last_max_seconds = 10, args = { resolution = "1080p" } }
+
 [routes."fal:seedance-2.5"]
 capability = "video"
 execution = "api"
