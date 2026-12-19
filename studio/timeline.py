@@ -145,11 +145,17 @@ def build(film):
     cred = dict(film.CREDITS)
     c0 = t
     tl["credits"] = dict(t0=c0, dur=cred["dur"])
-    tl["titles"] += [
-        dict(kind="poem", t0=c0 + 1.0, t1=c0 + 19.0, fin=2.0, fout=1.5, args=[]),
-        dict(kind="credits", t0=c0 + 20.0, t1=c0 + 33.5, fin=1.5, fout=1.5, args=[credit_rows(film), list(cred["disclosure"])]),
-        dict(kind="end", t0=c0 + 34.5, t1=c0 + cred["dur"] - 1.0, fin=1.5, fout=2.0, args=[]),
-    ]
+    # the page that names the models and carries the disclosure; film.CREDITS["card"] = False leaves it out, and the
+    # end card follows the poem page at once (give CREDITS a "dur" about 14.5 s shorter to keep the end card's length)
+    card = cred.get("card", True)
+    end0 = c0 + (34.5 if card else 20.0)
+    if not card and c0 + cred["dur"] - 1.0 - end0 < 2.0:
+        raise FilmError(f"CREDITS: dur {cred['dur']} leaves the end card under 2 s")
+    tl["titles"] += [dict(kind="poem", t0=c0 + 1.0, t1=c0 + 19.0, fin=2.0, fout=1.5, args=[])]
+    if card:
+        tl["titles"] += [dict(kind="credits", t0=c0 + 20.0, t1=c0 + 33.5, fin=1.5, fout=1.5,
+                              args=[credit_rows(film), list(cred["disclosure"])])]
+    tl["titles"] += [dict(kind="end", t0=end0, t1=c0 + cred["dur"] - 1.0, fin=1.5, fout=2.0, args=[])]
     tl["duration"] = q(c0 + cred["dur"])
 
     # merge ambience runs that continue across cuts
