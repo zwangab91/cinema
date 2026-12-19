@@ -726,6 +726,28 @@ class Local(Studio):
                                                     "input_path": "clips/old/A01.1.mp4", "input_sha256": before,
                                                     "output_path": "clips/A01.mp4", "output_sha256": after, "gaps": 5})
 
+    def test_a_clip_mended_twice_is_still_the_accepted_one(self):
+        # a flicker frame made again (studio.mend --frames) on a clip mended before: the second mend follows the
+        # first, and the journal walks both, whichever of the two clips it last took
+        self.local()
+        before = self.saved("accepted.json")["video:A01"]["sha256"]
+        (self.work / "clips" / "old").mkdir(exist_ok=True)
+        shutil.copyfile(self.work / "clips/A01.mp4", self.work / "clips/old/A01.1.mp4")
+        self.put("clips/A01.mp4", clip(5, look="smptebars"))
+        middle = hashlib.sha256((self.work / "clips/A01.mp4").read_bytes()).hexdigest()
+        shutil.copyfile(self.work / "clips/A01.mp4", self.work / "clips/old/A01.2.mp4")
+        self.put("clips/A01.mp4", clip(5, look="rgbtestsrc"))
+        after = hashlib.sha256((self.work / "clips/A01.mp4").read_bytes()).hexdigest()
+        first = {"replaced": "clips/old/A01.1.mp4", "replaced_sha256": before, "sha256": middle, "gaps": [11, 35]}
+        self.put("clips/mended.json", json.dumps({"A01": {
+            "replaced": "clips/old/A01.2.mp4", "replaced_sha256": middle, "sha256": after, "gaps": [], "swapped": [40],
+            "follows": first}}))
+        self.assertEqual(self.states()["video:A01"], "accepted")
+        record = self.saved("accepted.json")["video:A01"]
+        self.assertEqual(record["sha256"], after)
+        self.assertEqual([(p["input_sha256"], p["output_sha256"], p["gaps"], p.get("swapped")) for p in record["processing"]],
+                         [(before, middle, 2, None), (middle, after, 0, [40])])
+
     def test_what_the_records_speak_against_is_not_adopted_unasked(self):
         self.put("stills/A01.png", picture("A01"))
         self.put("stills/prompts.json", json.dumps({"A01": "another prompt"}))

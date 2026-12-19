@@ -11,6 +11,15 @@ and its motion about 4 % slower; nothing else in it changes.
 A mended clip's original is kept as clips/old/<id>.<n>.mp4 and the mend is noted in clips/mended.json, which the
 journal reads to take the mended clip as the accepted one (studio.journal). Run it again and a clip already mended
 is found steady and left alone.
+
+A provider can also hand over one frame darker or brighter than the frames either side of it, which agree: a flicker
+in a still moment (Tianmu's C10 from Omni, frame 189 of 240). `--frames` makes such frames again from their two
+neighbours, on the clip as it is in place, with one shot in --only:
+
+    python -m studio.mend films/tianmu --only C10 --frames 192
+
+A mend of a clip that was mended before notes the mend it follows (`follows`), so the journal still sees the clip it
+accepted, and studio.lipsync still times lines by the frames put back the first time.
 """
 from __future__ import annotations
 
@@ -120,27 +129,37 @@ def size_of(path):
     return w, h
 
 
-def mend(src, dst, gaps, fps=FPS, crf=12):
-    """Write src to dst with a frame put back after each frame in gaps. Returns the frames written."""
+def mend(src, dst, gaps, fps=FPS, crf=12, swap=()):
+    """Write src to dst with a frame put back after each frame in gaps, and each frame in swap (a flicker) made again
+    from the frames either side of it. Returns the frames written."""
     w, h = size_of(src)
     dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(src), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                            stdout=subprocess.PIPE)
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
                             "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
                             "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dst)], stdin=subprocess.PIPE)
-    want, prev, k, n = set(gaps), None, 0, 0
+
+    def read():
+        b = dec.stdout.read(w * h * 3)
+        return np.frombuffer(b, np.uint8).reshape(h, w, 3) if len(b) == w * h * 3 else None
+
+    want, swap, swapped = set(gaps), set(swap), set()
+    before = written = None          # the frame before, as it came and as it was written
+    k = n = 0
     try:
-        while True:
-            b = dec.stdout.read(w * h * 3)
-            if len(b) < w * h * 3:
-                break
-            cur = np.frombuffer(b, np.uint8).reshape(h, w, 3)
-            if prev is not None and (k - 1) in want:
-                enc.stdin.write(between(prev, cur).tobytes())
+        cur = read()
+        while cur is not None:
+            after = read()
+            out = cur
+            if k in swap and before is not None and after is not None:
+                out = between(before, after)
+                swapped.add(k)
+            if written is not None and (k - 1) in want:
+                enc.stdin.write(between(written, out).tobytes())
                 n += 1
-            enc.stdin.write(cur.tobytes())
+            enc.stdin.write(out.tobytes())
             n += 1
-            prev, k = cur, k + 1
+            before, written, cur, k = cur, out, after, k + 1
     finally:
         dec.stdout.close()
         dec.wait()
@@ -148,6 +167,9 @@ def mend(src, dst, gaps, fps=FPS, crf=12):
         enc.wait()
     if enc.returncode:
         raise RuntimeError(f"{dst}: the encoder failed ({enc.returncode})")
+    if swap - swapped:
+        raise ValueError(f"{src}: frame {', '.join(map(str, sorted(swap - swapped)))} has no frame on both sides "
+                         f"(the clip has {k})")
     return n
 
 
@@ -165,12 +187,34 @@ def notes(work) -> dict:
     return json.loads(p.read_text()) if p.exists() else {}
 
 
-def run(film, only=None, dry_run=False, log=print, redo=False, lone=False) -> dict:
+def chain(note) -> list:
+    """The mends of one clip, first to last: a note and every mend it follows (a later mend of the same clip)."""
+    out = []
+    while note:
+        out.insert(0, note)
+        note = note.get("follows")
+    return out
+
+
+def timing_gaps(note) -> list:
+    """The frames put back that set the clip's timing against the provider's: a mend that only made frames again
+    (`swapped`) adds none, so the mend it follows sets it."""
+    while note and not note.get("gaps") and note.get("follows"):
+        note = note["follows"]
+    return list((note or {}).get("gaps") or [])
+
+
+def run(film, only=None, dry_run=False, log=print, redo=False, lone=False, frames=None) -> dict:
     """Find and mend every clip of the film with a once-a-second skip. Returns {shot id: note} of what it mended.
 
     redo: mend again, from the kept original, every clip mended before whose gaps are now found elsewhere (the clip
     as mended is kept in clips/old too). lone: in a clip with no once-a-second beat, mend its lone double steps
-    (steps); use it with `only`, on clips looked at, as a flash or a cut inside a clip is a double step too."""
+    (steps); use it with `only`, on clips looked at, as a flash or a cut inside a clip is a double step too.
+    frames: make these frames of the one clip in `only` again from their neighbours (a flicker), counted in the clip
+    as it is in place; nothing else is looked for."""
+    frames = sorted(set(frames or ()))
+    if frames and (not only or len(only) != 1):
+        raise SystemExit("--frames: name exactly one shot with --only")
     wd = work_dir(film.SLUG)
     clips, done = wd / "clips", notes(wd)
     mended = {}
@@ -180,7 +224,10 @@ def run(film, only=None, dry_run=False, log=print, redo=False, lone=False) -> di
         if (only and sid not in only) or not p.exists():
             continue
         src, earlier = p, None
-        if redo and sid in done and (wd / done[sid]["replaced"]).exists() and _sha(p) == done[sid]["sha256"]:
+        if frames:
+            gaps = []
+            log(f"{sid}: frame {', '.join(map(str, frames))} made again from its neighbours")
+        elif redo and sid in done and (wd / done[sid]["replaced"]).exists() and _sha(p) == done[sid]["sha256"]:
             src, earlier = wd / done[sid]["replaced"], done[sid]
             d = change(src)
             gaps = beat(d) or (steps(d) if lone else [])
@@ -191,11 +238,12 @@ def run(film, only=None, dry_run=False, log=print, redo=False, lone=False) -> di
         else:
             d = change(p)
             gaps = beat(d) or (steps(d) if lone else [])
-        if not gaps:
+        if not gaps and not frames:
             continue
-        log(f"{sid}: a frame missing after frames {gaps[0]}, {gaps[1] if len(gaps) > 1 else ''}... ({len(gaps)} gaps)")
+        if gaps:
+            log(f"{sid}: a frame missing after frames {gaps[0]}, {gaps[1] if len(gaps) > 1 else ''}... ({len(gaps)} gaps)")
         if dry_run:
-            mended[sid] = {"gaps": gaps}
+            mended[sid] = {"gaps": gaps, **({"swapped": frames} if frames else {})}
             continue
         (clips / "old").mkdir(exist_ok=True)
         k = 1
@@ -203,20 +251,26 @@ def run(film, only=None, dry_run=False, log=print, redo=False, lone=False) -> di
             k += 1
         old = clips / "old" / f"{sid}.{k}.mp4"
         tmp = clips / f".{sid}.mend.mp4"
-        frames = mend(src, tmp, gaps)
+        try:
+            written = mend(src, tmp, gaps, swap=frames)
+        except ValueError:
+            tmp.unlink(missing_ok=True)
+            raise
         before = _sha(p)
         p.rename(old)
         tmp.rename(p)
         note = {"replaced": f"clips/old/{old.name}", "replaced_sha256": before, "sha256": _sha(p), "gaps": gaps,
-                "frames": frames}
+                "frames": written, **({"swapped": frames} if frames else {})}
         if earlier:   # mended again from the original: the original stays the source, the first mend is kept
             note.update(replaced=earlier["replaced"], replaced_sha256=earlier["replaced_sha256"],
                         superseded=dict(earlier, kept_as=f"clips/old/{old.name}", kept_sha256=before))
+        elif sid in done and done[sid].get("sha256") == before:   # a further mend of the clip mended before
+            note["follows"] = done[sid]
         elif sid in done:   # a mend of an earlier clip of this shot (the clip has been retaken since)
             note["earlier_clip"] = done[sid]
         done[sid] = mended[sid] = note
         (clips / "mended.json").write_text(json.dumps(done, indent=1) + "\n")
-        log(f"{sid}: mended, {frames} frames (was kept as {note['replaced']})")
+        log(f"{sid}: mended, {written} frames (was kept as {note['replaced']})")
     return mended
 
 
@@ -229,8 +283,11 @@ def main(argv=None):
                     help="mend again from the kept original any clip whose gaps are now found elsewhere")
     ap.add_argument("--lone", action="store_true",
                     help="in clips with no beat, mend lone double steps too (with --only, on clips looked at)")
+    ap.add_argument("--frames", nargs="+", type=int, metavar="N",
+                    help="make these frames of the one clip in --only again from their neighbours (a flicker), "
+                         "counted from 0 in the clip as it is in place")
     a = ap.parse_args(argv)
-    run(load_film(a.film), a.only, a.dry_run, redo=a.redo, lone=a.lone)
+    run(load_film(a.film), a.only, a.dry_run, redo=a.redo, lone=a.lone, frames=a.frames)
 
 
 if __name__ == "__main__":

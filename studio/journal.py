@@ -875,8 +875,8 @@ class Journal:
             steps = [(stills.accepted(self.plan.film).get(request.name), "retouch", "studio.stills accept")]
         elif request.capability == "video":
             from . import mend, restore
-            steps = [(mend.notes(self.work).get(request.name), "mend", "studio.mend"),
-                     (restore.notes(self.work).get(request.name), "restore", "studio.restore")]
+            steps = [(note, "mend", "studio.mend") for note in mend.chain(mend.notes(self.work).get(request.name))] + \
+                [(restore.notes(self.work).get(request.name), "restore", "studio.restore")]
         else:
             return False
         chain, have = [], record["sha256"]
@@ -888,7 +888,8 @@ class Journal:
             return False
         for note, step, tool in chain:
             detail = {"retouch": note.get("retouch")} if step == "retouch" else \
-                {"gaps": len(note.get("gaps") or [])} if step == "mend" else \
+                {"gaps": len(note.get("gaps") or []), **({"swapped": note["swapped"]} if note.get("swapped") else {})} \
+                if step == "mend" else \
                 {k: note.get(k) for k in ("endpoint", "model", "request_id", "price_usd")}
             record.setdefault("processing", []).append(
                 {"operation": step, "tool": tool, "input_path": note["replaced"], "input_sha256": note["replaced_sha256"],

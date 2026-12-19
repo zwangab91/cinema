@@ -492,8 +492,10 @@ def mend_note(work: Path, sid: str):
     from .journal import file_hash
     note = mend.notes(work).get(sid)
     here = Path(work) / "clips" / f"{sid}.mp4"
-    if not note or not note.get("gaps") or not here.is_file():
+    gaps = mend.timing_gaps(note)        # a later mend that only made frames again keeps the first one's timing
+    if not note or not gaps or not here.is_file():
         return None
+    note = dict(note, gaps=gaps)
     sha = file_hash(here)
     if sha == note.get("sha256"):
         return note
