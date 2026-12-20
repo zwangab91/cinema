@@ -316,6 +316,25 @@ class Save(Base):
         self.assertNotIn("verify", report["work"])
         self.assertFalse((self.work / "notes/rounds/r1.saved.json").exists())
 
+    def test_cloud_save_checks_brief_before_modifying_the_workspace(self):
+        with mock.patch.dict(os.environ, {"CINEMA_GCS_AUTH": "codex-oidc"}), \
+                mock.patch("studio.edit_session.check_save", side_effect=ValueError("wrong edit")) as guard, \
+                mock.patch.object(rounds, "write_log") as log, self.assertRaisesRegex(ValueError, "wrong edit"):
+            self.save(store=None, keep_renders=True)
+        guard.assert_called_once_with(self.film_dir, self.work, self.review, "experiments/demo",
+                                      "experiments/demo_review", True)
+        log.assert_not_called()
+
+    def test_keep_renders_protects_top_level_review_exports(self):
+        movie = self.review / "screening.mp4"
+        for n in (1, 2):
+            movie.write_bytes(bytes([n]))
+            code, report = self.save(keep_renders=True)
+            self.assertEqual(code, 0, report)
+        a, b = [self.st.record("experiments", "demo_review", n)["renders"]["screening.mp4"] for n in (1, 2)]
+        self.assertNotEqual(a["object"], b["object"])
+        self.assertEqual(self.st.b.read(a["object"]), bytes([1]))
+
     def test_a_verify_problem_is_said_and_recorded(self):
         with mock.patch.object(self.st, "verify", return_value=["logs/gate.txt: its object is missing"]):
             code, report = self.save()

@@ -529,6 +529,9 @@ def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, 
     from . import store as S
     area, film_id = _ref(ref)
     area2, review_id = _ref(review_ref)
+    if os.getenv("CINEMA_GCS_AUTH") == "codex-oidc" and not rehearse and store is None:
+        from .edit_session import check_save
+        check_save(film_dir, work, review_folder, ref, review_ref, keep_renders)
     review_folder = Path(review_folder)
     if not review_folder.is_dir():
         raise FilmError(f"{review_folder}: no such folder (the companion review record)")
@@ -560,7 +563,8 @@ def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, 
         st = store or S.open_store(log=log)
         common = dict(by=by, commit=S.run_commit(), session=session, dry_run=dry_run)
         parts = (("work", area, film_id, plan, dict(what=what, note=note, link=link, keep_renders=keep_renders)),
-                 ("review", area2, review_id, plan2, dict(what=review_what or what, link=review_link)))
+                 ("review", area2, review_id, plan2, dict(what=review_what or what, link=review_link,
+                                                         keep_renders=keep_renders)))
         code = 0
         for part, ar, fid, pl, kw in parts:
             n = st.save(ar, fid, pl, **common, **kw)

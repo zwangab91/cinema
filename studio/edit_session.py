@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import math
 import os
@@ -28,7 +29,13 @@ def settings(path):
     cfg = json.loads(blocks[0])
     require(isinstance(cfg, dict), "Invalid settings.")
     require(re.fullmatch(r"[0-9a-f]{40}", cfg["base"]), "Use a full base commit.")
-    require(re.fullmatch(r"[0-9a-f]{8,64}", cfg["master_prefix"]), "Invalid master checksum prefix.")
+    lock = cfg.get("source_lock", "checksum")
+    require(lock in ("checksum", "version-record"), "Unknown source lock.")
+    if lock == "version-record":
+        require("master_prefix" not in cfg and "seconds" not in cfg,
+                "A version record supplies its own checksum and duration.")
+    else:
+        require(re.fullmatch(r"[0-9a-f]{8,64}", cfg.get("master_prefix", "")), "Invalid master checksum prefix.")
     require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", cfg["slug"]), "Invalid slug.")
     require(cfg["slug"] not in {"review", "reference", "film"}, "Reserved directory.")
     require(type(cfg["source_version"]) is int and cfg["source_version"] > 0, "Pin the source version.")
@@ -44,6 +51,26 @@ def settings(path):
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
+
+
+def edit_key(cfg):
+    return {k: cfg[k] for k in ("branch", "slug", "source", "source_version", "cuts", "reviews")}
+
+
+def check_origin(origin, cfg):
+    require(origin.get("edit") == edit_key(cfg) and
+            re.fullmatch(r"[0-9a-f]{64}", origin.get("master_sha256", "")),
+            "This workspace or checkpoint belongs to another edit or lacks a verified source.")
+
+
+def live_origin(live, cfg):
+    record = live / cfg["slug"] / "notes/edit-origin.json"
+    review = live / "review/edit-origin.json"
+    require(not live.is_symlink() and record.is_file() and review.is_file(), "Missing live edit provenance.")
+    origin = read_json(record)
+    check_origin(origin, cfg)
+    require(read_json(review) == origin, "Film and review origins differ.")
+    return origin
 
 
 def preflight(cfg):
@@ -67,6 +94,20 @@ def preflight(cfg):
     require(all(git("check-ignore", "-q", rel).returncode == 0 for rel in
                 ("work/brief.md", "work/edit/live/film/film.py")),
             "The private work tree must be ignored by git.")
+    if cfg.get("source_lock") == "version-record" and (HOME / "live").exists():
+        live_origin(HOME / "live", cfg)
+
+
+def check_save(film_dir, work, review_folder, ref, review_ref, keep_renders):
+    """Reject a stale cloud checkout or exchanged destinations before either save starts."""
+    cfg = settings(BRIEF)
+    preflight(cfg)
+    require((ref, review_ref) == (cfg["cuts"], cfg["reviews"]), "Use the two destinations in the brief, in order.")
+    require(keep_renders, "Use --keep-renders for both cloud saves.")
+    live = HOME / "live"
+    for actual, name in ((film_dir, "film"), (work, cfg["slug"]), (review_folder, "review")):
+        expected = live / name
+        require(expected.is_dir() and Path(actual).resolve() == expected, "Use the active cloud edit directories.")
 
 
 def read_json(path):
@@ -79,17 +120,30 @@ def write_json(path, data):
 
 
 def inspect_record(rec, version, baseline, cfg):
-    require(rec and rec["version"] == version and rec.get("layout") == "work", "Wrong film snapshot.")
+    require(rec, f"Pinned film snapshot @{version} unavailable. No other version substituted.")
+    require(rec["version"] == version and rec.get("layout") == "work", "Wrong film snapshot.")
     require("film/film.py" in rec["records"], "Missing the actual film script.")
     tl = json.loads(rec["records"]["timeline.json"])
     require(tl["fps"] == cfg["fps"] and not tl.get("voice_estimated"), "Need the measured timeline at the expected frame rate.")
     master = rec.get("renders", {}).get(f"out/{cfg['slug']}.mp4")
     if baseline:
-        require(master and master["sha256"].startswith(cfg["master_prefix"]), "Unexpected master.")
+        require(master, "Missing source master.")
         stems = {f"mix/{bus}.wav" for bus in ("vo", "music", "amb", "sfx")}
         require(stems <= set(rec["renders"]), "Missing source audio stems.")
-        require(abs(tl["duration"] - cfg["seconds"]) < 0.5, "Unexpected source running time.")
-        require(set(cfg["required_shots"]) <= {s["id"] for s in tl["shots"]},
+        if cfg.get("source_lock") == "version-record":
+            require((rec.get("area"), rec.get("film")) == tuple(cfg["source"].split("/"))
+                    and version == cfg["source_version"], "Wrong source archive or version.")
+            require(math.isfinite(tl["duration"]) and tl["duration"] > 0, "Invalid source duration.")
+            for key in stems | {f"out/{cfg['slug']}.mp4"}:
+                item = rec["renders"][key]
+                require(item["object"].startswith("renders/" + cfg["source"] + "/") and
+                        re.fullmatch(r"[0-9a-f]{64}", item.get("sha256", "")) and
+                        re.fullmatch(r"[1-9][0-9]*", str(item.get("generation", ""))) and item["bytes"] > 0,
+                        "Incomplete or out-of-scope source render.")
+        else:
+            require(master["sha256"].startswith(cfg["master_prefix"]), "Unexpected master.")
+            require(abs(tl["duration"] - cfg["seconds"]) < 0.5, "Unexpected source running time.")
+        require(tl["shots"] and set(cfg["required_shots"]) <= {s["id"] for s in tl["shots"]},
                 "Unexpected shot map.")
     return tl
 
@@ -123,6 +177,9 @@ def check_storage(st, cfg, verify_write=False):
         require(meta and int(meta["size"]) == item["bytes"], "Source render unavailable or wrong size.")
         if item.get("generation"):
             require(str(meta.get("generation")) == str(item["generation"]), "Source generation changed.")
+        digest = (meta.get("metadata") or {}).get("sha256")
+        if digest is not None:
+            require(digest == item.get("sha256"), "Source checksum metadata changed.")
     for ref in (cfg["cuts"], cfg["reviews"]):
         st.latest_number(*ref.split("/"))
     print("Source record, master and stem metadata, and destination listing passed.")
@@ -149,6 +206,22 @@ def restore(st, home, cfg, resume=None):
     record = st.record(area, film_id, version)
     tl = inspect_record(record, version, resume is None, cfg)
     label = "resume-%d-%d" % tuple(resume) if resume else "source-%d" % version
+    pinned = cfg.get("source_lock") == "version-record"
+    if pinned:
+        if resume:
+            peer = st.record(*cfg["reviews"].split("/"), resume[1])
+            require(peer and peer.get("layout") == "folder" and peer.get("version") == resume[1],
+                    "Missing review checkpoint.")
+            origin = json.loads(record["records"].get("notes/edit-origin.json", "{}"))
+            check_origin(origin, cfg)
+            require(json.loads(peer["records"].get("edit-origin.json", "{}")) == origin,
+                    "Film and review origins differ.")
+        else:
+            origin = {"edit": edit_key(cfg), "master_sha256": record["renders"][master]["sha256"],
+                      "generation": record["renders"][master]["generation"], "duration": tl["duration"],
+                      "commit": record.get("commit")}
+        # Interrupted pulls may reuse verified files only within the very same edit.
+        label += "-" + hashlib.sha256(json.dumps(origin, sort_keys=True).encode()).hexdigest()[:16]
     stage = home / (cfg["slug"] + "-" + label)
     require(not stage.is_symlink(), "Unsafe staging directory.")
     film, wd, review = stage / "film", stage / cfg["slug"], stage / "review"
@@ -166,6 +239,12 @@ def restore(st, home, cfg, resume=None):
     if resume:
         peer = st.pull(*cfg["reviews"].split("/"), str(review), resume[1], renders=True)
         require(peer and peer["version"] == resume[1], "Missing review checkpoint.")
+    if pinned:
+        if not resume:
+            require(store.hash_file(wd / master)[0] == origin["master_sha256"], "Source master checksum mismatch.")
+            write_json(wd / "notes/edit-origin.json", origin)
+            write_json(review / "edit-origin.json", origin)
+        require(live_origin(stage, cfg) == origin, "Unexpected restored source.")
     # Never promote a prior project's spending permission into this session.
     settings = wd / "production.json"
     config = read_json(settings) if settings.exists() else {}
@@ -285,7 +364,12 @@ def main(argv=None):
             check_storage(store.open_store(), cfg, args.verify_write)
         elif args.action == "restore":
             require(not (HOME / "live").exists(), "Continue the live edit. No restore needed.")
-            restore(store.open_store(), HOME, cfg, args.resume)
+            if cfg.get("source_lock") == "version-record":
+                require(os.getenv("CINEMA_GCS_AUTH") == "codex-oidc", "Activate the cloud OIDC environment first.")
+            st = store.open_store()
+            if not args.resume and cfg.get("source_lock") == "version-record":
+                check_storage(st, cfg)
+            restore(st, HOME, cfg, args.resume)
             print("Restored into", HOME / "live")
         elif args.action == "tracks":
             require(args.output.resolve().is_relative_to((ROOT / "work").resolve()), "Use an ignored work/ destination.")

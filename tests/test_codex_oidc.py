@@ -148,6 +148,29 @@ class StorageCheck(unittest.TestCase):
             edit_session.check_storage(self.st, self.cfg, True)
         self.b.upload.assert_not_called()
 
+    def test_missing_snapshot_and_checksum_mismatch_prevent_markers(self):
+        self.b.meta.side_effect = lambda n: {**self.lookup(n), "metadata": {"sha256": "1"*64}}
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            edit_session.check_storage(self.st, self.cfg, True)
+        self.inspected.side_effect = ValueError("snapshot unavailable")
+        self.st.record.return_value = None
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            edit_session.check_storage(self.st, self.cfg, True)
+        self.b.upload.assert_not_called()
+
+    def test_first_restore_checks_pinned_source_before_pulling(self):
+        cfg = dict(self.cfg, source_lock="version-record")
+        self.inspected.side_effect = ValueError("snapshot unavailable")
+        self.st.record.return_value = None
+        with patch.dict(os.environ, MODE), patch.object(edit_session, "settings", return_value=cfg), \
+                patch.object(edit_session, "preflight"), patch.object(edit_session, "HOME") as home, \
+                patch.object(store, "open_store", return_value=self.st), contextlib.redirect_stderr(io.StringIO()):
+            home.__truediv__.return_value.exists.return_value = False
+            self.assertEqual(edit_session.main(["restore"]), 1)
+        self.st.record.assert_called_once_with("films", "demo", 3)
+        self.st.pull.assert_not_called()
+        self.b.upload.assert_not_called()
+
     def test_idempotent_marker_readback(self):
         self.b.upload.side_effect = [None, gcs.PreconditionFailed()]
         self.b.read.return_value = b"Cloud edit storage check v1\n"

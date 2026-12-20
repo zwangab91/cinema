@@ -27,6 +27,8 @@ The identity check lists a reserved, unused prefix and expects a 403 for an obje
 
 Place the owner's private Markdown brief in the ignored `work/brief.md` path in the cloud checkout. It contains one JSON settings block and no credentials.
 
+The branch and base commit identify the tools. The source archive and its exact positive version identify the film. Updating a branch never advances the requested cut. For a source still uploading, set `source_lock` to `version-record` in the private brief and omit `master_prefix` and `seconds`. This mode takes the full master digest and duration from that one archive record. The record must identify the expected archive and include a measured timeline, script, master and four stems with sizes, generations and SHA-256 digests. A missing record stops the first restore before any media download. Retry after the owner finishes the upload. Never substitute a nearby version. Existing briefs with a known checksum prefix and runtime keep their original checks.
+
 ```bash
 python -m studio.edit_session doctor
 python -m studio.edit_session check-storage
@@ -39,6 +41,10 @@ The doctor checks branch, base ancestry and ignored paths offline. The read-only
 1. If `work/edit/live` exists, inspect its handoff and continue in place.
 2. To recover on a fresh machine, confirm the most recent pair of verified private versions. Run `python -m studio.edit_session restore --resume FILM_NUMBER REVIEW_NUMBER` using those integers.
 3. For a first edit from the pinned source, run `python -m studio.edit_session restore`. The staging directory is reusable after an interrupted transfer. No existing live tree is replaced.
+
+In version-record mode, the first restore checks the current object metadata, verifies the downloaded master and records its origin in both the film notes and the review directory. Preserve both copies of `edit-origin.json` for recovery. The doctor rejects a live workspace from another edit. Recovery checks the two origins before pulling media. Independently match the round and commit in the handoff, since several rounds can share an origin.
+
+For OIDC round saves use the live film, work and review directories and the exact pair of output destinations from the brief. The save command checks these before updating the log and applies `--keep-renders` to both destinations. Keep a new edit on its own remote branch. Always check the remote and push only the named branch explicitly.
 
 Review the restored script before executing it. The working root is `$PWD/work/edit/live`. Export that cloud path as `CINEMA_WORK` in each new shell. The `film` directory contains the restored script. Use the work directory matching the slug in the brief. Do not substitute an example script or estimated timeline for the approved source.
 
