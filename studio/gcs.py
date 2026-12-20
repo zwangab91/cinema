@@ -1,7 +1,9 @@
 """Google Cloud Storage for the films' outputs (docs/STORAGE.md): a small JSON-API client. Standard library only.
 
 Credentials
-    No key file anywhere, and no long-lived secret is ever stored. Four ways in:
+    No key file anywhere, and no long-lived secret is ever stored. Five ways in:
+      - CINEMA_GCS_AUTH=codex-oidc: use the Google Cloud identity attached to the private edit environment.
+        gcloud handles federation and renewal. No service account signing privilege is needed for editing.
       - CINEMA_GCS_TOKEN: a short-lived access token to send as it is (the one scripts/setup_storage.sh prints);
       - nothing at all: in a Claude Code cloud session the owner enters that token in the session's secure form, and
         the session's network proxy adds it to every request to storage.googleapis.com. This code never sees it
@@ -34,6 +36,7 @@ import http.client
 import json
 import os
 import random
+import subprocess
 import threading
 import time
 import urllib.error
@@ -138,6 +141,46 @@ def _opener(base: str):
     return urllib.request.build_opener(*handlers)
 
 
+class CodexToken:
+    """Use the cloud environment's gcloud credential chain. Cache briefly across concurrent transfers."""
+
+    def __init__(self, project: str, clock=time.monotonic):
+        self.project = project
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._token = None
+        self._until = 0.0
+
+    def invalidate(self, rejected: str):
+        with self._lock:
+            if self._token == rejected:
+                self._token = None
+
+    def __call__(self) -> str:
+        with self._lock:
+            if self._token and self.clock() < self._until:
+                return self._token
+            child = {k: v for k, v in os.environ.items() if k not in
+                     ("GEMINI_API_KEY", "FAL_KEY", "CINEMA_GCS_TOKEN")}
+            child.update(CLOUDSDK_CORE_DISABLE_PROMPTS="1", CLOUDSDK_CORE_LOG_HTTP="false",
+                         CLOUDSDK_CORE_DISABLE_FILE_LOGGING="true", CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK="1")
+            try:
+                result = subprocess.run(
+                    ["gcloud", "--quiet", "--project=" + self.project, "auth", "print-access-token"],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    env=child, timeout=45, check=True)
+                value = result.stdout.decode("ascii").strip()
+            except FileNotFoundError:
+                raise Denied(401, "gcloud is missing. Activate the prepared cloud edit environment.") from None
+            except (OSError, subprocess.SubprocessError, UnicodeError):
+                raise Denied(401, "Check the attached Google Cloud identity, network and trust policy.") from None
+            if not value or any(not 33 <= ord(c) <= 126 for c in value):
+                raise Denied(401, "Unexpected credential response from gcloud.")
+            # The CLI can return a cached token with less than an hour left. A 401 forces one fresh lookup.
+            self._token, self._until = value, self.clock() + 240
+            return value
+
+
 class Bucket:
     """One bucket through the JSON API. token: an access token to send, or a function returning one (Federated);
     None sends none (see the module notes). signer: the service account's signature of bytes, for signed links
@@ -171,8 +214,20 @@ class Bucket:
     def _once(self, method: str, url: str, headers: dict | None = None, data: bytes | None = None,
               timeout: float | None = None):
         """One request, as it went: (status, headers, body). Raises _Transient if no answer came."""
-        h = dict(headers or {})
+        if isinstance(self.token, CodexToken):
+            # This covers resumable session URLs as well as normal object operations.
+            dest = urllib.parse.urlsplit(url)
+            if dest.scheme != "https" or dest.netloc not in ("storage.googleapis.com", "storage.googleapis.com:443"):
+                raise Denied(403, "Refused to send cloud credentials outside Google Cloud Storage.")
         token = self.token() if callable(self.token) else self.token
+        result = self._request(method, url, headers, data, timeout, token)
+        if result[0] == 401 and isinstance(self.token, CodexToken):
+            self.token.invalidate(token)
+            result = self._request(method, url, headers, data, timeout, self.token())
+        return result
+
+    def _request(self, method, url, headers, data, timeout, token):
+        h = dict(headers or {})
         if token:
             h["Authorization"] = f"Bearer {token}"
         req = urllib.request.Request(url, data=data, method=method, headers=h)
@@ -194,6 +249,8 @@ class Bucket:
             raise NotFound(f"gs://{self.name}: not found")
         if status == 412:
             raise PreconditionFailed()
+        if status in (401, 403) and isinstance(self.token, CodexToken):
+            raise Denied(status, "Cloud storage refused access. Check the OIDC attachment and bucket conditions.")
         if status == 401:
             raise Denied(401, "Google Cloud Storage refused the request: no access token reached it, or it has expired "
                               "(they last an hour, or up to 12 with HOURS=12). Run scripts/setup_storage.sh in "
@@ -681,17 +738,26 @@ def fake_bucket(base: str, **kw) -> Bucket:
 
 def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, cloud_run: bool | None = None,
                 metadata: MetadataToken | None = None, **kw) -> Bucket:
-    """The bucket, signed in as fits where this runs: CINEMA_GCS_TOKEN if set; the Vercel function's keyless sign-in
+    """Explicit Codex OIDC mode, or CINEMA_GCS_TOKEN if set; the Vercel function's keyless sign-in
     there; the service account of the Cloud Run job on Cloud Run (metadata: its token source, for tests); else no
     token (a Claude Code session's proxy adds it). With CINEMA_GCS_FAKE set, none of these: the stand-in bucket of
     tests/gcs_fake.py at that address (fake_bucket), for a rehearsal."""
     env = os.environ if env is None else env
+    auth = (env.get("CINEMA_GCS_AUTH") or "").strip()
+    if auth and auth != "codex-oidc":
+        raise StoreError(400, "Unknown CINEMA_GCS_AUTH mode.")
+    if auth and (env.get(FAKE_ENV) or env.get("CINEMA_GCS_TOKEN") or env.get("CINEMA_STORE")):
+        raise StoreError(400, "Codex OIDC requires the repository store and no static token or fake bucket.")
     if (env.get(FAKE_ENV) or "").strip():
         return fake_bucket(env[FAKE_ENV], **kw)
     cfg = cfg or load_config(env=env)
     if not cfg:
         raise StoreError(500, "studio/store.json is missing (and CINEMA_STORE is not set): the owner runs "
                               "scripts/setup_storage.sh once in Cloud Shell, and its settings line is committed")
+    if auth:
+        if not cfg.get("project") or kw.get("base", STORAGE) != STORAGE:
+            raise StoreError(400, "Codex OIDC requires the storage project and standard HTTPS endpoint.")
+        return Bucket(cfg["bucket"], token=CodexToken(cfg["project"]), **kw)
     sa = cfg.get("serviceAccount")
     token = (env.get("CINEMA_GCS_TOKEN") or "").strip() or None
     if token:
@@ -715,6 +781,7 @@ def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, c
 __all__ = [
     "VERCEL_TOKEN",
     "Bucket",
+    "CodexToken",
     "Denied",
     "Federated",
     "MetadataToken",

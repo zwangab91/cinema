@@ -1,4 +1,7 @@
-"""Restore a pinned film or resume an edit. Generate candidate text tracks. No cloud writes or model calls."""
+"""Check the edit environment, restore a film and generate candidate text tracks. No model calls.
+
+Only check-storage --verify-write creates small, fixed storage markers. It never replaces existing objects.
+"""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +15,7 @@ import shutil
 import subprocess
 import sys
 
-from . import ROOT, store
+from . import ROOT, gcs, store
 
 HOME = ROOT / "work" / "edit"
 BRIEF = ROOT / "work" / "brief.md"
@@ -50,8 +53,11 @@ def preflight(cfg):
     print("Branch:", branch or "(unknown or detached)")
     print("Workspace:", HOME, "[live]" if (HOME / "live").exists() else "[not restored]")
     print("Free GiB:", shutil.disk_usage(ROOT).free // (1 << 30))
-    print("Storage token in process:", "present" if os.getenv("CINEMA_GCS_TOKEN") else
-          "absent (host authentication may still work). No network probe.")
+    if os.getenv("CINEMA_GCS_AUTH") == "codex-oidc":
+        print("Storage: Codex OIDC selected. No network probe.")
+        require(shutil.which("gcloud"), "Activate the prepared cloud edit environment to use gcloud.")
+    else:
+        print("Storage: default authentication. No network probe.")
     missing = [x for x in ("ffmpeg", "ffprobe") if not shutil.which(x)]
     print("Media tools:", ("missing " + ", ".join(missing)) if missing else "found")
     require(not (ROOT / "work").is_symlink() and not HOME.is_symlink(), "Use a local work directory.")
@@ -86,6 +92,50 @@ def inspect_record(rec, version, baseline, cfg):
         require(set(cfg["required_shots"]) <= {s["id"] for s in tl["shots"]},
                 "Unexpected shot map.")
     return tl
+
+
+def check_identity(bucket):
+    """Check the bucket-level list permission and the restricted read boundary without the private brief."""
+    require(isinstance(bucket.token, gcs.CodexToken), "Select Codex OIDC before checking storage.")
+    unused = "access-boundary-check/unused"
+    bucket.list(unused, page=1)
+    # A principal with broad object read access would see a 404 or metadata instead of a 403.
+    try:
+        bucket.meta(unused)
+    except gcs.Denied as e:
+        if e.status != 403:
+            raise
+    else:
+        raise ValueError("Expected an out-of-scope read to be denied. Check the identity and bucket roles.")
+    print("Storage listing allowed and out-of-scope object read denied.")
+
+
+def check_storage(st, cfg, verify_write=False):
+    """Verify the source and destination access without restoring media or printing private identifiers."""
+    bucket = st.b
+    check_identity(bucket)
+    version = cfg["source_version"]
+    record = st.record(*cfg["source"].split("/"), version)
+    inspect_record(record, version, True, cfg)
+    for path in [f"out/{cfg['slug']}.mp4", *(f"mix/{bus}.wav" for bus in ("vo", "music", "amb", "sfx"))]:
+        item = record["renders"][path]
+        meta = bucket.meta(item["object"])
+        require(meta and int(meta["size"]) == item["bytes"], "Source render unavailable or wrong size.")
+        if item.get("generation"):
+            require(str(meta.get("generation")) == str(item["generation"]), "Source generation changed.")
+    for ref in (cfg["cuts"], cfg["reviews"]):
+        st.latest_number(*ref.split("/"))
+    print("Source record, master and stem metadata, and destination listing passed.")
+    if verify_write:
+        marker = b"Cloud edit storage check v1\n"
+        for ref in (cfg["cuts"], cfg["reviews"]):
+            name = ref + "/checks/oidc-v1.txt"
+            try:
+                bucket.upload(name, data=marker, create_only=True)
+            except gcs.PreconditionFailed:
+                print("An existing marker was preserved. This path will be read back only.")
+            require(bucket.read(name) == marker, "Unexpected storage marker. No overwrite attempted.")
+        print("Both storage markers verified.")
 
 
 def restore(st, home, cfg, resume=None):
@@ -214,6 +264,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     cmd = parser.add_subparsers(dest="action", required=True)
     cmd.add_parser("doctor", help="Local checks only")
+    cmd.add_parser("check-identity", help="Check scoped cloud access without a private brief or any writes")
+    p = cmd.add_parser("check-storage", help="Read the pinned record and metadata. Check restricted access.")
+    p.add_argument("--verify-write", action="store_true", help="Create and verify small, fixed destination markers")
     p = cmd.add_parser("restore", help="Pull the pinned source, or name the two saved versions for recovery.")
     p.add_argument("--resume", type=int, nargs=2, metavar=("FILM", "REVIEW"))
     p = cmd.add_parser("tracks", help="Generate caption candidates from a measured timeline, no rendering")
@@ -221,9 +274,16 @@ def main(argv=None):
     p.add_argument("output", type=Path, help="New directory under work/")
     args = parser.parse_args(argv)
     try:
+        if args.action == "check-identity":
+            require(os.getenv("CINEMA_GCS_AUTH") == "codex-oidc", "Activate the cloud OIDC environment first.")
+            check_identity(gcs.open_bucket())
+            return 0
         cfg = settings(BRIEF)
         preflight(cfg)
-        if args.action == "restore":
+        if args.action == "check-storage":
+            require(os.getenv("CINEMA_GCS_AUTH") == "codex-oidc", "Activate the cloud OIDC environment first.")
+            check_storage(store.open_store(), cfg, args.verify_write)
+        elif args.action == "restore":
             require(not (HOME / "live").exists(), "Continue the live edit. No restore needed.")
             restore(store.open_store(), HOME, cfg, args.resume)
             print("Restored into", HOME / "live")
