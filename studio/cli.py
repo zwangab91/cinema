@@ -58,6 +58,9 @@ def stamp(t):
 def export_texts(film) -> dict:
     """{name: text} of the three exports of a loaded film (its fixes laid over: studio.fixes), as `export` writes
     them. The timings come from the film's work folder ($CINEMA_WORK/<SLUG>): its narration and voice lines."""
+    if getattr(film, "MEASURED_EDIT", None) is not None:
+        from .conformed import exports
+        return {**exports(film, work_dir(film.SLUG) / "timeline.json"), ESTIMATED: False}
     tl = timeline.build(film)
     at = {s["id"]: s for s in tl["shots"]}
     poem = film.poem_parts()
