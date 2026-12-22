@@ -68,7 +68,9 @@ class Rehearsal(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.env = {k: v for k, v in os.environ.items() if k not in ("CINEMA_GCS_TOKEN", "CINEMA_STORE")}
+        # The stand-in runs on loopback. Do not inherit a live storage mode.
+        storage = {"CINEMA_GCS_AUTH", "CINEMA_GCS_TOKEN", "CINEMA_STORE"}
+        self.env = {k: v for k, v in os.environ.items() if k not in storage}
         self.env.update(CINEMA_GCS_FAKE=self.fake.base, PYTHONDONTWRITEBYTECODE="1", CINEMA_WORK=str(self.tmp / "work"))
 
     def store(self, *argv) -> subprocess.CompletedProcess:

@@ -56,6 +56,33 @@ class Auth(unittest.TestCase):
         self.assertEqual(token(), "second")
         self.assertEqual(self.cli.call_count, 2)
 
+    def test_edit_gateway_uses_short_writes_and_large_verification_reads(self):
+        data = b"x" * (gcs.STEP + 19)
+        with patch.object(self.bucket, "_once", side_effect=[
+                (200, {"Location": URL}, b""),
+                (308, {"Range": f"bytes=0-{gcs.STEP-1}"}, b""),
+                (200, {}, b'{"generation":"2"}')]) as send:
+            self.bucket.upload("test", data)
+        start, first, last = [req.args for req in send.call_args_list]
+        self.assertIn("uploadType=resumable", start[1])
+        self.assertIn("ifGenerationMatch=0", start[1])
+        self.assertEqual([len(first[3]), len(last[3])], [gcs.STEP, 19])
+        self.assertEqual(first[3] + last[3], data)
+        chunks = []
+        with patch.object(self.bucket, "_call", return_value=(206, {}, data)) as get:
+            self.bucket.download("test", generation="2", size=len(data), sink=chunks.append)
+        get.assert_called_once()
+        self.assertEqual(get.call_args.kwargs["headers"], {"Range": f"bytes=0-{len(data)-1}"})
+        self.assertEqual(chunks, [data])
+
+    def test_explicit_transfer_sizes_and_ordinary_bucket_defaults(self):
+        plain = gcs.open_bucket(CONFIG, env={}, vercel=False, cloud_run=False)
+        self.assertEqual((plain.chunk, plain.small, plain.download_chunk), (gcs.CHUNK, gcs.SMALL, None))
+        custom = gcs.open_bucket(CONFIG, env=MODE, small=70, chunk=2*gcs.STEP)
+        self.assertEqual((custom.chunk, custom.small, custom.download_chunk), (2*gcs.STEP, 70, 2*gcs.STEP))
+        with self.assertRaises(ValueError):
+            gcs.open_bucket(CONFIG, env=MODE, download_chunk=-1)
+
     def test_no_credential_output_or_fallback_on_failure(self):
         for failure in [FileNotFoundError(), subprocess.TimeoutExpired(["private"], 1),
                         subprocess.CalledProcessError(1, ["private"], output=b"private")]:

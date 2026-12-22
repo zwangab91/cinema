@@ -194,7 +194,7 @@ class Bucket:
 
     def __init__(self, name: str, token=None, base: str = STORAGE, timeout: float = 120.0,
                  retries: int = 6, chunk: int = CHUNK, small: int = SMALL, backoff: float = 1.5,
-                 signer=None, service_account: str | None = None):
+                 signer=None, service_account: str | None = None, download_chunk: int | None = None):
         self.name = name
         self.token = token
         self.signer = signer
@@ -205,6 +205,9 @@ class Bucket:
         self.timeout = timeout
         self.retries = retries
         self.chunk = chunk
+        if download_chunk is not None and download_chunk <= 0:
+            raise ValueError("download_chunk must be positive")
+        self.download_chunk = download_chunk
         self.small = small
         self.backoff = backoff
         self._open = _opener(self.base)
@@ -367,7 +370,7 @@ class Bucket:
         try:
             got = 0
             while got < size:
-                end = min(size, got + self.chunk) - 1
+                end = min(size, got + (self.download_chunk or self.chunk)) - 1
                 _, _, body = self._call("GET", self._o(name), params=params, ok=(200, 206),
                                         headers={"Range": f"bytes={got}-{end}"})
                 if not body:
@@ -774,9 +777,11 @@ def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, c
     if auth:
         if not cfg.get("project") or kw.get("base", STORAGE) != STORAGE:
             raise StoreError(400, "Codex OIDC requires the storage project and standard HTTPS endpoint.")
-        # Leave room for multipart headers on connections with a small per-request limit.
-        kw.setdefault("small", 2 << 20)
-        kw.setdefault("chunk", 4 << 20)
+        # The edit gateway accepts larger responses than request bodies. Keep
+        # verification reads large and start resumable writes at one GCS step.
+        kw.setdefault("download_chunk", kw.get("chunk", 4 << 20))
+        kw.setdefault("small", STEP)
+        kw.setdefault("chunk", STEP)
         return Bucket(cfg["bucket"], token=CodexToken(cfg["project"]), **kw)
     sa = cfg.get("serviceAccount")
     token = (env.get("CINEMA_GCS_TOKEN") or "").strip() or None
