@@ -81,6 +81,36 @@ class Auth(unittest.TestCase):
         self.assertEqual(one[2]["Content-Range"], headers["Content-Range"])
         self.assertEqual((one[3], one[-1], two[-1]), (b"abc", "first", "second"))
 
+    def test_unreachable_status_query_restarts_only_a_conditional_upload(self):
+        self.bucket.retries = 2
+        self.bucket.chunk = gcs.STEP
+        data = b"x" * (gcs.STEP + 3)
+        opened = (200, {"Location": URL}, b"")
+        piece = (308, {"Range": f"bytes=0-{gcs.STEP - 1}"}, b"")
+        failure = (503, {}, b"")
+        first = [opened, piece, failure, failure, failure]
+        seen = []
+        with patch.object(self.bucket, "_once", side_effect=first + [
+                opened, piece, (200, {}, b'{"generation":"7"}')]) as send:
+            self.bucket.small = 0
+            result = self.bucket.upload("clip", data, progress=seen.append)
+        self.assertEqual(result, {"generation": "7"})
+        self.assertEqual(seen, [gcs.STEP, 3])
+        posts = [c.args[1] for c in send.call_args_list if c.args[0] == "POST"]
+        self.assertEqual(len(posts), 2)
+        self.assertEqual(posts[0], posts[1])
+        self.assertIn("ifGenerationMatch=0", posts[1])
+        with patch.object(self.bucket, "_once", side_effect=first):
+            with self.assertRaisesRegex(gcs.StoreError, "did not say"):
+                self.bucket.upload("clip", data, create_only=False)
+
+    def test_incomplete_answer_with_no_new_bytes_is_bounded(self):
+        self.bucket.retries = 2
+        with patch.object(self.bucket, "_once", return_value=(308, {}, b"")) as send:
+            with self.assertRaisesRegex(gcs.StoreError, "acknowledging"):
+                self.bucket._send(URL, 3, lambda a, b: b"abc", lambda n: None)
+        self.assertEqual(send.call_count, 3)
+
     def test_size_limit_resumes_in_smaller_pieces_at_confirmed_offset(self):
         size = 4 * gcs.STEP
         self.bucket.chunk = size

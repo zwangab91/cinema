@@ -95,6 +95,10 @@ class _Transient(Exception):
     pass
 
 
+class _OffsetUnknown(StoreError):
+    """An upload may have committed, but the session stopped answering status queries."""
+
+
 class _SessionLost(Exception):
     pass
 
@@ -464,6 +468,12 @@ class Bucket:
                 return self._send(session, size, read, stored)
             except _SessionLost:
                 continue
+            except _OffsetUnknown:
+                # A second session must never overwrite a possible first commit.
+                # Reuse the same generation precondition and report progress once.
+                if "ifGenerationMatch" not in params:
+                    raise
+                continue
         raise StoreError(502, f"the upload of {res['name']} kept losing its session")
 
     def _send(self, session: str, size: int, read, stored) -> dict:
@@ -484,6 +494,11 @@ class Bucket:
                 return json.loads(body)
             if status == 308:
                 got = self._persisted(h)
+                if got <= sent:
+                    stalls += 1
+                    if stalls > self.retries:
+                        raise _OffsetUnknown(502, "Google Cloud Storage stopped acknowledging new bytes")
+                    self._sleep(stalls - 1)
             elif status in (404, 410):
                 raise _SessionLost()
             elif status is None or status in (408, 429) or status >= 500 or (status == 413 and len(piece) > STEP):
@@ -532,7 +547,7 @@ class Bucket:
                 self._sleep(attempt)
                 continue
             self._fail(status, body)
-        raise StoreError(502, "Google Cloud Storage did not say how far the upload got")
+        raise _OffsetUnknown(502, "Google Cloud Storage did not say how far the upload got")
 
 
 def sign_url(bucket: str, name: str, service_account: str, signer, t: int, expires: int,
