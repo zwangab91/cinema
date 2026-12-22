@@ -510,7 +510,7 @@ the same day. Silent skips hide data loss for days.
 
 ### OWN-255 · Make the storage token last longer {#own-255}
 
-**Raised** [O204] 16 Dec 23:35 · **Area** Bucket token · **Status** partly fixed (untested)
+**Raised** [O204] 16 Dec 23:35 · **Area** Bucket token · **Status** closed 17 Dec: one-hour tokens kept, the owner's choice
 
 **The owner's words**
 
@@ -533,6 +533,25 @@ while a save is waiting [OWN-247]. On 17 Dec the token the owner refreshed at 00
 
 **Before and after.** Before: one hour, always. After: up to 12 hours where the org policy allows it; unverified on
 the real project.
+
+**Diagnosed 17 Dec.** The owner: “It seems that the storage.googleapis.com secret still expires in 1 hour, even after we
+tried to set the expiration time to 12 hours in the google cloud shell command. Can you help debug?” Findings: (1)
+`main` serves the `HOURS` code, so the owner ran it. (2) gcloud sends the lifetime: in gcloud 570, `--lifetime` sets
+`_lifetime` on google-auth's impersonated credentials, which post `"lifetime": "43200s"`. (3) The cause: setting the org
+policy takes `orgpolicy.policy.set`. The Organization Policy Administrator role carries it and can be granted only on an
+organization, and the Owner role does not carry it (docs.cloud.google.com/iam/docs/roles-permissions/orgpolicy). The
+store's project was made by AI Studio under a personal account, so it almost certainly has no organization and can never
+give a pass over an hour. The script fell back to one hour as designed, but said so in the middle of its output and
+still ended as usual. **Fix to the script:** its line `above the project:` says what is above the project. With nothing
+above it, it explains in plain words that HOURS cannot help, and skips the policy step, which would only fail. Its last
+lines give the real lifetime and end time from Google's tokeninfo, and repeat beside the token why the pass is shorter
+than asked; that also catches a pass Google issues shorter than it accepted. Tested in eight cases against stand-in
+gcloud and curl; not yet run on the real project. **Open:** a pass that lasts longer needs either an organization for
+the project (Cloud Identity Free needs a domain the owner controls; then 12 hours at most) or a set-once relay in the
+project, which would add one long-lived secret.
+
+**Decided 17 Dec.** Offered both, the owner answered: “NVM we'll stick to the 1 hour key”. Neither is built; saves
+use one-hour tokens and the waiting saver. Do not propose a longer pass again unless the owner asks.
 
 **Caught by** the owner only.
 

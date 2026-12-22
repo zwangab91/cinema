@@ -253,7 +253,7 @@ class Bucket:
             raise Denied(status, "Cloud storage refused access. Check the OIDC attachment and bucket conditions.")
         if status == 401:
             raise Denied(401, "Google Cloud Storage refused the request: no access token reached it, or it has expired "
-                              "(they last an hour, or up to 12 with HOURS=12). Run scripts/setup_storage.sh in "
+                              "(the script prints when it stops working). Run scripts/setup_storage.sh in "
                               f"Cloud Shell for a new one ({_message(status, body)})")
         if status == 403:
             raise Denied(403, f"Google Cloud Storage: the token's account may not do this ({_message(status, body)})")

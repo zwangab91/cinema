@@ -185,7 +185,7 @@ loudness; higher is better) and mouth motion in silence (lower is better). See `
 | Intermediate cuts written to one path (`out/tianmu.mp4`) | edit1–edit6 overwrote each other; the cut the round-5 reviewers watched is gone | `--keep-renders` (renders named by content) | Claude |
 | Save code that shared one film between versions | v16 was saved without its cut | Each version keeps its own film (`530cf1d`) | Claude |
 | A keep-list written before new record types existed | `clips/mended.json`, `clips/restored.json`, `cast/libai.png`, handoffs and imported stills were skipped silently in v16–v18 | Keep-list fix `af8d8a1`; copies in review record 4 | Claude |
-| The one-hour storage token | Expired at least four times on 16 Dec; round 7 waited 2 h 23 min to be saved | `HOURS=12` in `scripts/setup_storage.sh` (unconfirmed for this project) | Platform |
+| The one-hour storage token | Expired at least four times on 16 Dec; round 7 waited 2 h 23 min to be saved | `HOURS=12` in `scripts/setup_storage.sh` (needs a project inside an organization; the store's almost certainly has none, and the owner keeps one-hour tokens) | Platform |
 | Rewriting saved bucket data to remove read-side fixes | Saved versions are immutable and the site cannot overwrite them; “Keep as is” [O090] | A save-time shape check | Owner |
 | A hard-link dedup of the journal backup, to free memory | `fixes.r7pre.json` was then overwritten through the link | Restored from the bucket; write to a temp file and rename; back up under new, unique names | Claude |
 | Concurrent writers to `receipts.json` | Writers overwrote each other | Rebuilt from logs; an fcntl lock | Claude |
