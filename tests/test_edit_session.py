@@ -219,6 +219,60 @@ class Restore(unittest.TestCase):
         self.assertEqual((m["ref"], m["review"]), (self.cfg["cuts"] + "@4", self.cfg["reviews"] + "@3"))
         self.assertEqual((self.home / "live/review/log.md").read_text(), "ok")
 
+    def install_pair(self):
+        self.use_record()
+        cut.restore(self.st, self.home, self.cfg)
+        origin = cut.read_json(self.home / "live/review/edit-origin.json")
+        records = dict(self.item["records"], **{"notes/edit-origin.json": json.dumps(origin)})
+        self.bucket.put(self.cfg["cuts"], 2, dict(self.item, version=2, film="new", records=records))
+        files = {f"rushes/{k}/original.mp4": self.bucket.asset(k + " copy", data)
+                 for k, data in (("same", b"A"), ("diff", b"X"))}
+        files["proofs/original.mp4"] = self.bucket.asset("out of scope", b"A")
+        self.bucket.put(self.cfg["reviews"], 3, {"version": 3, "layout": "folder", "records": {
+            "edit-origin.json": json.dumps(origin)}, "files": files})
+
+    def test_explicit_link_uses_only_immutable_originals_and_matches_full_checksum(self):
+        self.install_pair()
+        for use in (True, False):
+            home = self.home / ("short" if use else "all")
+            cut.restore(self.st, home, self.cfg, (2, 3), link_media=use)
+            one = home / "live/demo/clips/A.mp4"
+            peer = home / "live/review"
+            self.assertEqual(one.samefile(peer / "rushes/same/original.mp4"), use)
+            self.assertFalse(one.samefile(peer / "proofs/original.mp4"))
+            self.assertEqual((peer / "rushes/diff/original.mp4").read_bytes(), b"X")
+            self.assertEqual((peer / "rushes/same/original.mp4").read_bytes(), b"A")
+
+    def test_link_fallback_and_retry_after_interruption(self):
+        self.install_pair()
+        home = self.home / "again"
+        self.bucket.files["same copy"] = b"!"
+        with patch.object(cut.os, "link", side_effect=OSError), self.assertRaises(store.StoreError):
+            cut.restore(self.st, home, self.cfg, (2, 3), link_media=True)
+        self.assertFalse((home / "live").exists())
+        cut.restore(self.st, home, self.cfg, (2, 3), link_media=True)
+        self.assertTrue((home / "live/demo/clips/A.mp4").samefile(home / "live/review/rushes/same/original.mp4"))
+
+    def test_links_reject_changed_media_and_symlinks(self):
+        self.install_pair()
+        wd = self.home / "live/demo"
+        peer = self.home / "live/review"
+        record = self.st.record("films", "notes", 3)
+        src = wd / "clips/A.mp4"
+        src.write_bytes(b"U")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            cut.link_originals(wd, peer, self.item, record)
+        src.write_bytes(b"A")
+        (peer / "rushes").symlink_to(wd)
+        with self.assertRaisesRegex(ValueError, "Unsafe"):
+            cut.link_originals(wd, peer, self.item, record)
+        self.assertFalse((wd / "same").exists())
+
+    def test_links_need_a_pinned_resume(self):
+        with self.assertRaisesRegex(ValueError, "pinned resume"):
+            cut.restore(self.st, self.home, self.cfg, link_media=True)
+        self.assertFalse((self.home / "live").exists())
+
 
 class Captions(unittest.TestCase):
     def setUp(self):

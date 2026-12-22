@@ -50,6 +50,12 @@ For OIDC round saves use the live film, work and review directories and the exac
 
 Review the restored script before executing it. The working root is `$PWD/work/edit/live`. Export that cloud path as `CINEMA_WORK` in each new shell. The `film` directory contains the restored script. Use the work directory matching the slug in the brief. Do not substitute an example script or estimated timeline for the approved source.
 
+### Large cloud recoveries
+
+With a version-record brief you can add `--link-media` to a paired `restore --resume` on a fresh machine. Identical camera originals in the clip and rushes directories can then share storage. Both names refer to the same file, including its timestamps. Keep both read-only and use atomic replacement for future edits. Matching requires the same size and full SHA-256. A failed link falls back to the usual download, so allow disk space for that case.
+
+In Codex OIDC mode, `CINEMA_GCS_ATTEMPTS` sets the number of attempts for transient storage errors. It accepts 1 to 60 and defaults to 6. Larger values allow retries over a longer period during a storage outage. This applies only to storage. It has no effect on content generation or billing.
+
 ## Timed text and delivery
 
 Run `python -m studio.edit_session tracks INPUT_TIMELINE OUTPUT_DIRECTORY` with the measured timeline and a new directory under `work/`. This emits candidate overlay lists and Chinese, English and bilingual tracks in ASS and SRT. The original timeline stays intact. Conform titles, end timing, captions, sound and credits for each edition. Check actual playback. The command does not render or mux video.

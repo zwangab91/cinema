@@ -220,7 +220,40 @@ def check_storage(st, cfg, verify_write=False):
         print("Both storage markers verified.")
 
 
-def restore(st, home, cfg, resume=None):
+def link_originals(wd, review, film_record, review_record):
+    """Seed the second pull only for identical, immutable camera originals on the same disk.
+
+    The regular store pull checks the files again. The two names share bytes and file attributes.
+    Treat both as read-only and replace a clip by atomic rename.
+    """
+    originals = {}
+    for key, entry in film_record.get("files", {}).items():
+        if re.fullmatch(r"media/clips/[a-zA-Z0-9_-]+\.mp4", key):
+            originals[(entry["sha256"], entry["bytes"])] = wd / key[6:]
+    linked = 0
+    require(wd.resolve() == wd.absolute() and review.resolve() == review.absolute(), "Unsafe media root.")
+    for key, entry in review_record.get("files", {}).items():
+        if not re.fullmatch(r"rushes/[a-zA-Z0-9_-]+/original\.mp4", key):
+            continue
+        src = originals.get((entry["sha256"], entry["bytes"]))
+        if src is None:
+            continue
+        dst = review / key
+        require(src.resolve() == src.absolute() and dst.resolve() == dst.absolute(), "Unsafe media path.")
+        if dst.exists():
+            continue
+        require(src.is_file() and src.stat().st_size == entry["bytes"]
+                and store.hash_file(src)[0] == entry["sha256"], "Source changed during staging.")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(src, dst)
+        except OSError:
+            continue
+        linked += 1
+    return linked
+
+
+def restore(st, home, cfg, resume=None, *, link_media=False):
     """Pull into a retryable staging tree. Never overlay a live edit, even after an interruption."""
     live = home / "live"
     master = f"out/{cfg['slug']}.mp4"
@@ -232,6 +265,7 @@ def restore(st, home, cfg, resume=None):
     tl = inspect_record(record, version, resume is None, cfg)
     label = "resume-%d-%d" % tuple(resume) if resume else "source-%d" % version
     pinned = cfg.get("source_lock") == "version-record"
+    require(not link_media or (resume and pinned), "Linking camera originals needs a pinned resume.")
     if pinned:
         if resume:
             peer = st.record(*cfg["reviews"].split("/"), resume[1])
@@ -262,6 +296,8 @@ def restore(st, home, cfg, resume=None):
         rel = 'clips/' + shot["id"] + '.mp4'
         require((wd / rel).is_file(), "Missing " + rel)
     if resume:
+        if link_media:
+            link_originals(wd, review, record, peer)
         peer = st.pull(*cfg["reviews"].split("/"), str(review), resume[1], renders=True)
         require(peer and peer["version"] == resume[1], "Missing review checkpoint.")
     if pinned:
@@ -373,6 +409,8 @@ def main(argv=None):
     p.add_argument("--verify-write", action="store_true", help="Create and verify small, fixed destination markers")
     p = cmd.add_parser("restore", help="Pull the pinned source, or name the two saved versions for recovery.")
     p.add_argument("--resume", type=int, nargs=2, metavar=("FILM", "REVIEW"))
+    p.add_argument("--link-media", action="store_true",
+                   help="On pinned resume, hard-link identical clip and review camera originals. Keep them read-only.")
     p = cmd.add_parser("tracks", help="Generate caption candidates from a measured timeline, no rendering")
     p.add_argument("timeline", type=Path)
     p.add_argument("output", type=Path, help="New directory under work/")
@@ -394,7 +432,7 @@ def main(argv=None):
             st = store.open_store()
             if not args.resume and cfg.get("source_lock") == "version-record":
                 check_storage(st, cfg)
-            restore(st, HOME, cfg, args.resume)
+            restore(st, HOME, cfg, args.resume, link_media=args.link_media)
             print("Restored into", HOME / "live")
         elif args.action == "tracks":
             require(args.output.resolve().is_relative_to((ROOT / "work").resolve()), "Use an ignored work/ destination.")

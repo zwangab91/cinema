@@ -36,6 +36,18 @@ class Auth(unittest.TestCase):
             gcs.open_bucket(CONFIG, env=MODE, base="http://localhost")
         self.cli.assert_not_called()
 
+    def test_optional_storage_attempts_are_local_to_cloud_mode(self):
+        limit = "CINEMA_GCS_ATTEMPTS"
+        self.assertEqual(self.bucket.retries, 6)
+        self.assertEqual(gcs.open_bucket(CONFIG, env={**MODE, limit: " 44 "}).retries, 44)
+        self.assertEqual(gcs.open_bucket(CONFIG, env={**MODE, limit: "21"}, retries=7).retries, 7)
+        for invalid in ("0", "2.0", "four", "61", "-3", "100"):
+            with self.assertRaisesRegex(gcs.StoreError, limit):
+                gcs.open_bucket(CONFIG, env={**MODE, limit: invalid})
+        plain = gcs.open_bucket(CONFIG, env={limit: "42"}, vercel=False, cloud_run=False)
+        self.assertEqual(plain.retries, 6)
+        self.cli.assert_not_called()
+
     def test_one_lookup_per_window_across_threads(self):
         now = [0]
         token = gcs.CodexToken("demo", clock=lambda: now[0])

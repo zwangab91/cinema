@@ -36,6 +36,7 @@ import http.client
 import json
 import os
 import random
+import re
 import subprocess
 import threading
 import time
@@ -777,6 +778,11 @@ def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, c
     if auth:
         if not cfg.get("project") or kw.get("base", STORAGE) != STORAGE:
             raise StoreError(400, "Codex OIDC requires the storage project and standard HTTPS endpoint.")
+        attempts = (env.get("CINEMA_GCS_ATTEMPTS") or "").strip()
+        if attempts and "retries" not in kw:
+            if not re.fullmatch(r"[1-9][0-9]?", attempts) or int(attempts) > 60:
+                raise StoreError(400, "CINEMA_GCS_ATTEMPTS needs an integer from 1 to 60.")
+            kw["retries"] = int(attempts)
         # The edit gateway accepts larger responses than request bodies. Keep
         # verification reads large and start resumable writes at one GCS step.
         kw.setdefault("download_chunk", kw.get("chunk", 4 << 20))
