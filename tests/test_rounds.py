@@ -335,6 +335,35 @@ class Save(Base):
         self.assertNotEqual(a["object"], b["object"])
         self.assertEqual(self.st.b.read(a["object"]), bytes([1]))
 
+    def test_named_deliveries_remain_in_the_verified_work_version(self):
+        folder = self.work / "out"
+        folder.mkdir()
+        (folder / "unused.mp4").write_bytes(b"scratch")
+        (folder / "titles.vtt").write_bytes(b"WEBVTT\n\n")
+        for n in (1, 2):
+            (folder / "alternate.mp4").write_bytes(bytes([n]))
+            with mock.patch.object(rounds, "fake_store", return_value=(None, self.st)):
+                code, out = quiet(rounds.main, [
+                    "save", str(self.film_dir), "--round", "1", "--ref", "experiments/demo",
+                    "--review-folder", str(self.review), "--review-ref", "experiments/demo_review",
+                    "--what", "Two deliveries", "--rehearse", "--keep-renders",
+                    "--render", "out/alternate.mp4", "--render", "out/titles.vtt",
+                ])
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"verify --download experiments/demo@{n}", out)
+            rec = self.st.record("experiments", "demo", n)
+            self.assertEqual(set(rec["renders"]), {"out/alternate.mp4", "out/titles.vtt"})
+        for n in (1, 2):
+            old = self.st.record("experiments", "demo", n)["renders"]
+            self.assertEqual(self.st.b.read(old["out/alternate.mp4"]["object"]), bytes([n]))
+            self.assertEqual(self.st.b.read(old["out/titles.vtt"]["object"]), b"WEBVTT\n\n")
+
+    def test_bad_delivery_name_saves_nothing(self):
+        for name in ("out/absent.mp4", "../other/mix.wav"):
+            with self.subTest(name=name), self.assertRaises(S.StoreError):
+                self.save(extra_renders=[name], keep_renders=True)
+            self.assertEqual(self.fake.objects, {})
+
     def test_a_verify_problem_is_said_and_recorded(self):
         with mock.patch.object(self.st, "verify", return_value=["logs/gate.txt: its object is missing"]):
             code, report = self.save()

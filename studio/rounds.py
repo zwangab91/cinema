@@ -17,7 +17,7 @@ argument, and everything they write is a text file of the work folder's notes, s
     python -m studio.rounds session --transcript FILE.jsonl --out DIR [--session ID]
     python -m studio.rounds save films/x --round N --ref AREA/ID --review-folder DIR --review-ref AREA/ID2 \\
         --what TEXT [--review-what TEXT] [--note TEXT] [--by NAME] [--link URL] [--review-link URL] \\
-        [--session ID] [--transcript FILE.jsonl] [--work W] [--keep-renders] [--rehearse] [--dry-run]
+        [--session ID] [--transcript FILE.jsonl] [--work W] [--keep-renders] [--render REL ...] [--rehearse] [--dry-run]
     python -m studio.rounds check films/x [--work W]
 
 log puts together, per round: its head; the fixes made in it (the film's fixes.json log, studio.fixes); its gates
@@ -524,7 +524,7 @@ def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, 
                review_what: str | None = None, note: str | None = None, by: str = "local", link: str | None = None,
                review_link: str | None = None, session: str | None = None, transcript=None,
                keep_renders: bool = False, rehearse: bool = False, dry_run: bool = False, store=None,
-               log=print) -> tuple[int, dict]:
+               extra_renders=(), log=print) -> tuple[int, dict]:
     """Round N's two saves with their checks (the module's notes). -> (exit code, report)."""
     from . import store as S
     area, film_id = _ref(ref)
@@ -546,7 +546,7 @@ def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, 
         S.refresh_film(str(film_dir), str(work), write=not dry_run, log=log)
     except S.StoreError as e:
         raise FilmError(e.message) from None
-    plan = S.collect(str(film_dir), str(work), S.film_slug(str(film_dir), film_id))
+    plan = S.collect(str(film_dir), str(work), S.film_slug(str(film_dir), film_id), extra_renders=extra_renders)
     plan2 = S.collect_folder(str(review_folder))
     hits = scan_plan(plan, ref) + scan_plan(plan2, review_ref)
     report["scan"] = len(hits)
@@ -672,6 +672,8 @@ def main(argv=None) -> int:
     p.add_argument("--session", help="the session's id")
     p.add_argument("--transcript", type=Path, help="write the conversation record from it into <review folder>/session")
     p.add_argument("--keep-renders", action="store_true", help="keep the earlier cut beside the new one")
+    p.add_argument("--render", action="append", metavar="REL", default=[],
+                   help="include another delivery file relative to the work folder (repeat for each file)")
     p.add_argument("--rehearse", action="store_true", help="all of it against the offline stand-in bucket")
     p.add_argument("--dry-run", action="store_true", help="read the real bucket, write nothing there")
     p = sub.add_parser("check", help="the end-of-round checks")
@@ -717,7 +719,8 @@ def main(argv=None) -> int:
         code, _ = save_round(film, film_dir, work, a.round, ref=a.ref, review_folder=a.review_folder,
                              review_ref=a.review_ref, what=a.what, review_what=a.review_what, note=a.note, by=a.by,
                              link=a.link, review_link=a.review_link, session=a.session, transcript=a.transcript,
-                             keep_renders=a.keep_renders, rehearse=a.rehearse, dry_run=a.dry_run)
+                             keep_renders=a.keep_renders, extra_renders=a.render,
+                             rehearse=a.rehearse, dry_run=a.dry_run)
         return code
     except FilmError as e:
         print(f"studio.rounds: {e}", file=sys.stderr)
