@@ -37,7 +37,7 @@ def frames(clip, seconds, first=0):
     """Frames of the clip from frame FIRST (its clip_in) for SECONDS, at TWxTH."""
     vf = f"scale={TW}:{TH}" if not first else f"trim=start_frame={first},setpts=PTS-STARTPTS,scale={TW}:{TH}"
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(clip), "-t", f"{seconds:.3f}", "-vf", vf,
-                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+                          "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.uint8).reshape(-1, TH, TW, 3)
 
 
@@ -58,7 +58,7 @@ def sheets(W, OUT, sid, fps=24):
             i = first + start + k  # the frame number in the clip
             x, y = (k % COLS) * TW, (k // COLS) * TH
             sheet.paste(Image.fromarray(fr), (x, y))
-            spare = (i - first) / fps > used
+            spare = i - first >= round(used * fps)
             d.rectangle([x, y, x + 92, y + 13], fill="red" if spare else "black")
             d.text((x + 2, y + 1), f"{i} {i / fps:.2f}s" + (" spare" if spare else ""), fill="white")
         p = OUT / f"{sid}_{n:02d}.jpg"

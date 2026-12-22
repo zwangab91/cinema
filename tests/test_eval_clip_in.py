@@ -61,6 +61,13 @@ class ClipInTest(unittest.TestCase):
         row = clipsheets.sheets(self.work, self.work / "sheets", "X01")
         self.assertEqual((row["frames"], row["used_frames"], row["clip_in"]), (36, 24, 24))   # frames 24..59
 
+    def test_overlong_read_never_fills_the_end_with_duplicate_frames(self):
+        path = self.work / "clips" / "X01.mp4"
+        write_clip(path, [grey(4 * i) for i in range(60)])
+        frames = clipsheets.frames(path, 2, first=54)
+        self.assertEqual(len(frames), 6)
+        np.testing.assert_array_equal(frames, clipsheets.frames(path, 2.5)[54:])
+
     def test_motion_check_measures_the_used_span(self):
         # still for 48 frames, then brightening: with clip_in 48 the shot moves, from frame 0 it does not
         write_clip(self.work / "clips" / "X01.mp4", [grey(60)] * 48 + [grey(60 + 3 * k) for k in range(48)])
