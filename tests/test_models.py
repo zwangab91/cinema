@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PIL import Image  # noqa: E402
 
 from studio import journal as journaling  # noqa: E402
-from studio import load_film, routes, stills, timeline  # noqa: E402
+from studio import load_film, routes, splice, stills, timeline  # noqa: E402
 from studio import plan as planning  # noqa: E402
 from studio import store as storing  # noqa: E402
 from studio.gcs import StoreError  # noqa: E402
@@ -1782,9 +1782,12 @@ class Export(Studio):
         shots = [r for r in plan.requests if r.capability == "video"]
         inputs, chain = [], []
         for i, r in enumerate(shots):               # each clip for as long as the cut needs it, whoever made it
-            inputs += ["-i", self.work / plan.slots[r.id]]
+            path = self.work / plan.slots[r.id]
+            self.assertGreaterEqual(splice.probe(path, 24, (320, 180)), round(r.ask["needed"] * 24))
+            inputs += ["-i", path]
             chain.append(f"[{i}:v]trim=duration={r.ask['needed']},setpts=PTS-STARTPTS[v{i}]")
-        chain.append("".join(f"[v{i}]" for i in range(len(shots))) + f"concat=n={len(shots)}:v=1:a=0[v]")
+        # concat uses a microsecond time base. Restore exact frame ticks and the final frame duration.
+        chain.append("".join(f"[v{i}]" for i in range(len(shots))) + f"concat=n={len(shots)}:v=1:a=0,fps=24[v]")
         total = sum(r.ask["needed"] for r in shots)
         self.assertEqual(total, 42.0)
         chain.append(f"[{len(shots)}:a]adelay=11500:all=1[line];[{len(shots) + 1}:a][line]amix=inputs=2:duration=longest,"
@@ -1796,6 +1799,7 @@ class Export(Studio):
                "-pix_fmt", "yuv420p", "-c:a", "aac", film)
         result = probe(film, "video")
         self.assertEqual((result["width"], result["height"], result["fps"], result["has_audio"]), (320, 180, 24.0, True))
+        self.assertEqual(splice.probe(film, 24, (320, 180)), round(total * 24))
         self.assertEqual(frames(film), round(total * 24))       # every frame of every shot is there: no clip ran out
         self.assertAlmostEqual(probe(film, "music")["duration"], total, delta=0.1)
 
@@ -1895,7 +1899,7 @@ class Keys(Studio):
     SECRET = "fal-SECRET-0123456789abcdef"
     # made up for these tests, and with no eight characters in a row that a hash or a number could hold by chance
     FAL = "Fk7Qw-Xy9Pt_Lm3Rv:Hs5Nd-Gj2Bc-Zt8Wq"
-    GOOGLE = "AIzaSyQ-Xw7Tk_Zp9Lm3RvHs5NdGj2BcYt8Wq"
+    GOOGLE = "ExampleTestOnly-g4V8kL3xY7tS5wB2pJ6vH9"
 
     def setUp(self):
         super().setUp()
@@ -1924,8 +1928,8 @@ class Keys(Studio):
         self.http.on("POST", FAL_QUEUE, fal_job(1))
         for pasted in (self.SECRET + "\n", f"  {self.SECRET}\r\n"):
             self.assertEqual(Fal(pasted, self.http).headers()["Authorization"], f"Key {self.SECRET}")
-        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaSECRET0123456789\r"}):
-            self.assertEqual(Gemini(http=self.http).headers()["x-goog-api-key"], "AIzaSECRET0123456789")
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": self.GOOGLE + "\r"}):
+            self.assertEqual(Gemini(http=self.http).headers()["x-goog-api-key"], self.GOOGLE)
         self.assertEqual(self.run_with(self.SECRET + "\n", "video:A01")["video:A01"]["state"], "running")
         self.assertEqual(self.http.sent("POST")[0]["headers"]["Authorization"], f"Key {self.SECRET}")
         self.nowhere()
