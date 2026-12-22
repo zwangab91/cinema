@@ -117,7 +117,7 @@ Use `reference/00-quickstart.md` for every stage. The new parts are:
 
 | Round 13 step | What the film must exercise | Passes when |
 |---|---|---|
-| 2: lip sync | Phrases, the Omni take through the journal, `line --voice convert`, the 25/24 re-timing after the mend, `score` | The take is booked on the Omni route, the line is in the narrator's voice, and the mouth score and an eye check agree |
+| 2: lip sync | Phrases, the Omni take through the journal, `line --voice convert`, the re-timing to the mend's gaps (`remend`), `score` | The take is booked on the Omni route, the line is in the narrator's voice, and the mouth score and an eye check agree |
 | 3: the review loop | Every change through `studio.fixes`; gates; eye verdicts; `drive`; `rounds log`, `save` and `check` | No scratch script. Each round's log, old copies, two saves and both `verify --download` runs come from the commands |
 | 3: film records | Pull the latest version into an empty folder (`python -m studio.store pull films/chunwang --work DIR --film-dir DIR2`) and load the film | It loads, with its fixes |
 | 4: one film the site reads | Open the film on the site after a round with fixes | The site shows the fixed prompts and look, and the saved `shots.json` matches `python -m studio.cli export` |

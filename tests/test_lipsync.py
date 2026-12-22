@@ -253,11 +253,13 @@ class Measuring(unittest.TestCase):
 class Mend(unittest.TestCase):
     beat = {"gaps": list(range(10, 200, 24))}
 
-    def test_a_line_on_a_mended_clip_is_laid_at_25_24_of_its_onset_and_stretched_as_much(self):
+    def test_a_line_on_an_evenly_mended_clip_is_laid_about_25_24_of_its_onset_and_stretched_as_much(self):
+        # gaps exactly a second apart: the frames put back before 2.0 s (two) and in the line (one) are what 25/24
+        # of it would give
         plain = lipsync.placed(2.0, 1.0, None, HEAD, 0)
         self.assertEqual((plain["vo_at"], plain["pad_s"], plain["ratio"]), (1.5, 0.0, 1.0))
         mended = lipsync.placed(2.0, 1.0, self.beat, HEAD, 0)
-        self.assertEqual(mended["ratio"], 25 / 24)
+        self.assertAlmostEqual(mended["ratio"], 25 / 24, places=9)
         self.assertAlmostEqual(mended["shown_at"], 2.0 * 25 / 24, places=6)
         self.assertEqual(mended["vo_at"], round(38 / 24, 6))           # 2.0833 - 0.5 = 1.5833: frame 38
         self.assertAlmostEqual(mended["pad_s"], 2.0 * 25 / 24 - HEAD - 38 / 24, places=6)
@@ -269,6 +271,43 @@ class Mend(unittest.TestCase):
         self.assertEqual(trimmed["vo_at"], 1.0)
         early = lipsync.placed(0.3, 1.0, None, HEAD, 0)             # before the cut shows the clip: cut off in front
         self.assertEqual((early["vo_at"], early["trim_s"]), (0.0, 0.2))
+
+    def test_a_line_on_a_beat_mend_is_laid_where_the_mend_put_its_frames_back(self):
+        # the skip moved part way (studio.mend.follow): frames put back after 11 and 39, then every 24 or so. A line
+        # starting 1.56 s into the take has one frame put back before it, not the 1.56 that 25/24 of its onset says
+        gaps = [11, 39, 63, 87, 111, 135, 159, 183]
+        self.assertTrue(lipsync.is_beat(gaps))
+        onset, length = 1.56, 2.0
+        self.assertAlmostEqual(lipsync.mended_time(onset, gaps), (onset * 24 + 1) / 24)
+        p = lipsync.placed(onset, length, {"gaps": gaps}, 0.0, 0)
+        self.assertAlmostEqual(p["shown_at"], lipsync.mended_time(onset, gaps), places=6)
+        self.assertEqual(p["vo_at"], round(38 / 24, 6))                    # 38.44 frames: laid on frame 38 ...
+        self.assertAlmostEqual(p["pad_s"], 0.44 / 24, places=6)            # ... with the rest as silence in front
+        old = onset * 25 / 24                                              # the old 25/24 of the onset: 39.0 frames
+        self.assertGreater((old - p["shown_at"]) * 24, 0.5)
+        self.assertGreater(math.floor(old * 24 + 1e-6), round(p["vo_at"] * 24))   # laid a whole frame late
+        # its end where the mended clip shows the end: the gaps after 39 and 63 are in the line, 48 frames long
+        shown = lipsync.mended_time(onset, gaps)
+        self.assertAlmostEqual(p["ratio"], (lipsync.mended_time(onset + length, gaps) - shown) / length)
+        self.assertAlmostEqual(p["ratio"], 50 / 48)
+        self.assertEqual(p["mended"], {"gaps": len(gaps), "beat": True})
+        # the head and the clip_in are taken off where the mended clip shows it, as before
+        self.assertAlmostEqual(lipsync.placed(onset, length, {"gaps": gaps}, HEAD, 2)["vo_at"],
+                               math.floor((p["shown_at"] - HEAD - 2 / 24) * 24 + 1e-6) / 24, places=6)
+
+    def test_the_stretch_on_a_beat_mend_stays_between_no_frame_and_two_a_second(self):
+        gaps = [11, 39, 63, 87, 111, 135, 159, 183]
+        between = lipsync.placed(41 / 24, 20 / 24, {"gaps": gaps}, 0.0, 0)    # no frame put back in the line
+        self.assertEqual(between["ratio"], 1.0)
+        self.assertIs(lipsync.stretch(np.zeros(4800, np.float32), between["ratio"]).dtype, np.dtype(np.float32))
+        tight = [10, 30, 50, 74, 98, 122]                                    # gaps 20 frames apart
+        short = lipsync.placed(10 / 24, 21 / 24, {"gaps": tight}, 0.0, 0)    # both in a line of 21 frames
+        self.assertEqual(short["ratio"], 26 / 24)                            # not 23/21: kept to two frames a second
+        shown = lipsync.mended_time(10 / 24, tight)
+        self.assertAlmostEqual(short["shown_at"], shown, places=6)
+        end = lipsync.mended_time(31 / 24, tight)                            # 33 frames
+        self.assertLess(end - (shown + short["ratio"] * 21 / 24), 1 / 24)   # its end under a frame early
+        self.assertEqual(lipsync.placed(2.0, 0.0, {"gaps": gaps}, 0.0, 0)["ratio"], 1.0)  # nothing to stretch
 
     def test_a_few_lone_frames_put_back_move_each_moment_by_those_before_it(self):
         self.assertFalse(lipsync.is_beat([30]))
@@ -426,15 +465,19 @@ class Line(Base):
         self.assertEqual(code, 0, err)
         self.reload()
         done, = json.loads(out)
-        self.assertEqual((done["shot"], done["state"], done["ratio"]), ("A03", "laid again", 25 / 24))
         rec = json.loads((self.work / "voice/lipsync.json").read_text())["A03"]
-        shown = first["onset_in_clip"] * 25 / 24
+        onset, dur = first["onset_in_clip"], first["made"]["dur"]
+        shown = lipsync.mended_time(onset, note["gaps"])                  # where the mended clip shows the onset
+        ratio = (lipsync.mended_time(onset + dur, note["gaps"]) - shown) / dur
+        self.assertEqual((done["shot"], done["state"]), ("A03", "laid again"))
+        self.assertAlmostEqual(done["ratio"], ratio, places=3)
+        self.assertAlmostEqual(rec["placed"]["shown_at"], shown, places=6)
         lay = math.floor((shown - HEAD) * 24 + 1e-6)
         self.assertEqual(self.shot()["vo_at"], round(lay / 24, 6))
         self.assertEqual(rec["mended_clip_sha256"], note["sha256"])
         self.assertEqual(rec["earlier"][-1]["placed"]["ratio"], 1.0)
         y, sr = sf.read(self.work / "voice/parts/libai_intro.wav", dtype="float32")
-        self.assertAlmostEqual(len(y) / sr, first["made"]["dur"] * 25 / 24 + rec["placed"]["pad_s"], delta=0.03)
+        self.assertAlmostEqual(len(y) / sr, dur * ratio + rec["placed"]["pad_s"], delta=0.03)
         self.assertTrue((self.work / "voice/parts/old/libai_intro.2.wav").is_file())    # the unmended line kept
         code, out, _ = quiet(lipsync.main, ["remend", str(self.film_dir), "--round", "5", "--by", "agent", "--note",
                                             "again"])
