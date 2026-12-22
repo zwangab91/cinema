@@ -1,4 +1,7 @@
 """studio.qc: the measurable faults the audit of the GPT film found by eye, found on made-up clips."""
+import os
+import subprocess
+import tempfile
 import unittest
 
 import numpy as np
@@ -13,15 +16,15 @@ def texture(seed, size=(260, 700)):
     return (x - x.min()) / (x.max() - x.min()) * 200 + 20
 
 
-def shot(seed, n, start=0, alive=True):
-    """n frames of a slow pan over a scene; when alive, everything in it sways a little, as leaves, water and cloth
-    do, so that more changes than the camera's move."""
+def shot(seed, n, start=0, alive=True, speed=0.25):
+    """n frames of a slow pan (speed px a frame) over a scene; when alive, everything in it sways a little, as leaves,
+    water and cloth do, so that more changes than the camera's move."""
     world = texture(seed)
     ys, xs = np.mgrid[0:qc.H, 0:qc.W].astype(np.float32)
     frames = []
     for i in range(start, start + n):
         sway = 0.6 if alive else 0.0
-        mx = xs + 40 + 0.25 * i + sway * np.sin(2 * np.pi * (ys / 30 + i / 24))
+        mx = xs + 40 + speed * i + sway * np.sin(2 * np.pi * (ys / 30 + i / 24))
         my = ys + 60 + sway * np.cos(2 * np.pi * (xs / 40 + i / 30))
         frames.append(cv2.remap(world, mx.astype(np.float32), my.astype(np.float32), cv2.INTER_LINEAR))
     return frames
@@ -34,6 +37,18 @@ def hists(frames):
         h = cv2.calcHist([hsv], [0, 1], None, [16, 8], [0, 180, 0, 256])
         out.append(cv2.normalize(h, h))
     return out
+
+
+def clip(path, frames, fps=24):
+    """Grey frames written as a clip, nearly losslessly."""
+    h, w = frames[0].shape
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{w}x{h}",
+                          "-r", str(fps), "-i", "-", "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", path],
+                         stdin=subprocess.PIPE)
+    for f in frames:
+        p.stdin.write(np.clip(f, 0, 255).astype(np.uint8).tobytes())
+    p.stdin.close()
+    p.wait()
 
 
 def kinds(frames, used=None):
@@ -68,6 +83,24 @@ class Checks(unittest.TestCase):
         found = kinds(frames)
         self.assertIn("beat", [k for k, _ in found])
         self.assertNotIn("beat", [k for k, _ in kinds(shot(1, 144))])
+
+    def test_a_clip_cut_from_30_to_24_is_a_cadence_not_a_beat(self):
+        # made at 30 frames a second and handed over at 24 by dropping every 5th (F01's fault): every 4th step is
+        # twice as long. The gate measures it on the clip's motion (check), and does not call it a beat
+        frames = [f for i, f in enumerate(shot(1, 190, speed=1.4)) if i % 5 != 4]
+        self.assertNotIn("beat", [k for k, _ in kinds(frames)])     # measured or not, it is not a skip once a second
+        with tempfile.TemporaryDirectory() as d:
+            cut, clean = os.path.join(d, "cut.mp4"), os.path.join(d, "clean.mp4")
+            clip(cut, frames)
+            clip(clean, shot(1, 152, speed=1.4))
+            found, grey = qc.check(cut)
+            self.assertEqual(len(grey), 152)
+            got = {f["kind"]: f for f in found}
+            self.assertIn("cadence", got)
+            self.assertEqual((got["cadence"]["phase"], got["cadence"]["in_cut"]), (3, True))
+            self.assertGreater(got["cadence"]["doubles"], 30)          # of the 37 long steps
+            self.assertFalse({"beat", "jolt"} & set(got), found)        # its long steps are not each a jolt
+            self.assertNotIn("cadence", [f["kind"] for f in qc.check(clean)[0]])
 
     def test_a_still_picture_moved_by_the_camera(self):
         self.assertEqual(kinds(shot(3, 72, alive=False)), [("held", 0)])

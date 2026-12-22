@@ -2,6 +2,8 @@
 
 Catches: a provider's 25 -> 24 fps conversion that drops one frame in 25, so the motion jumps two frames' worth once a
 second (seen in Omni's and Seedance's own files). studio/mend.py puts the frames back; mend_verify.py checks the mend.
+A clip made at 30 fps and handed over at 24 (every 4th step long) also scores a beat here at period 24; it is not one:
+studio.mend.cadence finds it and studio.mend retimes it.
 
 How: grey 192x108 frames; each frame's mean absolute change against the 9-frame local mean of changes; a spike is a
 ratio over 1.45. It searches periods 23-26 and every phase for the beat with the most spikes.
