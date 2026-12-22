@@ -14,9 +14,14 @@ first frame is the key frame itself, and some models step from it to their own f
 clip mirrored left to right (to keep the screen direction of the shots around it).
 
 The full film is conformed in parts of 30 s, several at a time, and the parts
-are joined without re-encoding. A part is kept until the cut, the titles, the export
-settings or one of its clips changes, so after replacing a clip only the parts
-it appears in are rendered again (--fresh renders everything).
+are joined without re-encoding. A part is kept until something it shows changes
+(part_inputs): the timeline entries of the shots seen in it, their clips, the
+titles on it, or the export settings. So after replacing a clip, or changing one
+shot's entry (its clip_in, grade, flip ...), only the parts that shot is seen in
+are rendered again; a change of a shot's length re-renders the parts from it on,
+as everything after it moves (--fresh renders everything). A part is rendered
+to <k>.partial.mp4 and put in place, with its new .sig, only once it is whole:
+a run that is stopped part way loses nothing it had not yet replaced.
 """
 import argparse
 import hashlib
@@ -144,6 +149,13 @@ def grain_frames(strength, n=8):
             for _ in range(n)]
 
 
+def span(s, fps):
+    """A timeline shot's frames: the first its clip is shown on (its head before its start), its start, and the one
+    after the last its clip is shown on (its tail after its end); conform and part_inputs round them alike."""
+    return (int(round((s["start"] - s["head"]) * fps)), int(round(s["start"] * fps)),
+            int(round((s["start"] + s["dur"] + s["tail"]) * fps)))
+
+
 def conform(film, out, t_range=None, crf=19, preset="medium", grain=1.5, scale=1.0, verbose=True):
     wd = work_dir(film.SLUG)
     tl = json.loads((wd / "timeline.json").read_text())
@@ -153,9 +165,7 @@ def conform(film, out, t_range=None, crf=19, preset="medium", grain=1.5, scale=1
         n0, n1 = int(round(t_range[0] * fps)), min(n1, int(round(t_range[1] * fps)))
     shots = tl["shots"]
     for s in shots:
-        s["f0"] = int(round((s["start"] - s["head"]) * fps))
-        s["fc"] = int(round(s["start"] * fps))
-        s["f1"] = int(round((s["start"] + s["dur"] + s["tail"]) * fps))
+        s["f0"], s["fc"], s["f1"] = span(s, fps)
     tt = Titles(film, tl["titles"])
     G = grain_frames(grain) if grain else None
     ow, oh = int(W * scale) // 2 * 2, int(H * scale) // 2 * 2
@@ -231,6 +241,8 @@ def conform(film, out, t_range=None, crf=19, preset="medium", grain=1.5, scale=1
         c.close()
     enc.stdin.close()
     enc.wait()
+    if enc.returncode:
+        raise RuntimeError(f"{out}: the encoder failed ({enc.returncode})")
     if missing:
         print("no clip for:", " ".join(missing))
     if short:
@@ -238,42 +250,142 @@ def conform(film, out, t_range=None, crf=19, preset="medium", grain=1.5, scale=1
     return dict(missing=missing, short=short, t0=n0 / fps, t1=n1 / fps)
 
 
-def _part(job):
-    film_path, out, t0, t1, crf, preset, grain, scale, sig_file, sig = job
-    r = conform(load_film(film_path), out, (t0, t1), crf, preset, grain, scale, verbose=False)
-    pathlib.Path(sig_file).write_text(sig)
-    return r
+def film_text(film, kind):
+    """What a title drawn from the film itself, not from its timeline event, reads of the film: titles.title_layers
+    for the main title, titles.poem_page for the poem at the end."""
+    g = lambda k: getattr(film, k, None)
+    if kind == "title":
+        return [g("TITLE_ZH"), g("TITLE_EN"), g("SUBTITLE_EN"), g("AUTHOR_ZH"), g("AUTHOR_EN")]
+    if kind == "poem":
+        return [g("TITLE_ZH"), g("AUTHOR_ZH"), (g("CREDITS") or {}).get("poem_by"),
+                ["".join(p[1] for p in parts) for _, parts in (g("POEM") or [])]]
+    return None
 
 
-def conform_parts(film_path, film, out, crf=19, preset="medium", grain=1.5, scale=1.0, jobs=3, part=30.0, fresh=False):
-    """The whole film in parts: render those that are missing or stale, then join them."""
+def part_inputs(film, tl, wd, a, b):
+    """Everything frames a to b - 1 of the film are drawn from, as conform draws them, and nothing else:
+
+    - every shot whose clip is shown in them (from start - head to start + dur + tail), its whole timeline entry
+      (start, length, head and tail, clip_in, grade, flip, cross-fade, fades) and its clip file's time and size;
+    - the shot in effect at the first frame (conform's `cur`, whose fades are laid over the frame) where no clip of
+      it is shown there: past its end only its end counts (the frames are black, its fades no longer apply), before
+      its start (black before the film's first shot) its whole entry;
+    - every title on them (subtitles, cards, glosses, the credits ...), its whole event; a subtitle at the top also
+      the glosses beside it, which move it (Titles.build); the main title and the poem the film's own words
+      (film_text). The timeline's "credits" (where they start, how long) is not read: the credit page is a title.
+
+    The film's length is not here: a part's first and last frame are (part_signature), so trimming a shot leaves the
+    parts before it alone. Fonts and the studio's code are not followed (--fresh after changing them)."""
+    fps, shots = tl["fps"], tl["shots"]
+    spans = [span(s, fps) for s in shots]
+    seen = []
+    for s, (f0, _, f1) in zip(shots, spans):
+        if f0 < b and f1 > a:
+            c = wd / "clips" / f"{s['id']}.mp4"
+            st = c.stat() if c.exists() else None
+            seen.append([s, [st.st_mtime_ns, st.st_size] if st else None])
+    cur = 0
+    while cur + 1 < len(shots) and spans[cur + 1][1] <= a:
+        cur += 1
+    lead = None
+    if shots and not (spans[cur][0] < b and spans[cur][2] > a):
+        s = shots[cur]
+        over = a / fps >= s["start"] + s["dur"] + s["tail"]
+        lead = {k: s[k] for k in ("id", "start", "dur", "tail")} if over else s
+    events = sorted(tl["titles"], key=lambda e: e["t0"])         # the order Titles draws them in
+    first, last = a / fps, (b - 1) / fps
+    titled = []
+    for e in events:
+        if e["t0"] <= last and e["t1"] >= first:
+            entry = [e]
+            if e["kind"] == "sub" and e.get("top"):
+                entry.append([o for o in events if o["kind"] == "gloss" and o["t0"] < e["t1"] and o["t1"] > e["t0"]])
+            elif e["kind"] in ("title", "poem"):
+                entry.append(film_text(film, e["kind"]))
+            titled.append(entry)
+    return {"shots": seen, "lead": lead, "titles": titled}
+
+
+def part_signature(film, tl, wd, a, b, crf, preset, grain, scale, step):
+    """The signature a part's .sig keeps: what it shows (part_inputs), where it is and the export settings."""
+    settings = {"fps": tl["fps"], "size": tl.get("size")}
+    settings.update(frames=[a, b], crf=crf, preset=preset, grain=grain, scale=scale, step=step)
+    return hashlib.sha1(json.dumps([settings, part_inputs(film, tl, wd, a, b)], sort_keys=True,
+                                   default=str).encode()).hexdigest()
+
+
+def _legacy_signature(tl, wd, a, b, crf, preset, grain, scale, step):
+    """A part's signature as studio.edit took it before 19 Dec 2026 (the whole timeline, then the clips seen in the
+    part). A part whose .sig is this is the render of this very timeline: it is kept and signed anew, not rendered
+    again."""
+    fps = tl["fps"]
+    seen = {k: tl.get(k) for k in ("fps", "size", "shots", "titles", "credits", "duration")}
+    sig = [hashlib.sha1((json.dumps(seen, sort_keys=True) + repr((crf, preset, grain, scale, step))).encode()).hexdigest()]
+    for s in tl["shots"]:
+        f0, _, f1 = span(s, fps)
+        if f0 < b and f1 > a:
+            c = wd / "clips" / f"{s['id']}.mp4"
+            st = c.stat() if c.exists() else None
+            sig.append((s["id"], st.st_mtime_ns if st else 0, st.st_size if st else 0))
+    return hashlib.sha1(repr(sig).encode()).hexdigest()
+
+
+def plan_parts(film, out, crf=19, preset="medium", grain=1.5, scale=1.0, part=30.0, fresh=False):
+    """The film's parts for conform_parts: [{k, file, sig_file, a, b (frames), sig, stale}]. A part is stale when its
+    file or .sig is missing or the .sig is not its signature now; nothing on disk is changed here, but a part whose
+    .sig was taken the old way, of this same timeline, is signed anew (_legacy_signature)."""
     wd = work_dir(film.SLUG)
     tl = json.loads((wd / "timeline.json").read_text())
     fps = tl["fps"]
     total, step = int(round(tl["duration"] * fps)), int(round(part * fps))
     pd = out.parent / f"{out.stem}_parts"
-    pd.mkdir(exist_ok=True)
-    seen = {k: tl[k] for k in ("fps", "size", "shots", "titles", "credits", "duration")}  # what the picture depends on
-    base = hashlib.sha1((json.dumps(seen, sort_keys=True) + repr((crf, preset, grain, scale, step))).encode()).hexdigest()
-    files, todo = [], []
+    plan = []
     for k, a in enumerate(range(0, total, step)):
         b = min(total, a + step)
-        sig = [base]
-        for s in tl["shots"]:
-            f0, f1 = int(round((s["start"] - s["head"]) * fps)), int(round((s["start"] + s["dur"] + s["tail"]) * fps))
-            if f0 < b and f1 > a:
-                c = wd / "clips" / f"{s['id']}.mp4"
-                st = c.stat() if c.exists() else None
-                sig.append((s["id"], st.st_mtime_ns if st else 0, st.st_size if st else 0))
-        sig = hashlib.sha1(repr(sig).encode()).hexdigest()
+        sig = part_signature(film, tl, wd, a, b, crf, preset, grain, scale, step)
         f, m = pd / f"{k:03d}.mp4", pd / f"{k:03d}.sig"
-        files.append(f)
-        if fresh or not f.exists() or not m.exists() or m.read_text() != sig:
-            m.unlink(missing_ok=True)
-            todo.append((film_path, str(f), a / fps, b / fps, crf, preset, grain, scale, str(m), sig))
-    for f in pd.glob("*.mp4"):
+        had = m.read_text() if f.exists() and m.exists() else None
+        if had and had != sig and not fresh and had == _legacy_signature(tl, wd, a, b, crf, preset, grain, scale, step):
+            m.write_text(sig)
+            had = sig
+        plan.append(dict(k=k, file=f, sig_file=m, a=a, b=b, sig=sig, stale=fresh or had != sig))
+    return plan
+
+
+def _part(job):
+    """Render one part to <k>.partial.mp4; only once it is whole does it replace the part, and its .sig follow."""
+    film_path, out, t0, t1, crf, preset, grain, scale, sig_file, sig = job
+    out, sig_file = pathlib.Path(out), pathlib.Path(sig_file)
+    tmp = out.with_name(f"{out.stem}.partial.mp4")
+    try:
+        r = conform(load_film(film_path), tmp, (t0, t1), crf, preset, grain, scale, verbose=False)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    sig_file.unlink(missing_ok=True)    # stopped between here and the new .sig: no .sig, so the part is made again
+    tmp.replace(out)
+    sig_file.write_text(sig)
+    return r
+
+
+def conform_parts(film_path, film, out, crf=19, preset="medium", grain=1.5, scale=1.0, jobs=3, part=30.0, fresh=False):
+    """The whole film in parts: render those that are missing or stale (plan_parts), then join them."""
+    wd = work_dir(film.SLUG)
+    tl = json.loads((wd / "timeline.json").read_text())
+    fps = tl["fps"]
+    total = int(round(tl["duration"] * fps))
+    pd = out.parent / f"{out.stem}_parts"
+    pd.mkdir(exist_ok=True)
+    plan = plan_parts(film, out, crf, preset, grain, scale, part, fresh)
+    files = [p["file"] for p in plan]
+    todo = [(film_path, str(p["file"]), p["a"] / fps, p["b"] / fps, crf, preset, grain, scale, str(p["sig_file"]),
+             p["sig"]) for p in plan if p["stale"]]
+    for f in pd.glob("*.mp4"):          # parts past the film's end, and what a stopped run left half made
         if f not in files:
             f.unlink()
+    for m in pd.glob("*.sig"):
+        if m.with_suffix(".mp4") not in files:
+            m.unlink()
     print(f"{len(files)} parts, {len(todo)} to render", flush=True)
     missing, short = [], {}
     if todo:
