@@ -21,6 +21,10 @@ reported, each with the frames (of the clip) where it happens:
   mouth      on a shot where someone is seen speaking, the mouth hardly moves while the line is heard
   beat       a frame missing once a second: the motion jumps two frames' worth every 24 frames (a provider's 25 to
              24 fps conversion); python -m studio.mend puts the frames back
+  cadence    every 4th step moves about twice as far as the three before it (a provider's 30 to 24 fps conversion,
+             which drops every 5th frame; people seem to move in slow motion): the clip's motion folded on 4 phases
+             against a fold on 5 (studio.mend.cadence), not on near-still shots; python -m studio.mend retimes it.
+             A clip with the cadence is not also reported as a beat
 
 What has to be understood (two suns, a hat, a face that is another man's, the period) is judged by eye against the
 shot's checklist; these checks find what can be measured, so that nothing measurable reaches the eye unflagged.
@@ -34,7 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .mend import beat
+from . import mend
 
 W, H = 160, 90
 K = 8                 # frames either side for the change test (a third of a second at 24 fps)
@@ -134,9 +138,10 @@ def _runs(mask, gap=2):
     return [tuple(r) for r in runs]
 
 
-def findings(m, used=None, fps=24):
+def findings(m, used=None, fps=24, cadence=None):
     """The faults in one clip's measures. used = the number of frames the cut uses (the rest is the handle):
-    a fault beyond it is still reported, as outside the cut."""
+    a fault beyond it is still reported, as outside the cut. cadence: studio.mend.cadence on the same frames' motion
+    (check measures it from the clip), or None if it was not measured."""
     n = len(m["mad"])
     used = n if used is None else min(used, n)
     found = []
@@ -188,19 +193,29 @@ def findings(m, used=None, fps=24):
         if steady and mad[i] > max(JUMP_MIN, JUMP_RATIO * local) and i not in cuts \
                 and not any(x <= i <= y for x, y in marked):
             add("jump", i - 1, i, mad=mad[i], usual=local)
+    # the long steps of a 4-step cadence (frame i - 1 to i, i - 1 on the cadence's phase) are that one fault, reported
+    # once as the cadence below, not each as a jolt
+    long = set()
+    if cadence and cadence.get("found"):
+        long = {i for i in range(1, n) if (i - 1) % mend.CADENCE == cadence["phase"]}
     fl = m["flow"][1:]
     if len(fl) >= 10:
         med = float(np.median(fl))
         spread = float(np.median(np.abs(fl - med))) + 1e-3
         for a, b in _runs(m["flow"] > med + 12 * spread + 0.6):
-            if not any(a - 2 <= c <= b + 2 for c in cuts):
+            if not any(a - 2 <= c <= b + 2 for c in cuts) and not all(i in long for i in range(a, b + 1)):
                 add("jolt", a, b, flow=m["flow"][a:b + 1].max(), usual=med)
     for i in range(2, n - 3):
         if abs(lum[i] - lum[i - 1]) > 5 and abs(lum[i + 2] - lum[i - 1]) < 2 and i not in cuts:
             add("flicker", i, i + 2, jump=lum[i] - lum[i - 1])
-    gaps = beat(m["mad"][1:], fps)
-    if gaps:
-        add("beat", gaps[0], gaps[-1] + 1, gaps=len(gaps))
+    if cadence and cadence.get("found"):
+        ks = cadence["doubles"]
+        add("cadence", ks[0], ks[-1] + 1, lift=cadence["fold"][cadence["phase"]], control=max(cadence["control"]),
+            doubles=len(ks), phase=cadence["phase"], motion=cadence["motion"])
+    else:
+        gaps = mend.beat(m["mad"][1:], fps)
+        if gaps:
+            add("beat", gaps[0], gaps[-1] + 1, gaps=len(gaps))
     left = m["left"][: max(0, used - 4)]
     left = left[left > 0]
     if len(left) >= 24 and float(np.median(left)) < HELD:
@@ -251,6 +266,14 @@ def mouth(grey, boxes, voice, fps=24):
     return None
 
 
+def check(clip, seconds=None, used=None, fps=24):
+    """(findings, grey frames) of one clip read from its first frame for `seconds` (all of it if None): the measures
+    above, and the 4-step cadence (studio.mend.cadence) on the same frames' motion. used: as findings."""
+    grey, hists = read(clip, 0, seconds)
+    c = mend.cadence(mend.motion(clip, seconds), fps)
+    return findings(measure(grey, hists), used=used, fps=fps, cadence=c), grey
+
+
 def check_film(film, work, only=None, fps=24):
     """{shot id: [findings]} for every shot whose clip is in the work folder."""
     tl = json.loads((work / "timeline.json").read_text(encoding="utf-8"))
@@ -262,8 +285,7 @@ def check_film(film, work, only=None, fps=24):
             prev = None
             continue
         need = s.get("head", 0) + s["dur"] + s.get("tail", 0)
-        grey, hists = read(clip, 0, need + 1.0)
-        found = findings(measure(grey, hists), used=int(round(need * fps)), fps=fps)
+        found, grey = check(clip, need + 1.0, used=int(round(need * fps)), fps=fps)
         if prev is not None and s.get("trans", "cut") == "cut":
             r = replay(prev, grey[int(round(s.get("head", 0) * fps)):], fps)
             if r:

@@ -269,8 +269,7 @@ def qc_shot(work, shot: str, fps: int = 24) -> tuple[list, float]:
     clip = clip_path(work, shot)
     if s:
         need = s.get("head", 0) + s["dur"] + s.get("tail", 0)
-        grey, hists = qc.read(clip, 0, need + 1.0)
-        found = qc.findings(qc.measure(grey, hists), used=int(round(need * fps)), fps=fps)
+        found, grey = qc.check(clip, need + 1.0, used=int(round(need * fps)), fps=fps)
         k = ids.index(shot)
         prev = tl[k - 1] if k > 0 else None
         if prev and s.get("trans", "cut") == "cut" and clip_path(work, prev["id"]).is_file():
@@ -280,8 +279,8 @@ def qc_shot(work, shot: str, fps: int = 24) -> tuple[list, float]:
             if r:
                 found.append(r)
         return found, float(need)
-    grey, hists = qc.read(clip)
-    return qc.findings(qc.measure(grey, hists), fps=fps), round(len(grey) / fps, 3)
+    found, grey = qc.check(clip, fps=fps)
+    return found, round(len(grey) / fps, 3)
 
 
 def qc_faults(found: list) -> list:

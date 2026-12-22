@@ -132,7 +132,7 @@ These are part of the same toolkit. They stay in `studio/` because the pipeline 
 
 | Module | What it does | How to run |
 |---|---|---|
-| `studio/qc.py` | Signal faults in each clip's used span: hidden cuts, dissolves, replays, jumps, flicker, held frames | `python -m studio.qc films/<slug> [--only B06 C01] [--out qc.json]` |
+| `studio/qc.py` | Signal faults in each clip's used span: hidden cuts, dissolves, replays, jumps, flicker, held frames, a once-a-second skip (`beat`) and a 30 → 24 fps clip's 4-step cadence (`cadence`) | `python -m studio.qc films/<slug> [--only B06 C01] [--out qc.json]` |
 | `studio/restore.py` | Restores a soft clip's detail with a restoration model (a paid call) | `python -m studio.restore films/<slug> --only A07 C04 [--dry-run]` |
 | `studio/mend.py` | Finds the once-a-second dropped frame and puts a frame back at each gap | `python -m studio.mend films/<slug> [--only F04] [--dry-run] [--redo] [--lone] [--frames N ...]` |
 | `studio/voicecheck.py` | Transcribes each recitation take, compares it in pinyin, keeps the best and cuts it into lines | `python -m studio.voicecheck films/<slug>` |

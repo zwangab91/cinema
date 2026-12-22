@@ -98,8 +98,9 @@ Use `reference/00-quickstart.md` for every stage. The new parts are:
      owner has saved a version), then `python -m studio.review from-site films/chunwang --round N --edits
      site_edits.json`.
 - **The speaking shot.** Once its take is accepted, run `python -m studio.lipsync line films/chunwang <SHOT> --round N
-  --by agent --note "..." --voice convert`. After any later mend, run `lipsync remend`. Check it with `lipsync score`
-  and by eye.
+  --by agent --note "..." --voice convert`. After any later mend, run `lipsync remend` (a retime keeps the clip's
+  timing, but one that replaces a once-a-second mend takes its 25/24 stretch away, so run it then too). Check it
+  with `lipsync score` and by eye.
 - **Money.** Run `python -m studio.restore` for soft clips; it books each call itself. Each round, report the output of
   `python -m studio.ledger show films/chunwang`. At the end, if the owner can export the fal and Gemini bills as CSV
   (`request_id,amount_usd,date`), run `python -m studio.ledger reconcile films/chunwang --bill FILE.csv`.

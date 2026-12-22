@@ -107,8 +107,8 @@ for through `studio.produce`. The retake of 16 December, reviewed with the owner
 requests in its journal, about $375 by the studio's estimates.
 
 A film made this way goes through more than the CPU steps above: the shot lengths fixed from the voice before any
-clip is asked for, the providers' dropped frames put back (`python -m studio.mend`), each clip checked
-(`python -m studio.qc`), and the review's changes kept as data beside the film (`films/<slug>/fixes.json`,
+clip is asked for, the providers' dropped frames put back and their 30-to-24 fps clips retimed to an even step
+(`python -m studio.mend`), each clip checked (`python -m studio.qc`), and the review's changes kept as data beside the film (`films/<slug>/fixes.json`,
 `python -m studio.fixes`). Every round is saved to the bucket with its notes (`CLAUDE.md`, `docs/STORAGE.md`).
 
 The full method, with what each stage decides and checks, what the models can and cannot do, what things cost and
