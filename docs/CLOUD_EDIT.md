@@ -23,7 +23,7 @@ python -m studio.edit_session check-identity
 
 Source the activation script in each new Bash shell. It selects `CINEMA_GCS_AUTH=codex-oidc`. The client uses the cloud task's gcloud identity, briefly caches the result in memory and refreshes once on a 401, including during resumable uploads. Do not configure a static storage token, a second store, personal login or JSON key. Keep all credentials out of logs and version control. The other studio deployments retain their existing authentication when this mode is unset.
 
-The identity check lists a reserved, unused prefix and expects a 403 for an object read outside the permitted paths. If either check fails, verify the published connection, the active cloud identity, network access and IAM scope. Resolve the cause before restoring the film.
+The identity check lists archive prefixes and looks for an existing first-version record. It requires a 403 when requesting metadata for a listed record. A missing object can return 404 even with restricted access, so a 404 cannot confirm the restriction. Without a brief, the check allows for up to three readable archives while looking for a denial. If it cannot confirm a denial, check the bucket contents, the attached identity and IAM scope before restoring the film.
 
 Place the owner's private Markdown brief in the ignored `work/brief.md` path in the cloud checkout. It contains one JSON settings block and no credentials.
 
@@ -34,7 +34,9 @@ python -m studio.edit_session doctor
 python -m studio.edit_session check-storage
 ```
 
-The doctor checks branch, base ancestry and ignored paths offline. The read-only storage check also validates the pinned record, the master and four stem metadata entries and both destination histories. It does not download the media. For an explicit write check use `check-storage --verify-write`. This creates one fixed marker in each destination's checks folder and reads both back. It never replaces a marker or creates a film version. An existing marker proves readback only.
+The doctor checks branch, base ancestry and ignored paths offline. With the brief, `check-storage` excludes the three permitted paths and tests one unrelated first-version record in each storage area where one is available. It requires at least one denial and fails if any sampled record is readable. This spot check cannot verify every IAM grant.
+
+The read-only storage check also validates the pinned record, the master and four stem metadata entries and both destination histories. It does not download the media. For an explicit write check use `check-storage --verify-write`. This creates one fixed marker in each destination's checks folder and reads both back. It never replaces a marker or creates a film version. An existing marker proves readback only.
 
 ## Continue the right workspace
 

@@ -5,7 +5,7 @@ import io
 import os
 import subprocess
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from studio import edit_session, gcs, store
 
@@ -106,14 +106,23 @@ class StorageCheck(unittest.TestCase):
         self.st = Mock()
         self.b = self.st.b
         self.b.token = gcs.CodexToken("demo")
+        self.probe = store.version_object("films", "other", 1)
+        self.names = [self.probe]
+        self.b.list.side_effect = self.listing
         self.b.meta.side_effect = self.lookup
         self.record = self.st.record.return_value = {"renders": {
             key: {"object": key, "generation": "1", "bytes": 12}
             for key in ["out/demo.mp4", "mix/vo.wav", "mix/music.wav", "mix/amb.wav", "mix/sfx.wav"]}}
         self.inspected = self.enterContext(patch.object(edit_session, "inspect_record"))
 
+    def listing(self, prefix, delimiter=None):
+        names = [name for name in self.names if name.startswith(prefix)]
+        if delimiter == "/":
+            return [], sorted({prefix + name[len(prefix):].split("/")[0] + "/" for name in names})
+        return [{"name": name} for name in names], []
+
     def lookup(self, name):
-        if name.startswith("access-boundary-check/"):
+        if name == self.probe:
             raise gcs.Denied(403, "expected")
         return {"size": "12", "generation": "1"}
 
@@ -125,11 +134,62 @@ class StorageCheck(unittest.TestCase):
         self.b.upload.assert_not_called()
 
     def test_identity_probe_without_private_brief_or_writes(self):
+        source = store.version_object("films", "demo", 1)
+        self.names.append(source)
         with patch.dict(os.environ, MODE), patch.object(gcs, "open_bucket", return_value=self.b), \
                 patch.object(edit_session, "settings") as read_brief:
             self.assertEqual(edit_session.main(["check-identity"]), 0)
         read_brief.assert_not_called()
-        self.b.list.assert_called_once_with("access-boundary-check/unused", page=1)
+        self.assertEqual(self.b.meta.call_args_list, [call(source), call(self.probe)])
+        self.b.read.assert_not_called()
+        self.b.download.assert_not_called()
+        self.b.upload.assert_not_called()
+
+    def test_empty_or_prefix_only_listing_cannot_confirm_a_denial(self):
+        for names in ([], [self.probe + ".bak"]):
+            self.names = names
+            with self.subTest(names=names), self.assertRaisesRegex(ValueError, "No listed record"):
+                edit_session.check_identity(self.b)
+        self.b.meta.assert_not_called()
+
+    def test_only_edit_archives_cannot_confirm_a_denial(self):
+        self.names = [store.version_object("films", "demo", 1)]
+        with self.assertRaisesRegex(ValueError, "No listed record"):
+            edit_session.check_identity(self.b)
+        self.b.meta.reset_mock()
+        with self.assertRaisesRegex(ValueError, "No listed record"):
+            edit_session.check_storage(self.st, self.cfg, True)
+        self.b.meta.assert_not_called()
+        self.b.upload.assert_not_called()
+
+    def test_not_found_after_listing_is_inconclusive(self):
+        self.b.meta.side_effect = None
+        self.b.meta.return_value = None  # GCS 404
+        with self.assertRaisesRegex(ValueError, "disappeared"):
+            edit_session.check_storage(self.st, self.cfg, True)
+        self.st.record.assert_not_called()
+        self.b.upload.assert_not_called()
+
+    def test_listing_denied_is_not_a_successful_scope_check(self):
+        self.b.list.side_effect = gcs.Denied(403, "listing denied")
+        with self.assertRaises(gcs.Denied):
+            edit_session.check_identity(self.b)
+        self.b.meta.assert_not_called()
+
+    def test_standalone_probe_rejects_broad_access(self):
+        self.names = [store.version_object("films", f"demo{i}", 1) for i in range(5)]
+        with self.assertRaisesRegex(ValueError, "Unexpected read access"):
+            edit_session.check_identity(self.b)
+        self.assertEqual(self.b.meta.call_count, 4)
+
+    def test_storage_skips_edit_paths_and_checks_other_areas(self):
+        self.names.extend(store.version_object("films", film, 1) for film in ("demo", "edit", "review"))
+        extra = store.version_object("experiments", "other", 1)
+        self.names.append(extra)
+        with self.assertRaisesRegex(ValueError, "Unexpected read access"):
+            edit_session.check_storage(self.st, self.cfg, True)
+        self.assertEqual(self.b.meta.call_args_list, [call(self.probe), call(extra)])
+        self.st.record.assert_not_called()
         self.b.upload.assert_not_called()
 
     def test_expiry_is_not_a_successful_scope_check(self):

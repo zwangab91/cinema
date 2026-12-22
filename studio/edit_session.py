@@ -20,6 +20,7 @@ from . import ROOT, gcs, store
 
 HOME = ROOT / "work" / "edit"
 BRIEF = ROOT / "work" / "brief.md"
+EDIT_REFS = ("source", "cuts", "reviews")
 
 
 def settings(path):
@@ -40,8 +41,8 @@ def settings(path):
     require(cfg["slug"] not in {"review", "reference", "film"}, "Reserved directory.")
     require(type(cfg["source_version"]) is int and cfg["source_version"] > 0, "Pin the source version.")
     require(cfg["spoken"] and len(set(cfg["spoken"])) == len(cfg["spoken"]), "Use unique dialogue IDs.")
-    refs = [cfg[k] for k in ("source", "cuts", "reviews")]
-    require(len(set(refs)) == 3, "Keep source, output and review stores distinct.")
+    refs = [cfg[k] for k in EDIT_REFS]
+    require(len(set(refs)) == len(EDIT_REFS), "Keep source, output and review stores distinct.")
     for ref in refs:
         require(ref.count("/") == 1, "Use area/name for storage references.")
         store.check_id(*ref.split("/"))
@@ -148,26 +149,50 @@ def inspect_record(rec, version, baseline, cfg):
     return tl
 
 
-def check_identity(bucket):
-    """Check the bucket-level list permission and the restricted read boundary without the private brief."""
+def _probe_records(st, area, allowed):
+    """Yield one existing, immutable record per archive, without reading its contents."""
+    for film in st.films(area):
+        if f"{area}/{film}" in allowed:
+            continue
+        # A nonexistent object can return 404 even to a restricted principal. A prefix
+        # match alone does not establish that the requested record exists.
+        name = store.version_object(area, film, 1)
+        items, _ = st.b.list(name)
+        if any(item["name"] == name for item in items):
+            yield name
+
+
+def check_identity(bucket, cfg=None):
+    """Require a successful listing and a 403 on metadata for a listed, immutable record."""
     require(isinstance(bucket.token, gcs.CodexToken), "Select Codex OIDC before checking storage.")
-    unused = "access-boundary-check/unused"
-    bucket.list(unused, page=1)
-    # A principal with broad object read access would see a 404 or metadata instead of a 403.
-    try:
-        bucket.meta(unused)
-    except gcs.Denied as e:
-        if e.status != 403:
-            raise
-    else:
-        raise ValueError("Expected an out-of-scope read to be denied. Check the identity and bucket roles.")
-    print("Storage listing allowed and out-of-scope object read denied.")
+    allowed = {cfg[k] for k in EDIT_REFS} if cfg is not None else set()
+    st = store.Store(bucket)
+    denied = False
+    readable = 0
+    for area in store.AREAS:
+        for name in _probe_records(st, area, allowed):
+            try:
+                meta = bucket.meta(name)
+            except gcs.Denied as e:
+                if e.status != 403:
+                    raise
+                denied = True
+                break  # Sample one unrelated archive per populated area.
+            require(meta is not None, "Probe record disappeared. Retry the storage check.")
+            # Without a brief the first archives may be the three legitimate edit paths.
+            readable += 1
+            require(cfg is None and readable <= len(EDIT_REFS),
+                    "Unexpected read access outside the edit. Check the identity and bucket roles.")
+        if denied and cfg is None:
+            break
+    require(denied, "No listed record confirmed a read denial. Check the bucket contents and IAM scope.")
+    print("Storage listing allowed and metadata access denied for a listed record.")
 
 
 def check_storage(st, cfg, verify_write=False):
     """Verify the source and destination access without restoring media or printing private identifiers."""
     bucket = st.b
-    check_identity(bucket)
+    check_identity(bucket, cfg)
     version = cfg["source_version"]
     record = st.record(*cfg["source"].split("/"), version)
     inspect_record(record, version, True, cfg)
