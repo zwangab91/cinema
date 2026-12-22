@@ -81,6 +81,27 @@ class Auth(unittest.TestCase):
         self.assertEqual(one[2]["Content-Range"], headers["Content-Range"])
         self.assertEqual((one[3], one[-1], two[-1]), (b"abc", "first", "second"))
 
+    def test_size_limit_resumes_in_smaller_pieces_at_confirmed_offset(self):
+        size = 4 * gcs.STEP
+        self.bucket.chunk = size
+        content = b"a" * gcs.STEP + b"b" * (size - gcs.STEP)
+        with patch.object(self.bucket, "_request", side_effect=[
+                (413, {}, b""),
+                (308, {"Range": f"bytes=0-{gcs.STEP - 1}"}, b""),
+                (308, {"Range": f"bytes=0-{3 * gcs.STEP - 1}"}, b""),
+                (200, {}, b'{"complete":true}')]) as send:
+            result = self.bucket._send(URL, size, lambda i, n: content[i:i+n], lambda n: None)
+        self.assertTrue(result["complete"])
+        posted = [req.args[3] for req in send.call_args_list]
+        self.assertEqual(list(map(len, posted)), [size, 0, 2 * gcs.STEP, gcs.STEP])
+        self.assertEqual(b"".join(posted[2:]), content[gcs.STEP:])
+
+    def test_size_limit_on_minimum_piece_is_terminal(self):
+        with patch.object(self.bucket, "_request", return_value=(413, {}, b"")) as send:
+            with self.assertRaises(gcs.StoreError):
+                self.bucket._send(URL, gcs.STEP, lambda i, n: b"a" * gcs.STEP, lambda n: None)
+            self.assertEqual(send.call_count, 1)
+
     def test_terminal_status_and_redaction(self):
         for status, count in [(401, 2), (403, 1)]:
             with patch.object(self.bucket, "_request", return_value=(status, {}, b"private")) as send:

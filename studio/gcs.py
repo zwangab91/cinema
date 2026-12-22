@@ -486,7 +486,9 @@ class Bucket:
                 got = self._persisted(h)
             elif status in (404, 410):
                 raise _SessionLost()
-            elif status is None or status in (408, 429) or status >= 500:
+            elif status is None or status in (408, 429) or status >= 500 or (status == 413 and len(piece) > STEP):
+                # A request-size limit is also recoverable while this piece can shrink.
+                # Query the committed range before resuming, just as on a timeout.
                 stalls += 1
                 if stalls > self.retries:
                     raise StoreError(502, "Google Cloud Storage: the upload kept failing"
@@ -757,6 +759,9 @@ def open_bucket(cfg: dict | None = None, env=None, vercel: bool | None = None, c
     if auth:
         if not cfg.get("project") or kw.get("base", STORAGE) != STORAGE:
             raise StoreError(400, "Codex OIDC requires the storage project and standard HTTPS endpoint.")
+        # Leave room for multipart headers on connections with a small per-request limit.
+        kw.setdefault("small", 2 << 20)
+        kw.setdefault("chunk", 4 << 20)
         return Bucket(cfg["bucket"], token=CodexToken(cfg["project"]), **kw)
     sa = cfg.get("serviceAccount")
     token = (env.get("CINEMA_GCS_TOKEN") or "").strip() or None
