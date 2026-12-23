@@ -79,3 +79,18 @@ to lists of exact version-record keys. Include both origin records. Do not inclu
 `production.json`. The generated paths follow the full pull layout. Check the scripts and
 dependencies in this set before running any offline build. These copies cannot replace the
 live workspace for production or a new round save. Retain both full verified archives.
+
+### Keeping older review media on a small disk
+
+When an editor has already verified an archived review file by downloading it, a local
+cache of that file can be left offline. For this case, pass `--retain-review pins.json`
+to `studio.rounds save` in the live workspace. The JSON must contain the latest integer
+`version` of the review folder and a `files` object mapping **every** missing nested file
+path to its full lowercase SHA-256. Make the list from a verified receipt before moving
+any cache. Preserve the list and recovery instructions in the review material.
+
+This option never moves or removes a local file. Each listed file must be absent locally
+and have its own immutable object in the same review archive. The save checks the current
+version, path, digest, object generation, size and MD5. Verification downloads the retained
+files too. A full pull restores them in their usual locations. Omit the option on a complete
+working copy. Top-level records, renders and all files of the main project still come from disk.

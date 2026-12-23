@@ -17,7 +17,8 @@ argument, and everything they write is a text file of the work folder's notes, s
     python -m studio.rounds session --transcript FILE.jsonl --out DIR [--session ID]
     python -m studio.rounds save films/x --round N --ref AREA/ID --review-folder DIR --review-ref AREA/ID2 \\
         --what TEXT [--review-what TEXT] [--note TEXT] [--by NAME] [--link URL] [--review-link URL] \\
-        [--session ID] [--transcript FILE.jsonl] [--work W] [--keep-renders] [--render REL ...] [--rehearse] [--dry-run]
+        [--session ID] [--transcript FILE.jsonl] [--work W] [--keep-renders] [--render REL ...] \\
+        [--retain-review FILE.json] [--rehearse] [--dry-run]
     python -m studio.rounds check films/x [--work W]
 
 log puts together, per round: its head; the fixes made in it (the film's fixes.json log, studio.fixes); its gates
@@ -524,7 +525,7 @@ def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, 
                review_what: str | None = None, note: str | None = None, by: str = "local", link: str | None = None,
                review_link: str | None = None, session: str | None = None, transcript=None,
                keep_renders: bool = False, rehearse: bool = False, dry_run: bool = False, store=None,
-               extra_renders=(), log=print) -> tuple[int, dict]:
+               extra_renders=(), retain_review=None, log=print) -> tuple[int, dict]:
     """Round N's two saves with their checks (the module's notes). -> (exit code, report)."""
     from . import store as S
     area, film_id = _ref(ref)
@@ -561,6 +562,10 @@ def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, 
         fake, store = fake_store(log)
     try:
         st = store or S.open_store(log=log)
+        if retain_review is not None:
+            pins = json.loads(Path(retain_review).read_text(encoding="utf-8"))
+            plan2.retain(area2, review_id, st.record(area2, review_id), pins)
+            report["retained_review"] = {"version": plan2.retained_version, "files": len(plan2.retained)}
         common = dict(by=by, commit=S.run_commit(), session=session, dry_run=dry_run)
         parts = (("work", area, film_id, plan, dict(what=what, note=note, link=link, keep_renders=keep_renders)),
                  ("review", area2, review_id, plan2, dict(what=review_what or what, link=review_link,
@@ -578,8 +583,9 @@ def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, 
                 for p in problems:
                     log(f"[rounds] {entry['ref']}: {p}")
                 code = code or (1 if problems else 0)
+                compared = "disk and retained objects" if pl.retained else "disk"
                 log(f"[rounds] verify --download {entry['ref']}: " + (f"{len(problems)} problems" if problems else
-                    "every object as recorded, byte for byte, and the same as on disk"))
+                    f"every object as recorded, byte for byte, compared with {compared}"))
             report[part] = entry
     finally:
         if fake is not None:
@@ -663,6 +669,8 @@ def main(argv=None) -> int:
     p.add_argument("--ref", required=True, help="where the work folder goes: AREA/ID (films/x, experiments/x)")
     p.add_argument("--review-folder", type=Path, required=True, help="the companion review record, a plain folder")
     p.add_argument("--review-ref", required=True, help="where it goes: AREA/ID (experiments/x_review)")
+    p.add_argument("--retain-review", type=Path, help="JSON pinning archived review files absent locally "
+                   "by latest version and full SHA-256")
     p.add_argument("--what", required=True, help="one line on what this version is")
     p.add_argument("--review-what", help="the same for the review record (default: --what)")
     p.add_argument("--note", help="the owner's words, or what else a reader of the version should know")
@@ -719,7 +727,7 @@ def main(argv=None) -> int:
         code, _ = save_round(film, film_dir, work, a.round, ref=a.ref, review_folder=a.review_folder,
                              review_ref=a.review_ref, what=a.what, review_what=a.review_what, note=a.note, by=a.by,
                              link=a.link, review_link=a.review_link, session=a.session, transcript=a.transcript,
-                             keep_renders=a.keep_renders, extra_renders=a.render,
+                             keep_renders=a.keep_renders, extra_renders=a.render, retain_review=a.retain_review,
                              rehearse=a.rehearse, dry_run=a.dry_run)
         return code
     except FilmError as e:

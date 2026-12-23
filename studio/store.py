@@ -265,10 +265,41 @@ class Plan:
         self.records: dict[str, str] = {}
         self.files: dict[str, str] = {}
         self.renders: dict[str, str] = {}
+        self.retained: dict[str, dict] = {}
+        self.retained_version: int | None = None
         self.scratch: list[tuple[str, int]] = []
 
     def paths(self):
         return {**self.files, **self.renders}
+
+    def retain(self, area: str, film: str, latest: dict | None, pins: dict):
+        """Keep named, previously archived media in a folder save without a second local copy.
+
+        A pin has a path and a full SHA-256. Only the store supplies the actual object references.
+        Validate before either half of a paired save, then recheck against the head in snapshot.
+        """
+        if self.layout != "folder" or not latest or latest.get("layout") != "folder":
+            raise StoreError(400, "retention requires an existing folder version")
+        if (not isinstance(pins, dict) or set(pins) != {"version", "files"} or
+                type(pins["version"]) is not int or pins["version"] != latest["version"] or
+                not isinstance(pins["files"], dict) or not pins["files"]):
+            raise StoreError(409, "expected a nonempty file list pinned to the latest folder version")
+        kept = {}
+        local = set(self.paths()) | set(self.records)
+        for key, sha in pins["files"].items():
+            if (not isinstance(key, str) or "/" not in key or "\\" in key or skipped(key) or
+                    not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha)):
+                raise StoreError(400, f"invalid file pin: {key!r}")
+            name = content_object(f"{area}/{film}", safe_rel(key), sha)
+            old = latest["files"].get(key)
+            if not old or old["object"] != name or old["sha256"] != sha or not old.get("generation"):
+                raise StoreError(409, f"{key}: pin differs from the latest folder version")
+            if key in local:
+                raise StoreError(409, f"{key}: retained file also present on disk")
+            kept[key] = dict(old)
+        if set(latest["files"]) - set(self.files) != set(kept):
+            raise StoreError(409, "every missing folder file must have a pin")
+        self.retained, self.retained_version = kept, latest["version"]
 
 
 def collect(film_dir: str, work: str, slug: str, extra_renders=()) -> Plan:
@@ -533,6 +564,18 @@ class Store:
             hashes = dict(zip(paths, pool.map(hash_file, paths.values())))
         have = {it["name"]: it for it in self.b.list(f"{area}/{film}/")[0]}
         have.update({it["name"]: it for it in self.b.list(f"renders/{area}/{film}/")[0]})
+
+        if plan.retained:
+            if not latest or latest["version"] != plan.retained_version or plan.layout != "folder":
+                raise StoreError(409, "retained files require the pinned folder version")
+            for key, old in plan.retained.items():
+                it = have.get(old["object"])
+                if (key in paths or key in plan.records or latest["files"].get(key) != old or
+                        not it or str(it.get("generation")) != str(old["generation"]) or
+                        int(it["size"]) != old["bytes"] or it.get("md5Hash") != old["md5"]):
+                    raise StoreError(409, f"{key}: retained object missing, changed or in conflict")
+                rec["files"][key] = old
+            self.log(f"[store] retaining {len(plan.retained)} files from version {plan.retained_version}")
 
         def entry(key, name, generation):
             sha, md5 = hashes[key]
@@ -872,12 +915,18 @@ class Store:
                 problems.append(f"{key}: in the version, not on disk")
             for kind, here in (("files", plan.files), ("renders", plan.renders)):
                 there = rec.get(kind) or {}
+                kept = plan.retained if kind == "files" else {}
+                for key, old in kept.items():
+                    it = listed.get(old["object"])
+                    if (there.get(key) != old or not it or
+                            str(it.get("generation")) != str(old["generation"])):
+                        problems.append(f"{key}: differs from the retained object")
                 for key, path in sorted(here.items()):
                     if key not in there:
                         problems.append(f"{key}: on disk, not in the version")
                     elif os.path.getsize(path) != there[key]["bytes"] or hash_file(path)[0] != there[key]["sha256"]:
                         problems.append(f"{key}: differs from the file on disk")
-                for key in sorted(set(there) - set(here)):
+                for key in sorted(set(there) - set(here) - set(kept)):
                     problems.append(f"{key}: in the version, not on disk")
         return problems
 

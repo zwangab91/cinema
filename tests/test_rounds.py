@@ -297,6 +297,68 @@ class Save(Base):
         self.assertIn("- experiments/demo@1: verify --download clean", rec["records"]["notes/ROUNDS.md"])
         self.assertTrue((self.work / "notes/old/rounds/r1.saved.1.json").exists())
 
+    def test_archived_files_are_pinned_verified_and_recoverable(self):
+        key = "media/early.mp4"
+        clip = self.review / key
+        clip.parent.mkdir()
+        clip.write_bytes(b"old review")
+        self.assertEqual(self.save()[0], 0)
+        ref = ("experiments", "demo_review")
+        previous = self.st.record(*ref)
+        original = previous["files"][key]
+        manifest = self.root / "pins.json"
+        pins = dict(version=1, files={key: original["sha256"]})
+        manifest.write_text(json.dumps(pins))
+        clip.unlink()
+        (self.review / "logs" / "gate.txt").write_text("Another review\n")
+        code, report = self.save(retain_review=manifest)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["retained_review"], dict(version=1, files=1))
+        self.assertEqual(self.st.record(*ref)["files"][key], original)
+        self.assertEqual(report["review"]["verify"], [])
+        restored = self.root / "restored"
+        self.st.pull(*ref, str(restored))
+        self.assertEqual((restored / key).read_bytes(), b"old review")
+        local = S.collect_folder(self.review)
+        self.assertTrue(self.st.verify(*ref, plan=local))  # regular disk comparison still reports the absent file
+        local.retain(*ref, previous, pins)
+        with self.assertRaises(S.StoreError):
+            self.st.save(*ref, local, by="a", what="stale plan")
+        obj = self.fake.objects[original["object"]]
+        obj["data"] = b"bad review"  # same length and metadata, bad payload
+        issues = self.st.verify(*ref, plan=local, download=True)
+        self.assertTrue(any("SHA-256" in item and key in item for item in issues), issues)
+        obj["generation"] += 1
+        self.assertTrue(any("retained object" in item for item in self.st.verify(*ref, plan=local)))
+        local.retain(*ref, self.st.record(*ref), dict(pins, version=2))
+        with self.assertRaises(S.StoreError):
+            self.st.save(*ref, local, by="a", what="object changed")
+
+    def test_bad_or_incomplete_pins_abort_before_either_save(self):
+        self.assertEqual(self.save()[0], 0)
+        ref = ("experiments", "demo_review")
+        previous = self.st.record(*ref)
+        key = "logs/gate.txt"
+        sha = previous["files"][key]["sha256"]
+        pins = dict(version=1, files={key: sha})
+        manifest = self.root / "pins.json"
+        manifest.write_text(json.dumps(pins))
+        with self.assertRaises(S.StoreError):
+            self.save(retain_review=manifest)  # local file takes precedence, never secretly ignored
+        (self.review / key).unlink()
+        for bad in (dict(pins, version=9), dict(pins, version=True), dict(pins, files={}),
+                    dict(pins, files={key: sha[:8]}), dict(pins, files={key: "0" * 64}),
+                    dict(pins, files={"../gate.txt": sha}), dict(pins, files={"README.md": sha})):
+            manifest.write_text(json.dumps(bad))
+            with self.assertRaises(S.StoreError):
+                self.save(retain_review=manifest)
+        self.assertEqual(self.st.latest_number(*ref), 1)
+        self.assertEqual(self.st.latest_number("experiments", "demo"), 1)
+        plan = S.Plan("folder")
+        another = dict(previous, files={**previous["files"], "other/gate.txt": previous["files"][key]})
+        with self.assertRaises(S.StoreError):
+            plan.retain(*ref, another, pins)
+
     def test_a_scan_hit_saves_nothing(self):
         (self.review / "logs" / "leak.txt").write_text("env: " + SECRETS["a Google access token"] + "\n")
         lines = []
