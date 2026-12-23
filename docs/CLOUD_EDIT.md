@@ -61,3 +61,21 @@ In Codex OIDC mode, `CINEMA_GCS_ATTEMPTS` sets the number of attempts for transi
 Run `python -m studio.edit_session tracks INPUT_TIMELINE OUTPUT_DIRECTORY` with the measured timeline and a new directory under `work/`. This emits candidate overlay lists and Chinese, English and bilingual tracks in ASS and SRT. The original timeline stays intact. Conform titles, end timing, captions, sound and credits for each edition. Check actual playback. The command does not render or mux video.
 
 Store each production round and the companion review with the project's verified save workflow. Keep the private receipt and the next action with the handoff. Verify the remote Git head separately. Never pass off an offline test or a local draft inside a temporary cloud task as a verified production checkpoint.
+
+### Retrieve a private delivery or a smaller set of inputs
+
+If the full edit will not fit and the two version numbers have been independently verified, use
+`python -m studio.edit_copy FILM_NUMBER REVIEW_NUMBER --plan`. Check the reported round, commit and
+byte count against the saved receipt. Omit `--plan` to fetch the film's stored `out/` and `mix/`
+renders into an isolated folder under `work/edit/`. Both records must have the same origin, full
+commit and round label starting with the letter R, a positive number and a space. This requires
+a version-record brief and content-named objects. Files are checked by generation, size and
+SHA-256. An interrupted download can reuse completed files. A changed file stops the copy.
+
+For a separately documented, reproducible build, the editor can save `notes/rebuild.json`
+in the work archive. Add `--inputs` to both commands to select this smaller set. The JSON object
+has two keys, `cuts` and `reviews`, each mapping one or more of `records`, `files` and `renders`
+to lists of exact version-record keys. Include both origin records. Do not include
+`production.json`. The generated paths follow the full pull layout. Check the scripts and
+dependencies in this set before running any offline build. These copies cannot replace the
+live workspace for production or a new round save. Retain both full verified archives.
