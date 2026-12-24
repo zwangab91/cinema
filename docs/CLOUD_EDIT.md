@@ -94,3 +94,25 @@ and have its own immutable object in the same review archive. The save checks th
 version, path, digest, object generation, size and MD5. Verification downloads the retained
 files too. A full pull restores them in their usual locations. Omit the option on a complete
 working copy. Top-level records, renders and all files of the main project still come from disk.
+
+### Saving new media from a temporary volume
+
+If the working disk cannot hold a second set of renders, keep the earlier files in place.
+Use `studio.rounds save` with `--keep-renders --staged-media PATH` to read selected media
+from another volume in the same cloud workspace. Run with `--dry-run` first. Keep that
+volume available until both download checks finish. Staging does not update the live media
+files. Record that difference in the handoff and use a fresh pull for the next edit.
+
+The manifest is a nonempty JSON array. Each entry has a `group`, a relative archive `key`
+and a full lowercase `sha256`. Place each regular file under `<group>/<key>` next to the
+manifest. Symlinks, duplicate keys in the same plan and hidden paths are rejected.
+
+| Group | Files | Additional field |
+| --- | --- | --- |
+| `clip` | A new `media/clips/*.mp4` | None |
+| `review` | A new nested review file ending in `.mp4`, `.m4a`, `.wav` or `.zip` | None |
+| `render` | An existing MP4 or WAV in the render plan, including files selected with `--render` | `previous`, the full SHA-256 of the live file |
+
+The save checks both plans before the first upload and checks the staged digests again
+when hashing each snapshot. A normal pull with renders restores the new files at their
+usual paths. Keep an independent verified copy of any temporary files until the save succeeds.

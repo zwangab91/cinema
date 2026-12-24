@@ -267,6 +267,7 @@ class Plan:
         self.renders: dict[str, str] = {}
         self.retained: dict[str, dict] = {}
         self.retained_version: int | None = None
+        self.staged_hashes: dict[str, str] = {}
         self.scratch: list[tuple[str, int]] = []
 
     def paths(self):
@@ -562,6 +563,9 @@ class Store:
         stat = {k: os.stat(p) for k, p in paths.items()}
         with cf.ThreadPoolExecutor(WORKERS) as pool:
             hashes = dict(zip(paths, pool.map(hash_file, paths.values())))
+        for key, expected in plan.staged_hashes.items():
+            if key not in hashes or hashes[key][0] != expected:
+                raise StoreError(409, f"{key}: staged content changed after preflight")
         have = {it["name"]: it for it in self.b.list(f"{area}/{film}/")[0]}
         have.update({it["name"]: it for it in self.b.list(f"renders/{area}/{film}/")[0]})
 

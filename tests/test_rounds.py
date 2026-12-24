@@ -297,6 +297,65 @@ class Save(Base):
         self.assertIn("- experiments/demo@1: verify --download clean", rec["records"]["notes/ROUNDS.md"])
         self.assertTrue((self.work / "notes/old/rounds/r1.saved.1.json").exists())
 
+    def staged(self):
+        manifest = self.root / "scratch" / "pins.json"
+        entries = []
+        for group, key in (("clip", "media/clips/new.mp4"), ("render", "mix/vo.wav"),
+                           ("review", "rushes/new.mp4")):
+            path = manifest.parent / group / key
+            path.parent.mkdir(parents=True)
+            path.write_bytes(group.encode())
+            row = dict(group=group, key=key, sha256=S.hash_file(str(path))[0])
+            if group == "render":
+                old = self.work / key
+                old.parent.mkdir(exist_ok=True)
+                old.write_bytes(b"previous")
+                row["previous"] = S.hash_file(str(old))[0]
+            entries.append(row)
+        manifest.write_text(json.dumps(entries))
+        return manifest, entries
+
+    def test_staged_files_are_verified_and_restore_without_changing_live_files(self):
+        manifest, _ = self.staged()
+        code, report = self.save(keep_renders=True, staged_media=manifest)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["staged_media"], dict(clip=1, review=1, render=1))
+        self.assertEqual((self.work / "mix/vo.wav").read_bytes(), b"previous")
+        self.assertFalse((self.work / "clips/new.mp4").exists())
+        self.assertFalse((self.review / "rushes/new.mp4").exists())
+        dest = self.root / "pulled"
+        self.st.pull("experiments", "demo", str(dest), renders=True)
+        self.assertEqual((dest / "clips/new.mp4").read_bytes(), b"clip")
+        self.assertEqual((dest / "mix/vo.wav").read_bytes(), b"render")
+        self.st.pull("experiments", "demo_review", str(dest / "review"))
+        self.assertEqual((dest / "review/rushes/new.mp4").read_bytes(), b"review")
+
+    def test_staged_media_rejected_before_either_save(self):
+        manifest, entries = self.staged()
+        with self.assertRaisesRegex(FilmError, "keep-renders"):
+            self.save(staged_media=manifest)
+        for bad in [[], entries * 2, [dict(entries[2], sha256="a" * 64)],
+                    [dict(entries[0], key="../file.mp4")], [dict(entries[1], previous="b" * 64)]]:
+            manifest.write_text(json.dumps(bad))
+            with self.assertRaises((FilmError, S.StoreError)):
+                self.save(keep_renders=True, staged_media=manifest)
+        manifest.write_text(json.dumps(entries))
+        link = manifest.parent / "review/rushes/new.mp4"
+        link.rename(link.with_suffix(".mov"))
+        link.symlink_to(link.with_suffix(".mov"))
+        with self.assertRaisesRegex(FilmError, "regular"):
+            self.save(keep_renders=True, staged_media=manifest)
+        self.assertIsNone(self.st.record("experiments", "demo"))
+        self.assertIsNone(self.st.record("experiments", "demo_review"))
+
+    def test_changed_staged_file_fails_snapshot(self):
+        manifest, _ = self.staged()
+        plan = S.collect(str(self.film_dir), str(self.work), "demo")
+        rounds.stage_media(plan, S.collect_folder(str(self.review)), manifest)
+        (manifest.parent / "clip/media/clips/new.mp4").write_bytes(b"edited")
+        with self.assertRaisesRegex(S.StoreError, "changed after preflight"):
+            self.st.snapshot("experiments", "demo", plan, None, None, keep_renders=True)
+
     def test_archived_files_are_pinned_verified_and_recoverable(self):
         key = "media/early.mp4"
         clip = self.review / key

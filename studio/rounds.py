@@ -18,7 +18,7 @@ argument, and everything they write is a text file of the work folder's notes, s
     python -m studio.rounds save films/x --round N --ref AREA/ID --review-folder DIR --review-ref AREA/ID2 \\
         --what TEXT [--review-what TEXT] [--note TEXT] [--by NAME] [--link URL] [--review-link URL] \\
         [--session ID] [--transcript FILE.jsonl] [--work W] [--keep-renders] [--render REL ...] \\
-        [--retain-review FILE.json] [--rehearse] [--dry-run]
+        [--retain-review FILE.json] [--staged-media FILE.json] [--rehearse] [--dry-run]
     python -m studio.rounds check films/x [--work W]
 
 log puts together, per round: its head; the fixes made in it (the film's fixes.json log, studio.fixes); its gates
@@ -521,11 +521,55 @@ def _ref(text: str) -> tuple:
     return area, film
 
 
+def stage_media(work, review, manifest: Path) -> dict:
+    """Read pinned new media from a separate disk without replacing the live files.
+
+    The two ordinary plans still drive scanning, upload, download verification and restore.
+    Check every entry before saving either version. Snapshot checks the hashes again.
+    """
+    from . import store as S
+    root = manifest.resolve().parent
+    entries = json.loads(manifest.read_text(encoding="utf-8"))
+    if not isinstance(entries, list) or not entries:
+        raise FilmError("staged media requires a nonempty list")
+    counts = {"clip": 0, "review": 0, "render": 0}
+    for entry in entries:
+        if not isinstance(entry, dict) or not all(isinstance(v, str) for v in entry.values()):
+            raise FilmError("expected a staged media entry with string fields")
+        group, key = entry.get("group"), entry.get("key", "")
+        render = group == "render"
+        fields = {"group", "key", "sha256"} | ({"previous"} if render else set())
+        if (group not in counts or set(entry) != fields or "/" not in key or "\\" in key or
+                S.skipped(key) or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])):
+            raise FilmError(f"invalid staged media entry: {key!r}")
+        source = root / group / S.safe_rel(key)
+        plan = review if group == "review" else work
+        if (source != source.resolve() or not source.is_file() or not source.stat().st_size or
+                key in plan.staged_hashes):
+            raise FilmError(f"{key}: expected one regular staged file")
+        if render:
+            if (key not in work.renders or not key.endswith((".mp4", ".wav")) or
+                    S.hash_file(work.renders[key])[0] != entry["previous"]):
+                raise FilmError(f"{key}: previous render missing or changed")
+        else:
+            if (key in plan.files or key in plan.renders or key in plan.records or
+                    (group == "clip" and not re.fullmatch(r"media/clips/[^/]+\.mp4", key)) or
+                    not key.endswith((".mp4", ".wav", ".m4a", ".zip"))):
+                raise FilmError(f"{key}: expected a new clip or nested review asset")
+        if S.hash_file(str(source))[0] != entry["sha256"]:
+            raise FilmError(f"{key}: staged SHA-256 mismatch")
+        target = plan.renders if render else plan.files
+        target[key] = str(source)
+        plan.staged_hashes[key] = entry["sha256"]
+        counts[group] += 1
+    return counts
+
+
 def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, review_ref: str, what: str,
                review_what: str | None = None, note: str | None = None, by: str = "local", link: str | None = None,
                review_link: str | None = None, session: str | None = None, transcript=None,
                keep_renders: bool = False, rehearse: bool = False, dry_run: bool = False, store=None,
-               extra_renders=(), retain_review=None, log=print) -> tuple[int, dict]:
+               extra_renders=(), retain_review=None, staged_media=None, log=print) -> tuple[int, dict]:
     """Round N's two saves with their checks (the module's notes). -> (exit code, report)."""
     from . import store as S
     area, film_id = _ref(ref)
@@ -549,6 +593,10 @@ def save_round(film, film_dir, work, round_no: int, *, ref: str, review_folder, 
         raise FilmError(e.message) from None
     plan = S.collect(str(film_dir), str(work), S.film_slug(str(film_dir), film_id), extra_renders=extra_renders)
     plan2 = S.collect_folder(str(review_folder))
+    if staged_media is not None:
+        if not keep_renders:
+            raise FilmError("--staged-media requires --keep-renders")
+        report["staged_media"] = stage_media(plan, plan2, Path(staged_media))
     hits = scan_plan(plan, ref) + scan_plan(plan2, review_ref)
     report["scan"] = len(hits)
     if hits:
@@ -671,6 +719,8 @@ def main(argv=None) -> int:
     p.add_argument("--review-ref", required=True, help="where it goes: AREA/ID (experiments/x_review)")
     p.add_argument("--retain-review", type=Path, help="JSON pinning archived review files absent locally "
                    "by latest version and full SHA-256")
+    p.add_argument("--staged-media", type=Path, help="manifest of new media on a temporary volume "
+                   "(requires --keep-renders)")
     p.add_argument("--what", required=True, help="one line on what this version is")
     p.add_argument("--review-what", help="the same for the review record (default: --what)")
     p.add_argument("--note", help="the owner's words, or what else a reader of the version should know")
@@ -728,7 +778,7 @@ def main(argv=None) -> int:
                              review_ref=a.review_ref, what=a.what, review_what=a.review_what, note=a.note, by=a.by,
                              link=a.link, review_link=a.review_link, session=a.session, transcript=a.transcript,
                              keep_renders=a.keep_renders, extra_renders=a.render, retain_review=a.retain_review,
-                             rehearse=a.rehearse, dry_run=a.dry_run)
+                             staged_media=a.staged_media, rehearse=a.rehearse, dry_run=a.dry_run)
         return code
     except FilmError as e:
         print(f"studio.rounds: {e}", file=sys.stderr)
