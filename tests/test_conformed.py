@@ -49,6 +49,28 @@ class ConformTest(unittest.TestCase):
         self.assertLess(paper.index("· sky"), paper.index("Return"))
         self.assertEqual(paper.count("Return"), 1)
 
+    def test_chinese_only_captions_exclude_existing_translations(self):
+        self.tl["caption_languages"] = ["zh"]
+        del self.tl["captions"][1]["en"]
+        self.pin()
+        texts = cli.export_texts(self.film)
+        self.assertEqual(texts["subtitles.srt"], "1\n00:00:01,792 --> 00:00:02,250\n来\n\n"
+                                                 "2\n00:00:02,250 --> 00:00:05,000\n回\n\n")
+        self.assertIn("> 来\n", texts["screenplay.md"])
+        self.assertNotIn("Come", texts["screenplay.md"])
+        for cue in json.loads(texts["shots.json"])["captions"]:
+            self.assertNotIn("en", cue)
+
+    def test_languages_must_be_explicit_and_supported(self):
+        del self.tl["captions"][0]["en"]
+        self.pin()
+        with self.assertRaises(FilmError):
+            cli.export_texts(self.film)
+        self.tl["caption_languages"] = []
+        self.pin()
+        with self.assertRaisesRegex(FilmError, "caption languages"):
+            cli.export_texts(self.film)
+
     def test_stale_timeline_is_refused(self):
         (self.work / "timeline.json").write_bytes(b"{}")
         with self.assertRaisesRegex(FilmError, "checksum"):

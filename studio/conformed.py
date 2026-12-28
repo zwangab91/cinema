@@ -5,6 +5,8 @@ Use a studio.splice timeline, voice_estimated=false and captions in display orde
 Caption at/out and all record and clip addresses are integral frames. Captions may
 cross cuts or split a spoken line. A shot key identifies an appearance of an asset.
 Optional per-appearance fields are description, chapter and sound.
+Set caption_languages to ["zh"] for Chinese-only exports. Older timelines
+retain the bilingual default, including validation of both subtitle lines.
 """
 import hashlib
 import json
@@ -63,15 +65,21 @@ def _texts(film, tl):
            "duration mismatch")
     _check(tl["voice_estimated"] is False, "unmeasured voice timing")
     shots = _ranges(tl, frames)
-    rows = tl["captions"]
-    _check(isinstance(rows, list), "expected a caption list")
+    languages = tl.get("caption_languages", ["zh", "en"])
+    _check(languages in (["zh"], ["zh", "en"]), "unsupported caption languages")
+    _check(isinstance(tl["captions"], list), "expected a caption list")
+    rows = []
     srt, last = [], 0
-    for n, cue in enumerate(rows, 1):
+    for n, cue in enumerate(tl["captions"], 1):
         a, b = cue["at"], cue["out"]
         _check(type(a) is int and type(b) is int and last <= a < b <= frames, f"caption {n}: invalid time")
-        text = [cue["zh"], cue["en"]]
+        text = [cue[language] for language in languages]
         _check(all(isinstance(t, str) and t.strip() and t.splitlines() == [t] for t in text),
-               f"caption {n}: expected two lines")
+               f"caption {n}: expected one line per language")
+        row = cue.copy()
+        if "en" not in languages:
+            row.pop("en", None)
+        rows.append(row)
         srt.extend([str(n), f"{_stamp(a, fps)} --> {_stamp(b, fps)}", *text, ""])
         last = b
     meta = dict(title=film.TITLE_ZH, title_en=film.TITLE_EN, fps=fps, size=tl["size"],
@@ -93,7 +101,10 @@ def _texts(film, tl):
                 paper.extend([shot[col], ""])
         while j < len(rows) and rows[j]["at"] < stop:
             cue = rows[j]
-            paper.extend([f"> {cue['zh']}  ", f"> *{cue['en']}*", ""])
+            if "en" in languages:
+                paper.extend([f"> {cue['zh']}  ", f"> *{cue['en']}*", ""])
+            else:
+                paper.extend([f"> {cue['zh']}", ""])
             j += 1
     return {"shots.json": json.dumps(meta, ensure_ascii=False, indent=1, allow_nan=False) + "\n",
             "screenplay.md": "\n".join(paper), "subtitles.srt": "\n".join(srt) + ("\n" if srt else "")}
