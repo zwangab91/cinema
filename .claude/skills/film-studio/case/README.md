@@ -1,6 +1,10 @@
 # Tianmu case: how the first film was made
 
-> **Tianmu case record.** Everything in `case/` is the record of one film, Li Bai's 梦游天姥吟留别 (*A Dream of
+**Revising a cut?** [V29 R12–R27](21-recut.md) covers the later edit. It pairs each round
+with a practical check, from directing an action across cuts to protecting the rest of a finished
+film during a local correction. The dates, running times and costs below describe the earlier production.
+
+> **Tianmu case record.** Chapters 01–20 document one film, Li Bai's 梦游天姥吟留别 (*A Dream of
 > Mount Tianmu*), made 12–17 Dec 2026: what was done at each stage, the numbers, what failed and why, the owner's
 > words, and every issue they raised. It is evidence, not a procedure. The general method is the playbook
 > (`SKILL.md` and `checks.md`); the studio's commands and services are in `reference/`; the check scripts are in the

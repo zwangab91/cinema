@@ -122,9 +122,17 @@ version's object and generation, so a card is counted once per version; a versio
 `{error}` on its card alone). `GET /api/library` and `GET /api/me` carry `store`: `{name, bucket, url}`, `url` the
 bucket's page in the Cloud console when the store is the configured Google Cloud bucket.
 
-What a version holds is in `docs/STORAGE.md`. The film view is built in `studio/webapp/films.py`; prompts come from
-`notes/prompts.json`, `notes/clip_prompts.json`, `notes/takes.json` and `stills/prompts.json`. A version saved before
-those records existed shows what it has.
+### Finding an earlier cut or its prompt
+
+The Library shows one card per production or experiment. On the **project** card, choose **History**
+and match the round label, then **Open** the version to inspect it. The version number counts saves
+within that archive. A companion review folder can have zero shots, and a project with clips can
+have no key-frame poster. Use the version's render list to identify an exported movie.
+
+[`films.py`](../studio/webapp/films.py) reads the shot export, timeline, prompt lists and accepted
+image attempts. [`stages.py`](../studio/webapp/stages.py) also matches saved files to journal entries.
+The displayed prompt may predate a replacement take. Requests stored separately in a review folder
+are outside the project view. To verify what a model received, [trace the source to its request](STORAGE.md#trace-a-shot-to-a-request).
 
 ## The production stages
 

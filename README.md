@@ -1,11 +1,21 @@
 # cinema
 
-AI Film Studio — a film is a Python file; the studio turns it into picture and sound.
+Cinema turns a film script into picture and sound. It can also recut existing footage on a measured timeline.
 
-## The film: 《梦游天姥吟留别》
+## Choose a starting point
+
+| Task | Start here |
+|---|---|
+| Make the example from scratch | [Tianmu script](films/tianmu/film.py) and [CPU build](#cpu-build) |
+| Plan a shoot or review a retake | [Film studio skill](.claude/skills/film-studio/SKILL.md) and [checks](.claude/skills/film-studio/checks.md) |
+| Revise an existing cut | [V29 editing lessons from R12–R27](.claude/skills/film-studio/case/21-recut.md) and [cloud editing](docs/CLOUD_EDIT.md) |
+| Find a cut or trace a prompt | [Version history and generation records](docs/STORAGE.md#trace-a-shot-to-a-request) |
+
+## The example in Git · 《梦游天姥吟留别》
 
 **Dream Journey to Mount Tianmu — A Song of Farewell**, after Li Bai's poem of c. 745.
-About eleven and a half minutes, 62 shots, 1920×1080 at 24 fps, Mandarin recitation with Chinese and English subtitles.
+The checked-in example runs about eleven and a half minutes, with 62 shots, 1920×1080 at 24 fps,
+Mandarin recitation and Chinese and English subtitles.
 
 Every line of the poem is recited once, in order, over the shot that pictures it. A short prologue
 (Li Bai walks out of the court at Chang'an, 744) and three spoken lines outside the poem set the scene:
@@ -13,14 +23,28 @@ he tells the dream to friends at a farewell banquet.
 
 | | |
 |---|---|
-| `films/tianmu/film.py` | the single source: poem, translation, shot list, sound design, music cues |
+| `films/tianmu/film.py` | example script, poem, translation, shot list, sound design and music cues |
 | `films/tianmu/screenplay.md` | the same on paper, shot by shot |
-| `films/tianmu/shots.json` | every shot with a ready-to-use prompt for a video model |
-| `films/tianmu/subtitles.srt` | bilingual subtitles timed to the cut |
+| `films/tianmu/shots.json` | planned shots and prompts exported from the example |
+| `films/tianmu/subtitles.srt` | bilingual subtitles timed to that example |
 
 Picture, recitation and score are AI-generated; the end credits say so.
 
-## How it is made
+## Working on a later cut
+
+For a private edit such as V29, Git tracks the reusable tools. The private project and its companion
+review archive hold the actual edit, takes, request records and evidence. Several rounds can use the
+same Git commit. A branch checkout alone cannot reproduce a specific delivery.
+
+1. In the [Studio library](docs/SITE.md#finding-an-earlier-cut-or-its-prompt), choose **History** on
+   the project card and locate the round by its label. The review folder has its own history and
+   may show zero shots. Open the project version for playback.
+2. For recovery, match both version numbers and the tool commit to the private receipt. Follow
+   [the cloud edit guide](docs/CLOUD_EDIT.md) to retrieve a delivery, selected inputs or the full workspace.
+3. Use the saved timeline to locate each use of a source clip. One take can span several cuts and one
+   spoken phrase can span several shots. The measured export follows those timings.
+
+## How the CPU example works
 
 ```
 film.py ──► stills      photoreal key frames, and edits   FLUX.2 klein 4B
@@ -40,7 +64,8 @@ film.py ──► stills      photoreal key frames, and edits   FLUX.2 klein 4B
         └─► edit        dissolves, grain, titles, export  ffmpeg / x264
 ```
 
-Everything runs on a CPU (4 cores, 16 GB is enough; AVX-512/AMX helps a lot). No GPU and no paid service is needed.
+The CPU example can run on four cores and 16 GB of memory. AVX-512 or AMX helps. Hosted model
+routes have separate requirements and may incur charges.
 
 The motion is 2.5D: each shot is one generated photograph, re-projected through its depth map for a
 moving camera, with fog, rain, snow, light rays, water shimmer, flowing waterfalls and bird flocks composited in depth.
@@ -70,34 +95,32 @@ model's own motion field, so a face that does not move is the key frame to the p
 pores, hairs and grain move with it. Only where a frame shows what the key frame does not have — the inside
 of an opening mouth, a lowered eyelid — does the model's picture stand alone.
 
-Elsewhere it is still not a performance: between their moves the figures hold their pose. To get full motion,
-give a shot's clip to a video model (next section): its key frame becomes the first frame, its prompt is the one in
-`shots.json`, and the edit takes the clip in place of the 2.5D one — nothing else changes.
+To use a video model for continuous movement, select a clip route and inspect its planned inputs.
+The exported shot description can differ from the request sent for a take. Check the generation
+records and review the returned clip at the intended speed.
 
 ## Other models
 
-The steps above are the film's default. A film can give any of four jobs — key frames, clips, voices, score — to
-another model, as a whole or request by request, in `PRODUCTION` in its `film.py`:
+The example defaults to local models. The `PRODUCTION` dictionary in `film.py` selects routes for
+key frames, clips, voices and score. To try a different clip route in a copy of the example,
+add this after the existing dictionary. The three speaking shots retain their local route.
 
 ```python
-PRODUCTION = dict(
-    ...                                            # the other entries as they are
-    clip_model="fal:seedance-2.5",                 # clips from a video model, started on the film's key frames
-    overrides={k: "local:studio-2.5d" for k in ("video:P07", "video:P08", "video:F05")},   # ... except these:
-)                                                  # a line is spoken on camera, and the local step follows its recording
+PRODUCTION["clip_model"] = "fal:seedance-2.5"
+PRODUCTION.setdefault("overrides", {}).update(
+    {key: "local:studio-2.5d" for key in ("video:P07", "video:P08", "video:F05")}
+)
 ```
 
 ```bash
 python -m studio.produce routes                    # the routes: Gemini, fal and Runway models beside the local ones
 python -m studio.produce plan films/tianmu         # what the film asks of which route, and what that would cost
 python -m studio.produce status films/tianmu       # where every request stands
-python -m studio.produce run films/tianmu --only video:A05   # send one request, or ask after it
 ```
 
-`plan` needs no key and no network. Nothing is sent to a provider until the film's maker has approved spending
-and set a budget in the work folder; a request is never sent twice by itself; what comes back is kept as it came
-and measured before the film uses it. `docs/MODELS.md` has the routes, the rules and what has been checked, offline
-and with live accounts.
+`plan` needs no key or network access. Once spending is authorized and the work folder's budget
+is set, `python -m studio.produce run films/tianmu --only video:A05` can start or check a request.
+See [models and routes](docs/MODELS.md) for the approval checks, request records and retry rules.
 
 ## The API path
 
@@ -111,11 +134,12 @@ clip is asked for, the providers' dropped frames put back (`python -m studio.men
 (`python -m studio.qc`), and the review's changes kept as data beside the film (`films/<slug>/fixes.json`,
 `python -m studio.fixes`). Every round is saved to the bucket with its notes (`CLAUDE.md`, `docs/STORAGE.md`).
 
-The full method, with what each stage decides and checks, what the models can and cannot do, what things cost and
-what went wrong on the first film, is the film-studio skill: `.claude/skills/film-studio/SKILL.md` (its
-`reference/00-quickstart.md` has the commands in order).
+The [quick start](.claude/skills/film-studio/reference/00-quickstart.md) covers a new production.
+Use the current brief to determine permitted routes and spending for each project.
 
-## Rebuild
+## CPU build
+
+Run this example in a separate work directory. The final export writes the example's text files in place.
 
 ```bash
 pip install torch torchaudio torchvision diffusers transformers accelerate safetensors soundfile scipy opencv-python-headless pillow pypinyin fonttools onnxruntime
@@ -145,18 +169,14 @@ Each step skips what already exists; `--only <ids>` and `--force` redo single sh
 
 ## Storage
 
-Everything the film is made of is kept in a private Google Cloud Storage bucket, following
-[storyvid's storage convention](https://github.com/zwangab91/storyvid/blob/main/docs/STORAGE.md): the film on paper and
-every prompt as text in a version record (and as plain files beside it), every key frame, voice take, score take, acted face and clip as a
-content-named file that is never overwritten, and the latest mix and rendered film. `docs/STORAGE.md` says what is
-kept, how a save gets its one-hour pass, and what is in the bucket.
+The [store](docs/STORAGE.md) keeps snapshots in private Google Cloud Storage. For an editing round,
+save both the project and the review evidence with `studio.rounds save` and `--keep-renders`.
+Check the two download results before reporting success. The commands below inspect the example
+and run offline tests.
 
 ```bash
 python -m studio.store plan films/tianmu            # what a save would hold, and what it leaves out (no access needed)
-python -m studio.store save films/tianmu --what "second cut: Li Bai acts in five shots"
-python -m studio.store pull films/tianmu            # a later session: bring the work folder back (add --renders for the film)
-python -m studio.store verify films/tianmu          # every object against its record
-python -m unittest discover -s tests                # every test, offline (the store's and the model routes')
+python -m unittest discover -s tests                # offline suite
 ```
 
 ## Studio site

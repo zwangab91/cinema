@@ -1,6 +1,6 @@
 ---
 name: film-studio
-description: Make 10–15-minute photoreal films of classical Chinese poems or stories with the cinema studio (key frames, AI video clips, narration, period score, mix, edit), check them, review them with the owner in the studio web app, and run fix rounds until the film is good. Use when asked to make, retake, audit, fix, cost, store or scale such a film, or to plan many films on this pipeline. A short playbook and the checks a film must pass, with the full record of the first film, 梦游天姥吟留别 (Tianmu), as a case to look things up in.
+description: Make, recut, audit and archive photoreal films of classical Chinese poems or stories with the cinema studio. Use for production planning, shot retakes, identity and motion continuity, narration, subtitle design, mix, review, prompt tracing and recovery. Includes the original Tianmu case and lessons from revising a finished cut in V29 R12–R27.
 ---
 
 # Film studio: making photoreal poem films
@@ -8,13 +8,18 @@ description: Make 10–15-minute photoreal films of classical Chinese poems or s
 > **Playbook, part 1.** Read this file and `checks.md` in full before you start. Together they hold the general
 > method. Everything else is looked up when you need it.
 
+**Starting from an existing cut?** Go to [Revising a finished poem film](case/21-recut.md).
+Match the exact edition, record the requested changes and protect everything else. Watch the
+passage at speed before choosing between a trim, a sound edit, a different take and a reshoot.
+For a cloud edit, use the repository's `docs/CLOUD_EDIT.md` for setup, saves and recovery.
+
 ## How this skill is organised
 
 | Layer | Where | What it holds | How to read it |
 |---|---|---|---|
 | Playbook | `SKILL.md` (this file) and `checks.md` | The method: the stages, what to decide, make and check at each, the hard limits and the lessons; every check, how to measure it and how to set its pass line | In full, first |
 | Tools | `reference/`, and `eval_utils/` in the repository | How the studio's commands, storage, review web app and operations work (`reference/00-quickstart.md` has the commands in order); the check scripts and how to run them | The page for the step you are on |
-| Case | `case/` | The record of the first film, Tianmu (12–17 Dec 2026): what was done at each stage, the numbers, what failed and why, every issue the owner raised, and the owner's words | Look things up; never read it whole. Start at `case/README.md` |
+| Case | `case/` | The original Tianmu production and a separate guide to its later recut | Start at [the case index](case/README.md) and read the relevant section |
 
 Details in the case belong to Tianmu: its lead, its models, its prices, its scores. Take one when the reason it held
 on Tianmu holds on your film. Models and prices are as of December 2026 and will change; check them again before you
@@ -40,9 +45,8 @@ Only the hard limits are fixed: the owner's standing rules, and actions that can
 2. **Never let the RAM disk or the scratchpad be the only copy.** A container restart wiped Tianmu's working copy
    after round 7 was saved (17 Dec, about 00:19), and three more wiped this skill's working copy while it was written
    (`reference/17-operations-and-safety.md`, "Container restarts").
-3. **Keep what the owner approved; change only what the note names.** “Why are you modifying the 仙境scene? Existing
-   one is very good.” [O199]; “Please go back and just fix the identity issue.” [O187]. While a goal loop runs, a
-   note's cause may be fixed wherever it occurs (lesson 7).
+3. **Protect the approved cut.** Follow the current scope even during a wider review. A request to
+   check all similar joins permits inspection. Change only what the owner authorized (lesson 7).
 4. **Keep secrets out of everything.** Keys live as proxy secrets. Run the secrets scan before every commit, and
    commit nothing on the never-commit list; both are in `reference/17-operations-and-safety.md`, "The secrets scan".
 5. **Never delete or overwrite anything in the bucket** (a version is an immutable snapshot,
@@ -71,16 +75,15 @@ Make the research notes, the continuity bible, fixed prompt sentences for each s
 anything that changes (a cap, a sword). Treat the owner's own idea as a hypothesis to test. Detail:
 `case/03-research-and-ground-truth.md`.
 
-**2. Script and shots.** Give each shot one line of the text, in order; frame the text with a short prologue and few
-spoken lines outside it. Write the film as one script (`films/<slug>/film.py`) and export the readable copies. Each
-shot carries a still prompt, a video prompt and a checklist of what must be seen. Mark a jump in time or place;
-keep one place on one set. Change a finished film by editing `film.py` and the work folder's `production.json`
-(prompts, takes, routes) as data, keeping an old copy of every file you change; Tianmu's side patch was never saved as
-part of the film. Detail: `case/04-screenplay-and-shots.md`; `reference/14-pipeline-architecture.md`, "How to start a
-new film".
+**2. Script and shots.** Map the text in order, then plan the actions, viewpoints and sound that
+connect it. A voice can cross a cut and a shot can hold several phrases. Mark changes in time and
+place. For a new film, write `film.py`, export the readable copies and keep a still prompt, a motion
+plan and visible checks for each planned shot. For a recut, preserve the earlier script and timeline.
+Give each appearance of a source its own key and record the frames actually used. See
+[script planning](case/04-screenplay-and-shots.md) and [the recut](case/21-recut.md).
 
-**3. Plan and price.** Pick the route (model) for every request by the quality it gives, paid models included; price the
-plan, set the approval and the budgets, and report the total. Start from the routes Tianmu chose; test side by side only
+**3. Plan and price.** Check current authorization, actual charges and outstanding reservations before
+selecting paid routes. Price the plan and report the total. Start from the routes Tianmu chose, testing
 what this film does differently (a landscape-heavy text, a new kind of shot, a new model), on a few shots, since a full
 comparison for every film is a dead end. Never retry a paid request automatically. Detail:
 `case/02-models-and-routes.md`, `case/18-cost-and-time.md`, `reference/14-pipeline-architecture.md` ("Gates").
@@ -130,19 +133,20 @@ the mix. Run the sound checks. Detail: `case/10-voice-music-sound.md`.
 change at a known shot, and write the state into every later prompt. Ask for exactly one sun or moon. The
 continuity reviewer checks every join. Detail: `case/08-continuity-and-coherence.md`.
 
-**11. Edit and finishing.** Never place anything by hand: build the timeline from the script and the measured voice,
-then mend, restore, grade, cut and title. Cut rather than dissolve between skies or faces: a dissolve makes two
-moons and ghost faces. Know which grade you mean (the look in the prompt, a shot's grade, or the site's grade).
-Check the finished file, not only the clips: `studio.qc` reads the clips, so the file's own checks (frame count,
-loudness of the encode, titles and subtitles) are in `case/11-edit-and-finishing.md`, which has the detail.
+**11. Edit and finishing.** Start with measured voice timing. For a recut, use explicit source ranges
+and picture cut frames (`studio.splice`). Check for hidden dissolves in the source, repeated actions and
+colour jumps. Mark speech, effects and captions separately. Pin the measured timeline before exporting
+text (`studio.conformed`). Review the encoded picture and audio in each edition, including the first
+frame and end titles. See [finishing](case/11-edit-and-finishing.md) and [checks](checks.md).
 
 **12. Audit.** Before the owner watches, run the every-frame audit and verify each blocker and major with frames
 (`checks.md`, "The whole cut"). Detail: `case/13-automated-eval.md`.
 
 **13. Owner review and fix rounds.** Show the cut in the web app. Treat a batch of notes as a sample of fault
 classes: diagnose each against the frames, the clip, the prompts and the edit, and fix the causes. Change only what
-the note names, and show before and after for any approved shot. Make each change with `studio.fixes`, so it is kept
-as data with its round and reason, and record verdicts with `studio.review`. Write a round report with the spend
+the note names, and show before and after for any approved shot. Record supported shot changes with
+`studio.fixes` and verdicts with `studio.review`. Preserve editorial changes as timeline ranges, source
+digests and reproducible instructions in the private round record. Write a round report with the spend
 (`studio.ledger show`). Detail: `case/12-review-loop.md`, `reference/16-review-web-app.md`, `case/issues/INDEX.md`.
 
 **14. Records.** End every round with the round log, old copies, two bucket versions verified with
@@ -160,13 +164,10 @@ scan, both saves and both verifies in one command (round 13). Detail: `reference
    reasonable spec. I won't be able to know myself, so asking my decisions is mostly useless." [S4]. Tianmu got the
    lead's age and mood right only after 12 full films, when the owner saw them [O119], and every Li Bai shot was
    remade.
-2. **Spend for quality, and report what you spend.** Pick the model the result needs, paid ones included while
-   prototyping: "If the goal loop specifies certain quality target, and only paid model can achieve, an agent should
-   exercise the agency to pick the model. Ultimately, it's the quality that makes the most importance." [S4]; “I
-   approve all the budget needs. Don't worry about budget.” [O124]. Price each round and log it
-   (`case/18-cost-and-time.md`, "Who decides spending"). The code sends nothing until `production.json` has
-   `production_approved: true` and a budget per unit, and it never retries a paid request by itself
-   (`reference/14-pipeline-architecture.md`, "Gates").
+2. **Carry the ledger across sessions.** Spending permission is specific to the current task.
+   Include tests, discarded takes, fees and pending jobs. Reserve the maximum before sending a batch
+   and reconcile uncertain results before retrying. Separate provider completion, retrieval and actual
+   use in the edit. See [costs](case/18-cost-and-time.md) and [the pipeline](reference/14-pipeline-architecture.md).
 3. **Research before you draw.** Settle period facts (dress, headwear, props, architecture, materials) from sources
    before writing prompts, and record them in the bible (`case/03-research-and-ground-truth.md`).
 4. **Settle the look on stills before clips.** On Tianmu a still cost about $0.07 and a clip $0.8–6, so make the
@@ -177,23 +178,25 @@ scan, both saves and both verifies in one command (round 13). Detail: `reference
    and the owner's first review held 31 notes [O119] [O120].
 6. **Measures make hints; frames make verdicts.** Scripts and model judges point. You or a reviewer confirms each
    claim with frames before money is spent.
-7. **Treat a batch of notes as a sample of fault classes.** Diagnose every note and find its cause. While a goal loop
-   runs, fix the cause everywhere it occurs. Once the owner has paused the loop, fix what the note names and list the
-   other places under "Noticed, not changed" in the round report (`case/12-review-loop.md`).
+7. **Separate the scope of review from the scope of change.** Check for the same fault across the film.
+   An explicit request to change only named details takes precedence, even during a loop. List other
+   findings separately. When a wider correction is authorized, verify every affected occurrence.
 8. **Follow the owner's priorities and pauses.** "Let's focus on the visual aspects right now, and then the voiceover
    and score?" [O164]. Once the owner pauses the loop [O188], work from their notes only.
 9. **Write prompts as complete, positive descriptions.** Models ignore "looks nothing like him" and notes added to
    the end of a prompt, and naming what you want kept out brings it in. Say what should be there, and rewrite the
    whole prompt when it changes (`case/05-characters-and-identity.md`, `case/07-clips-and-motion.md`,
    `case/10-voice-music-sound.md`).
-10. **Plan for the platform's limits.** The RAM disk can be wiped at any time, the storage token lasts about an hour,
-    memory runs out during long mixes, and connectors cap file sizes. Save after every stage, and check each save
+10. **Plan for the platform's limits.** The RAM disk can be wiped, credentials expire, memory runs out
+    during long mixes and connectors cap file sizes. Save after every stage and check each save
     (`reference/17-operations-and-safety.md`; `case/20-dead-ends.md` lists what these limits broke).
 
 ## Where to look
 
 | Task | Playbook | Then |
 |---|---|---|
+| A finished cut needs targeted corrections | Stages 11–14 | [V29 R12–R27](case/21-recut.md) and [recut checks](checks.md#revisions-to-a-finished-cut) |
+| Find the request behind a frame or explain a version number | Stage 14 | [Trace a delivery](reference/15-storage-and-records.md#trace-a-delivery) |
 | Plan a new film, or many | The stages, 0–3 | `reference/19-scaling-playbook.md`, `case/18-cost-and-time.md`, `reference/00-quickstart.md` |
 | The owner sent notes | Stage 13; lesson 7 | `case/12-review-loop.md`; grep `case/issues/*.md` for each shot id |
 | A face is wrong or drifts | Stage 4; `checks.md`, "The picture" | `case/05-characters-and-identity.md`, `case/13-automated-eval.md` ("Bars") |

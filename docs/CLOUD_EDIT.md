@@ -56,11 +56,68 @@ With a version-record brief you can add `--link-media` to a paired `restore --re
 
 In Codex OIDC mode, `CINEMA_GCS_ATTEMPTS` sets the number of attempts for transient storage errors. It accepts 1 to 60 and defaults to 6. Larger values allow retries over a longer period during a storage outage. This applies only to storage. It has no effect on content generation or billing.
 
+## Review a cut and preserve its timing
+
+Use a private copy of the exact master under review. Verify the digest against the selected version's
+render entry before relying on the file name or duration. Write down the edition and time base, the
+requested changes and which ranges of picture, sound and text must be preserved. Keep the old files.
+
+For a timeline with shot starts and durations in seconds and timed voice events (`id`, `t`, `dur`),
+create a fresh report under ignored `work/`. Set `TIMELINE` and `MOVIE` to the matching files.
+
+```bash
+python -m studio.continuity "$TIMELINE" work/review/joins.json --movie "$MOVIE"
+# Review the moving excerpts with sound and fill in the report before checking it.
+python -m studio.continuity "$TIMELINE" work/review/joins.json --check
+```
+
+The preview command checks duration and the presence of audio and video. Equal durations can hide
+different edits. The check validates the recorded decisions and boundaries. Watch each sequence at
+normal speed to judge the performance. See the [retake workflow](../.claude/skills/film-studio/case/21-recut.md).
+
+| Python API | Input and result |
+|---|---|
+| [`studio.splice.probe`](../studio/splice.py) and `assemble` | Check decoded timestamps and dimensions first. Assemble zero-based `[first, stop)` ranges using the checked lengths. Give each use of a repeated source a unique `key`. A centred dissolve uses an even overlap on the incoming range. |
+| [`studio.voice_sync.measure`](../studio/voice_sync.py) | Use dry references trimmed to the first phoneme and decoded audio at the same rate. Map each cue to a distinct shot key per call. Measured voice offsets are in samples relative to the cut, caption offsets in frames. For a split cue the first caption counts. |
+| [`studio.printmaster.print_master`](../studio/printmaster.py) | Supply equal-length 48 kHz stereo float arrays of at least one second for `vo`, `music`, `amb` and `sfx` and a fresh output directory. Verify the four PCM stems sum exactly to the master. Measure the lossy encode separately. |
+
+At 24 fps and 48 kHz, a frame spans 2,000 samples per channel. For other rates, convert each absolute
+frame index using the rate ratio before rounding. Repeatedly rounding the length of one frame accumulates drift.
+
 ## Timed text and delivery
 
-Run `python -m studio.edit_session tracks INPUT_TIMELINE OUTPUT_DIRECTORY` with the measured timeline and a new directory under `work/`. This emits candidate overlay lists and Chinese, English and bilingual tracks in ASS and SRT. The original timeline stays intact. Conform titles, end timing, captions, sound and credits for each edition. Check actual playback. The command does not render or mux video.
+Choose the export that matches the timeline.
 
-Store each production round and the companion review with the project's verified save workflow. Keep the private receipt and the next action with the handoff. Verify the remote Git head separately. Never pass off an offline test or a local draft inside a temporary cloud task as a verified production checkpoint.
+- **Source with one subtitle per recorded phrase.** Run
+  `python -m studio.edit_session tracks INPUT_TIMELINE OUTPUT_DIRECTORY` with a new directory under
+  `work/`. It checks the source titles against the brief's spoken order and emits candidate overlays
+  and Chinese, English and bilingual ASS and SRT tracks. It leaves the original timeline intact.
+- **Measured recut.** In the private film module, set `MEASURED_EDIT` to the SHA-256 of the exact
+  `timeline.json` bytes under `$CINEMA_WORK/<slug>/`. Use measured voice timing (`voice_estimated: false`),
+  ordered non-overlapping `captions` with integer `at` and exclusive `out` frames, and `zh` and `en` text
+  by default. Set `caption_languages` to `["zh"]` for Chinese-only text. Captions can cross cuts or
+  split a line. After preserving the previous exports, run `python -m studio.cli export "$CINEMA_WORK/film"`.
+  This writes `screenplay.md`, `shots.json` and `subtitles.srt` beside the private script. Investigate a
+  digest mismatch before changing the pin. See [validation and export](../studio/conformed.py).
+
+Both commands produce text. Check the visible titles, permanent captions, selectable streams and study
+annotations independently on each rendered edition. For a fast-start MP4 with optional `mov_text` tracks,
+[`studio.optional_text.optional_copy`](../studio/optional_text.py) creates a new copy with those tracks
+initially off. Forced tracks stay intact. Check default playback, toggling and seeking in the intended player.
+
+## Save and verify a round
+
+Record each take, including rejected and pending attempts. See [how to trace a shot](STORAGE.md#trace-a-shot-to-a-request).
+Use the brief's two destinations, the same `R<number> <description>` label for both and
+`studio.rounds save` with `--keep-renders`. Include alternate outputs with `--render`. Inspect the
+planned files, including skipped inputs. A dry run can regenerate local notes. It cannot verify a remote save.
+
+Check both histories after an interruption. The saves are sequential and an unchanged side can reuse a
+version. Confirm the two recorded version numbers, matching origin, label and full tool commit, and both
+download checks. The local `notes/rounds/r<N>.saved.json` is written **after** verification. Preserve a
+separate private receipt with the handoff, including the render digests and recovery commands. The next
+project save can include the previous receipt. A later documentation commit can move the branch head
+while the recorded build commit stays fixed.
 
 ### Retrieve a private delivery or a smaller set of inputs
 

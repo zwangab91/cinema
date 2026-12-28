@@ -4,15 +4,18 @@
 
 > **Read this when** you start a new film and want the order of work and the commands before reading the topic files.
 
+For an existing film, start with [the recut workflow](../case/21-recut.md). In Codex Cloud,
+follow `docs/CLOUD_EDIT.md` in the repository for the attached identity, the private working
+directories and the two authorized save destinations. The example paths below are for a new film.
+
 **In short**:
 - Work out the film's spec yourself, by research and reasoning, and show it to the owner early as pictures
   (`reference/19-scaling-playbook.md`). Choose models for quality, paid ones included, and report what you spend.
 - The usual order: spec and estimate → research → script → cost → cast sheet → key frames → voice → clips
   (the score alongside) → finish → mix and cut → audit → owner → record. The voice comes before the clips because
   each clip's length comes from the measured narration: the journal refuses a clip while the lengths are estimates.
-- Money is not a gate: "I approve all the budget needs. Don't worry about budget." [O124], and the model is picked
-  for quality [S4]. Price the plan, set the budgets, and report spend every round (`case/18-cost-and-time.md`, "Who
-  decides spending").
+- Confirm the current task's budget and permitted services before any paid test. Check prior charges
+  and pending reservations on resume. Prior examples grant no spending authority.
 - Every stage has a gate. Nothing moves on until its gate passes, and the owner never sees a cut that skipped one.
   The numbers of the gates are in `case/13-automated-eval.md`, "Bars".
 - Save to the bucket after every stage and every round, and check each save. The container's RAM disk can be wiped
@@ -30,9 +33,8 @@
   - Set the work root and models: `export CINEMA_WORK=<work root> CINEMA_MODELS=<models>`.
   - Keys go in as proxy network secrets. Put placeholders only in `GEMINI_API_KEY` and `FAL_KEY`; never put a real
     key in a variable, a script or a commit.
-  - Storage needs a token (or the proxy secret for the storage host). Ask the owner to make it with `HOURS=12` in
-    front of `scripts/setup_storage.sh`, but plan for one hour: a 12-hour token is unconfirmed on this project
-    (`reference/15-storage-and-records.md`, "Tokens and access").
+  - In Codex Cloud use the scoped OIDC connection. For the older token-based setup only, see
+    [storage and records](15-storage-and-records.md).
 - **Local models** for the checks: `python -m studio.fetch opencv fonts samples whisper-turbo clap-music` (`opencv`
   is the two face models every identity check needs; `--help` lists every name).
 - **Memory.** About 13.35 GiB (13,674 MiB), and the RAM disk counts against it. Keep about 3 GB free for the mix and the
@@ -137,11 +139,12 @@
 
     ```bash
     python -m studio.rounds save films/<slug> --round N --ref films/<slug> --review-folder <review folder> \
-        --review-ref experiments/<slug>_review --what "Round N: <what changed>" --transcript <session>.jsonl
+        --review-ref experiments/<slug>_review --keep-renders --what "R<N> <what changed>" --transcript <session>.jsonl
     python -m studio.ledger show films/<slug>      # the round's spend, for the report
     ```
 
-    Report the two version numbers it prints. By hand, the same is (`reference/15-storage-and-records.md`, "Method"):
+    Substitute the round number for N in the label. Report both verified version numbers.
+    Standalone storage commands below illustrate individual operations outside the scoped cloud edit.
 
     ```bash
     python -m studio.store save films/<slug> --keep-renders --what "Round N: <what changed>" --note "<the owner's words>"

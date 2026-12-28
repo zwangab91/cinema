@@ -2,29 +2,28 @@
 
 Asked for by the owner in December 2026: keep everything a film is made of (story, prompts, generated assets) in
 Google Cloud, following the convention of [storyvid's docs/STORAGE.md](https://github.com/zwangab91/storyvid/blob/main/docs/STORAGE.md).
-This file says how that convention is applied here and where it differs. "Status" at the end says what is built and
-what is in the bucket.
+See [how to trace a shot](#trace-a-shot-to-a-request) for current projects. The older production
+inventory at the end describes earlier saves.
 
 ## Why a bucket
 
-- This repository is public and holds code, docs, tests and the files that define a film (`films/<id>/film.py` and
-  its exports). A film's outputs are several gigabytes and private, so they do not belong in git.
+- Git holds reusable code, documentation, tests and example films. Keep private scripts, prompts, media,
+  generation records, review notes and delivery receipts in the authorized private workspace and archives.
 - The films are made in a cloud session whose machine is reclaimed when the session ends. What is not in the bucket
   (or in git) is gone.
 
-**The rule** (storyvid's): the repository holds what defines a film; generated outputs live in object storage.
+For the scoped editing environment, start with [the cloud edit guide](CLOUD_EDIT.md). It covers the attached
+identity, permitted archives, paired saves and recovery. The original standalone store is described below.
 
 ## The store
 
-- **Google Cloud Storage**, one bucket, `gen-lang-client-0687362599-cinema` (us-east1), in the same Google Cloud
-  project as storyvid's bucket ("Paperwing Animation Production") and with the same settings.
+- **Google Cloud Storage** uses the bucket configured in `studio/store.json`.
 - **Its own bucket, not a folder in storyvid's.** The Paperwing site lists every folder under `films/` of its bucket
   as a Paperwing film, and a film made here is not one. A bucket of its own also means the token a save uses can
   see nothing else.
 - **Private**: uniform access, public access blocked. Nothing here hands out links.
-- **Keyless.** No key file exists and no long-lived secret is stored anywhere. A save needs a short-lived access token
-  for the store's service account (one hour; up to 12 where the project allows it), which the owner mints in Cloud
-  Shell (see "Access").
+- **Keyless.** Codex Cloud uses renewable OIDC credentials. Older environments use the separate
+  short-lived token workflow under [Access](#access).
 - Code reaches it through `studio/gcs.py` (the bucket over Cloud Storage's JSON API) and `studio/store.py`
   (what is kept, versions, save, pull, verify). Settings: `studio/store.json`.
 
@@ -34,12 +33,11 @@ The same as storyvid's, for the parts a film here needs:
 
 ```text
 films/<film-id>/                 a film, kept forever
-  versions/000001.json           one record per save: the film on paper (film.py, screenplay, shot list with every
-                                 prompt, subtitles), the small JSON the steps write, and a map of every file
+  versions/000001.json           one record per save with script, exports, journals and maps of files and renders
   versions/000001/<record>       that version's records again as plain files (film/screenplay.md,
                                  stills/prompts.json ...), to open and read in the console
   media/<path>/<stem>.<hash8>.<ext>   what the models made, content-named, never overwritten
-experiments/<run-id>/            a trial that is not the film (a model that was tried), laid out the same
+experiments/<run-id>/            trials, independent edits and companion review folders, each with its own history
 renders/films/<film-id>/<path>   what the edit assembles (the film, delivery copies, the mix): only the latest
                                  is kept, the next save replaces it
 renders/films/<film-id>/<path>/<stem>.<hash8>.<ext>   an earlier cut, kept beside the latest (`save --keep-renders`)
@@ -55,14 +53,48 @@ renders/locks/<area>/<id>.json   the site's Golden Master lock on a film
   `Cache-Control: private, max-age=43200, immutable` and their SHA-256 as object metadata.
 - A version is written only if its number is free (a generation precondition), so two saves cannot both become
   version N.
-- **Where the story and the prompts are.** In the version record, under `records`, and again as plain files beside
-  it, because nobody reads one 440 KB line of JSON in a console: `versions/000002/film/screenplay.md` (the story),
-  `film/shots.json` (every shot with its prompts), `stills/prompts.json` (the image prompts as they were sent),
-  `film/film.py` (the source of all of it, with the music prompts and the voice directions). A work folder's
-  `notes/` (what a version changed and why) is kept the same way: `versions/000003/notes/CHANGES.md`. The copies are written
-  once with the version and never changed; the version record stays the source, and `verify` compares them with it.
-- storyvid's drafts, checkpoints, locks, previews and `archive/` belong to its site and its runs; nothing here
-  writes them.
+- **Text records** appear under `records` in the version record and as readable copies under
+  `versions/<six-digit version>/`. The version record is authoritative. Verification compares the copies with it.
+- The [Studio site](SITE.md) keeps drafts and locks separate from the version history.
+
+## Trace a shot to a request
+
+Start in **History** on the project's card. Look up the round label, archive name and version together.
+Version numbers start within each archive. A new edit can inherit earlier rounds and start at version 1.
+The companion review folder can have no shots at all. Git identifies the tools that made the snapshot.
+
+1. Locate the appearance in the saved `timeline.json` by frame. On a measured edit, use the unique
+   `key`, source `id` and `clip_in` / `clip_out`. Look up the source digest and any postprocessing in the
+   edit notes. A later trim, composite, substitution or title may have no new generation request.
+2. For a take registered by the studio, find the matching image or video entry in
+   `journal/accepted.json`. Match its `attempt_id` to `journal/attempts.json` and read the stored
+   `request.prompt` when present. Check the asset against the edit. Acceptance in the journal alone
+   does not prove that this take appears in the delivered cut.
+3. For a separate trial or import, use the round, job ID, batch or asset digest to follow
+   `journal/services.json` and the review archive's request files, plans and receipts. A service
+   entry may only record cost and state. Look at the saved request body for the provider's text and
+   conditioning inputs. Label a plan, a submitted request and a recovered output separately.
+4. If only a filename or a plan survives, say which one you verified. Never substitute a reconstructed
+   prompt for the submitted text. Snapshots repeat earlier attempts, so deduplicate by stable ID when
+   counting calls across versions.
+
+### Tianmu record formats
+
+| Archive period | Where to start |
+|---|---|
+| V1–V11 | `notes/journal_attempts.json` for attempts and `notes/prompts.json` for stills |
+| V12–V14 | `journal/attempts.json` and `journal/accepted.json`. V12 retains the still list. V13–V14 add `notes/clip_prompts.json` |
+| V15–V28 | `notes/frame_prompts.json` and `notes/clip_prompts.json` are useful starting lists. They stayed unchanged across V16–V28 while retakes continued. Check the journal and separate trials |
+| V29, R12–R27 | Follow the saved timeline and round notes into the paired review record. Look for the batch request JSON or the image plan. Text fields vary by route |
+
+The earlier R1–R11 appear in V16–V28 of the older project. Read its `notes/ROUNDS.md` to locate a
+round. Multiple rounds can share a snapshot, and a round can span multiple saves. An exported
+`film/shots.json` can contain planned prompts or just the measured edit and captions.
+
+In the V29 review records, check `request.text`, `body.input[].text`, `body.prompt` or
+`input.prompt` for video, depending on the route. Image plans use `prompt`. For narration, read
+`text` together with `speechMetadata.style`. For music, check `body.input`. A video request can
+also supply a sound effect. Match the result to the picture or sound layer that actually used it.
 
 ## What is kept
 
@@ -87,14 +119,14 @@ has paid outputs in the plain sense; they are kept the same way, with the journa
 
 ## Saving and loading
 
-- **A version is a deliberate checkpoint**: a cut that was delivered. It is a whole snapshot (it lists exactly what
-  the film was made of), and a file that did not change keeps its object, so a second version uploads only what
-  changed.
+- **A version is a checkpoint.** It can hold work in progress, a delivery or a review folder. Each snapshot
+  lists its contents and reuses unchanged objects. Confirm the intended delivery against its private receipt.
 - **Before a save** (since 18 December 2026): the film's records are copied to an empty folder and loaded there. A
-  film that cannot load from its own records is refused (HTTP 409), so a version can always rebuild itself. Then
-  `screenplay.md`, `shots.json` and `subtitles.srt` are made again from the film as loaded (film.py with its fixes,
-  and the work folder's voice) and written where they differ; `plan` says which would change, `save --no-refresh`
-  keeps them as they are. `python -m studio.rounds save` does a round's two saves, their secrets scan and
+  film that cannot load from its own records is refused (HTTP 409). A rebuild still needs its inputs and tools.
+  In the standard work layout the store refreshes `screenplay.md`, `shots.json` and `subtitles.srt`
+  from the loaded film and voice timing, or from the pinned timeline for a measured cut. `plan` reports
+  differences and `save --no-refresh` keeps existing exports.
+  `python -m studio.rounds save` does a round's two saves, their secrets scan and
   `verify --download` in one command (CLAUDE.md).
 - **Save**: `python -m studio.store save films/<id> --keep-renders --what "..."`. With `--keep-renders` each cut is
   stored by content beside the earlier ones; without it the new cut replaces the last under the same name, and the
@@ -129,6 +161,9 @@ has paid outputs in the plain sense; they are kept the same way, with the journa
   could not delete or overwrite outside `renders/` if it tried.
 
 ## Access
+
+For Codex Cloud, follow [Install and verify](CLOUD_EDIT.md#install-and-verify). Use the attached identity
+throughout. The following manual procedure applies only to the older token-based environment.
 
 storyvid's runs happen on GitHub's and Google's machines, which prove who they are without a key (Workload
 Identity Federation). A film here is made inside a Claude Code session, and its files exist only there, so the
@@ -178,15 +213,13 @@ it goes cold.
 
 ## Browsing
 
-Google Cloud Console's Storage browser (the film and its delivery copies play there), or `gcloud storage` on a
-signed-in computer:
+Use the authorized Google Cloud Console storage browser or **History → Open** in
+[Studio](SITE.md). For a content-named render, follow the selected version's `renders` entry to the
+exact object and generation. A similarly named file in the working directory can belong to an older cut.
 
-```bash
-gcloud storage ls gs://gen-lang-client-0687362599-cinema/films/tianmu/versions/
-gcloud storage cp gs://gen-lang-client-0687362599-cinema/renders/films/tianmu/out/tianmu.mp4 .
-```
+## Historical inventory (December 2026)
 
-## Status (December 2026)
+This table describes the earlier project. Use the scoped archive histories for subsequent saves.
 
 **Built** (tests: `tests/test_store.py`, offline against `tests/gcs_fake.py`): `studio/gcs.py`, `studio/store.py`
 (`python -m studio.store --help`), `scripts/setup_storage.sh`.
@@ -269,8 +302,5 @@ Not in the bucket, by the rules above: prompt-embedding caches, previews, check 
 work folder, rough cuts, the edit's parts, the first cut's delivery re-encodes (its master is kept), model weights
 and the CC0 sound library (both re-downloadable with `studio.fetch`).
 
-**Differs from storyvid's convention:** its own bucket; no site, so no drafts, locks, previews or signed links, and
-a version's records are also plain files beside it (the owner asked to be able to read them in the console); no
-deletion rule; a version is an exact snapshot (storyvid carries a deleted file's entry forward); large files go up
-in resumable pieces with their MD5 checked by Cloud Storage; each file's entry also records that MD5, so a listing
-alone can confirm what is stored; access by an owner-minted one-hour token instead of Workload Identity Federation.
+The studio keeps readable records beside each snapshot. Large uploads are resumable and Cloud Storage
+checks their MD5. For a full byte check, use `verify --download` against the recorded SHA-256 digests.

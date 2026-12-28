@@ -14,9 +14,9 @@
   This is the owner's standing rule [O156].
 - **A version is an immutable snapshot.** Nothing is ever deleted or overwritten outside `renders/`; media are
   content-named. A wrong version cannot be patched: the next version carries the fix.
-- **Saving needs a storage token the owner mints** (one hour; `HOURS=12` may give more, unconfirmed: "Tokens and
-  access"). Start a waiting saver at once when the token is dead, rehearse a new kind of save against the fake
-  bucket, and tell the owner which version the studio shows.
+- **Use the configured identity.** Codex Cloud uses an attached OIDC identity. Follow
+  `docs/CLOUD_EDIT.md` for that environment. The manual token instructions below belong
+  to the older setup.
 - **Check what a save left out.** `save` lists the scratch files it passes over (not the edit's and the mix's
   intermediates, nor hidden and temp files); read that list and `show --files`. Two
   store bugs dropped files silently in Tianmu (the cut of v16; seven kinds of record in v16–v18).
@@ -225,7 +225,7 @@ on as the round of the owner's notes; v20 (the token decision) was saved inside 
    finished: a verify that runs during a save reports missing objects (v17's first verify reported 10).
 10. **Read what the save skipped,** and check that the cut is listed (`show …@N --files`).
 11. **Report** both version numbers and the verify results in the round report (`case/12-review-loop.md`, "The round
-    report"). Add the rows to `docs/STORAGE.md` (commit separately, after the secrets scan).
+    report"). Keep the actual version pair, private links and verification results with the private handoff.
 
 ## The two records
 
@@ -246,7 +246,28 @@ What each review version added:
 - **v5** (with v20): `save19.log`, the `*pre*` copies from before the token change, `setup_storage_check/`. 9,003
   files, 18 new, 19 MB.
 
+## Trace a delivery
+
+Use **History → Open** on the project card. The companion folder can contain evidence without
+any shots. Read the round label, each archive's version number and the full Git commit separately.
+New archives start their own counts. Several rounds can use one tool commit. A later push leaves
+the commit stored in a previous snapshot unchanged.
+
+For a [recut](../case/21-recut.md), keep a private record linking each appearance to the source
+digest, used frame range, edits, request ID and outcome. For a studio take, join `attempt_id` in
+`journal/accepted.json` to `journal/attempts.json`. For work outside that plan follow the service
+entry to the saved request and receipt in the paired review record. A cost entry or prompt list
+alone cannot establish what was sent. See the repository's `docs/STORAGE.md` for older layouts.
+
+With a version-record brief, use the same round label on both sides, beginning with R, the number
+and a space. Preserve the verification receipt separately. It is created after both saves. Use
+`studio.edit_copy` with `--plan` to check the pair and size before retrieving a delivery or selected
+inputs. Planning alone does not download or verify media. For continued editing, follow the full
+restore workflow in `docs/CLOUD_EDIT.md`.
+
 ## Tokens and access
+
+This historical section covers manual tokens. In Codex Cloud use the attached identity as above.
 
 1. A cloud session cannot sign in to Google Cloud. The owner runs `scripts/setup_storage.sh` in Cloud Shell:
    `bash <(curl -fsSL https://raw.githubusercontent.com/<owner>/cinema/main/scripts/setup_storage.sh)`. It creates
@@ -315,7 +336,7 @@ secret so that I don't have to refresh the token too often?” [O204]
 - `show <ref>@N --files` lists the cut (`renders/…/out/<SLUG>.<hash8>.mp4`) and every new kind of record.
 - The `save` output's skipped list holds only scratch.
 - Before a save: the secrets scan of the session record and notes is clean.
-- After a save: the version's row is in `docs/STORAGE.md`.
+- After a save, the private receipt identifies the two verified archive versions and the build commit.
 
 ## What went wrong in Tianmu, and the fix
 

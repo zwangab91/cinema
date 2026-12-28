@@ -62,7 +62,7 @@ on Tianmu's files only). Script names are in `eval_utils/` unless a `studio/` pa
 | Look against the approved take | A prompt change elsewhere shifts colour, light or scale of shots that were right | `look_regression.py`: mean and 95th-percentile saturation and mean luminance against the last approved take | A large change no note asked for goes back to the approved look; a change a note asked for goes to the owner side by side | new; Tianmu's one data point: the owner rejected a rise of about 80% |
 | Scene colour | Shots of one scene do not match in light and colour, so the cut jumps | `grade_match.py` measures each shot against its neighbours and writes a shot grade (applied in the edit; the frame is left alone) | No visible jump at a cut inside a scene; then the look against the approved take, which `grade_match.py` does not check | used (rounds 6 and 7) |
 | Period and place | Later dynasties' dress, glass, signs, modern objects; a costume drama's look | The bible and the research verdicts, read against the frame | Every visible item matches the bible | eye |
-| The line, shown | The picture does not show what the line says (the dragon of 熊咆龙吟) | The shot's checklist names what must be seen | Everything the line names is in the frame | eye |
+| The line in context | A named place appears too late or a literal illustration breaks the action | Mark the visual information needed at each entrance and any deliberate lead or delay | The sequence establishes each required subject in time and intentional overlaps make sense at speed | eye |
 | Body and anatomy | A pose that fights the mood, an awkward arm, extra fingers, a broken prop | Reviewer question: "does the body fit the mood in the bible?" | The pose fits the act's mood and the body is whole | eye |
 | Sky and text | Two suns or moons; burned-in writing or subtitles | Reviewer question; ask the model for "exactly one" sun, and never ask it to draw writing | One sun or moon at most; no text | eye |
 | Taste and realism | Extras that look generated, a figure pasted on the background, fake rain, figures frozen like wood, oversaturation | Reviewer questions, asked every time; per-region motion has no script yet | No reviewer finds any of these; "looks fake" counts as major | eye |
@@ -109,6 +109,21 @@ on Tianmu's files only). Script names are in `eval_utils/` unless a `studio/` pa
 | Before the owner watches | — | The latest audit of this exact cut has no blocker; every major is fixed or shown to the owner with stills; the cut is saved and verified | Tianmu once showed a cut with 11 majors open |
 | To end a goal loop | — | An audit with no blocker and no major and the owner's sign-off, or the owner pauses the loop. Minors never reach zero | the owner paused Tianmu's loop [O188] |
 
+## Revisions to a finished cut
+
+Use [the V29 examples](case/21-recut.md) to select tests for the problem at hand. Keep the
+baseline and the result with the evidence for each affected edition.
+
+| Check | Evidence | Pass condition |
+|---|---|---|
+| Scope | Parent digest, time base, changed intervals, protected streams and mapping after duration changes | All differences outside the agreed edit have been explained or corrected |
+| Edit | Moving context from `studio.continuity`, plus the source head and tail | One continuous gesture, or a deliberate break. No hidden dissolve, repeated motion or switch in expression |
+| Actor and space | Matching profiles, a turn, full body, contact points, fixed architecture and distant figures | Identity and scale remain credible in motion. Moving mist leaves the terrain stable |
+| Speech and effects | First phoneme, caption frame, visual arrival, effect onset and decay. Check `studio.voice_sync` results by ear | No unintended early reveal, trailing picture or clipped breath. Deliberate offsets are recorded |
+| Text | Compare the ordered poem with visible text, optional tracks and study pages | Each edition uses the requested languages, remains readable across backgrounds and survives a seek |
+| Master | Check PCM with `studio.printmaster`, measure the encode, play all editions | Stems sum to the intended master. Timing, peak, loudness, first frame and tail are verified |
+| Recovery | Match render digests, two archive versions, origin, round and build commit | Both download checks pass. Identify whether retrieval, replay or a full rebuild was actually tested |
+
 ## Setting the lines on a new film
 
 A pass line is only as good as the film it was set on. Tianmu's lines came from its own lead, its own models and its
@@ -147,7 +162,7 @@ The checks inform the owner; they do not replace them.
   extras.
 - Any change to a shot they approved: show before and after.
 - Lip sync: the person signs off; scores only rank takes.
-- After each audit: a short list of blockers and majors with stills, in the round report. It informs; it is not a stop
-  before paying for retakes [O124] [S4].
+- After each audit, report blockers and major issues with evidence. Confirm that any paid retake
+  falls within current authorization.
 - When the bible and the owner's earlier notes disagree, the owner wins; when old checks and the bible disagree, the
   bible wins.
